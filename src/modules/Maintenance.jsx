@@ -8,6 +8,7 @@
 // mantenimiento donde usa el dato, no en una lista plana que crece sin criterio.
 // El patrón menú + contenedor es el mismo de /config.
 import Icon from '../components/Icon.jsx';
+import SideMenu from '../components/SideMenu.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -52,7 +53,9 @@ const CATALOGOS = [
 // Los mismos íconos que usa NAV en App.jsx para esas opciones. Van copiados y
 // no importados: App.jsx importa este módulo, y traerlo de vuelta cerraría el
 // ciclo de imports.
-const ICONO_MODULO = { inventory: 'box', purchases: 'truck', config: 'bolt', fel: 'check' };
+// Toda opción lleva icono: una que no esté aquí cae a la carpeta genérica.
+const ICONO_MODULO = { inventory: 'box', purchases: 'truck', config: 'bolt', fel: 'check', cash: 'cash', quotes: 'receipt' };
+const ICONO_GENERICO = 'folder';
 
 /** Secciones y módulos que realmente tienen algo que mantener, en orden de menú. */
 const ARBOL = PERM_SECTIONS
@@ -60,7 +63,7 @@ const ARBOL = PERM_SECTIONS
     id: seccion.section,
     label: TITULO_SECCION[seccion.section] || seccion.section,
     modulos: seccion.items
-      .map((item) => ({ ...item, icon: ICONO_MODULO[item.id], catalogos: CATALOGOS.filter((c) => c.modulo === item.id) }))
+      .map((item) => ({ ...item, icon: ICONO_MODULO[item.id] || ICONO_GENERICO, catalogos: CATALOGOS.filter((c) => c.modulo === item.id) }))
       .filter((item) => item.catalogos.length),
   }))
   .filter((seccion) => seccion.modulos.length);
@@ -429,20 +432,20 @@ function MaintenanceModule({ pushToast }) {
       </div>
 
       <div className="maint-layout">
-        {/* Nivel 2 · opción de menú dentro de la sección */}
-        <nav className="maint-nav">
-          {seccion.modulos.map((item) => (
-            <div key={item.id}
-              className={`nav-item ${item.id === modulo.id ? 'active' : ''}`}
-              role="button" tabIndex={0}
-              onClick={() => setModuloId(item.id)}
-              onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setModuloId(item.id); } }}>
-              {item.icon && <Icon name={item.icon} size={13} className="icon" />}
-              <span className="nav-item-label">{item.label}</span>
-              {item.catalogos.length > 1 && <span className="badge mono">{item.catalogos.length}</span>}
-            </div>
-          ))}
-        </nav>
+        {/* Nivel 2 · opción de menú dentro de la sección: mismo menú lateral que
+            /config, contraíble a riel. El contador dice cuántos catálogos hay. */}
+        <SideMenu
+          title={seccion.label}
+          storageKey="maintenance"
+          items={seccion.modulos.map((item) => ({
+            id: item.id,
+            label: item.label,
+            icon: item.icon,
+            badge: item.catalogos.length > 1 ? item.catalogos.length : null,
+          }))}
+          active={modulo.id}
+          onSelect={setModuloId}
+        />
 
         {/* Nivel 3 · los catálogos que se mantienen desde esa opción */}
         <div className="maint-panel">

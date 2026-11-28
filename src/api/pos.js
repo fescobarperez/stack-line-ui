@@ -28,6 +28,17 @@ export function listSales({ page = 0, size = 50 } = {}) {
 export const getSale = (id) => api.get(`/api/sales/${id}`);
 export const createSale = (data) => api.post('/api/sales', data);
 
+// Ticket de la venta con los datos reales (empresa, sucursal, cajero, cliente, DTE).
+export const getSaleTicket = (id) => api.get(`/api/sales/${id}/ticket`, { silent: true });
+export const getSaleTicketPdf = (id) => api.get(`/api/sales/${id}/ticket.pdf`, { blob: true });
+/**
+ * Anula la venta de punta a punta: DTE, partida, inventario, caja abierta y
+ * promociones. El motivo es obligatorio.
+ */
+export const voidSale = (id, reason) => api.post(`/api/sales/${id}/void`, { reason });
+/** → { ok, message }: el SMTP de la empresa puede no estar configurado. */
+export const sendSaleTicket = (id, to) => api.post(`/api/sales/${id}/send-email`, { to });
+
 /** Registra que el impreso original salió hacia el cliente. */
 export const deliverSale = (id, deliveredTo) =>
   api.post(`/api/sales/${id}/deliver`, { deliveredTo: deliveredTo || null });

@@ -727,13 +727,13 @@ function InventoryModule({ pushToast }) {
                 </button>
               )}
               <div className="stat-grid" style={{gridTemplateColumns:'1fr 1fr', marginBottom:12}}>
-                <StatCard
+                <StatCard icon="box"
                   tone="pri"
                   label="Stock total"
                   value={selected.stock}
                   foot={<>Mín {selected.min} · {selected.unit}</>}
                 />
-                <StatCard
+                <StatCard icon="tag"
                   tone="ter"
                   label={t('inventory.headers.price', 'Precio')}
                   value={Q(selected.price)}

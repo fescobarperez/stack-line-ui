@@ -400,12 +400,12 @@ export default function Promotions({ pushToast }) {
                 <>
                   <div style={{fontFamily:'var(--font-mono)', fontSize: 11, color:'var(--muted)', textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:8}}>{t('promotions.performance', 'Rendimiento')}</div>
                   <div className="stat-grid" style={{gridTemplateColumns:'1fr 1fr', gap:8}}>
-                    <StatCard
+                    <StatCard icon="receipt"
                       tone="pri"
                       label={t('promotions.totalUses', 'Usos totales')}
                       value={selPromo.uses}
                     />
-                    <StatCard
+                    <StatCard icon="cash"
                       tone="ter"
                       label={t('promotions.savingsGenerated', 'Ahorro generado')}
                       valueColor={'var(--success)'}

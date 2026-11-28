@@ -391,23 +391,23 @@ function ReportsModule({ pushToast }) {
       {section === 'rentabilidad' && (
         <>
           <div className="stat-grid">
-            <StatCard
+            <StatCard icon="cash"
               tone="pri"
               label="Ingresos brutos"
               value={Qs(rpt.totalSales)}
             />
-            <StatCard
+            <StatCard icon="box"
               tone="ter"
               label="Costo de ventas"
               value={Qs(rpt.byCategory.reduce((s, c) => s + c.cost, 0))}
             />
-            <StatCard
+            <StatCard icon="chart"
               tone="sec"
               label={t('dashboard.kpis.gross', 'Utilidad bruta')}
               valueColor={'var(--success)'}
               value={Qs(rpt.byCategory.reduce((s, c) => s + c.profit, 0))}
             />
-            <StatCard
+            <StatCard icon="folder"
               tone="err"
               label="Categorías"
               value={rpt.byCategory.length}

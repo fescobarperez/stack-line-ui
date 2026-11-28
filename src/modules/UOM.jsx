@@ -314,22 +314,22 @@ export default function UOM({ pushToast }) {
 
       {/* KPIs */}
       <div className="stat-grid" style={{ marginBottom: 20 }}>
-        <StatCard
+        <StatCard icon="check"
           label={t('uom.activeUoms', 'UOM activas')}
           value={totalUoms}
           foot={<>{uoms.length} {t('uom.inCatalog', 'en catálogo')}</>}
         />
-        <StatCard
+        <StatCard icon="transfer"
           label={t('uom.multiUomProducts', 'Productos multi-UOM')}
           value={multiCount}
           foot={t('uom.withConversions', 'Con conversiones')}
         />
-        <StatCard
+        <StatCard icon="box"
           label={t('uom.baseUomOnly', 'Solo UOM base')}
           value={singleCount}
           foot={t('uom.noExtraConversion', 'Sin conversión extra')}
         />
-        <StatCard
+        <StatCard icon="box"
           label={t('uom.totalProducts', 'Total productos')}
           value={products.length}
           foot={t('uom.withUomConfigured', 'Con UOM configurada')}

@@ -143,25 +143,25 @@ export default function Presupuestos({ pushToast }) {
       {tab === 'resumen' && (
         <div>
           <div className="stat-grid" style={{marginBottom:20}}>
-            <StatCard
+            <StatCard icon="cash"
               tone="pri"
               label={<>{t('presupuestos.revenueYTD', 'Ingresos YTD')} (ene–{MESES[MES_ACT]})</>}
               value={Qs(ingSt.realYTD)}
               trend={{ dir: ingSt.realYTD >= ingSt.pptoYTD ? 'up' : 'down', label: <>{((ingSt.realYTD/ingSt.pptoYTD-1)*100).toFixed(1)}% vs ppto · {Qs(ingSt.pptoYTD)}</> }}
             />
-            <StatCard
+            <StatCard icon="receipt"
               tone="ter"
               label={t('presupuestos.totalExpensesYTD', 'Gastos totales YTD')}
               value={Qs(gastRealYTD)}
               trend={{ dir: gastRealYTD <= gastPptoYTD ? 'up' : 'down', label: <>{((gastRealYTD/gastPptoYTD-1)*100).toFixed(1)}% vs ppto · {Qs(gastPptoYTD)}</> }}
             />
-            <StatCard
+            <StatCard icon="chart"
               tone="sec"
               label={t('presupuestos.operatingProfitYTD', 'Utilidad operativa YTD')}
               value={Qs(utilRealYTD)}
               trend={{ dir: utilRealYTD >= utilPptoYTD ? 'up' : 'down', label: <>{sgn(utilRealYTD - utilPptoYTD)} vs ppto</> }}
             />
-            <StatCard
+            <StatCard icon="dashboard"
               tone="err"
               label={t('presupuestos.revenueExecution', '% Ejecución ingresos')}
               value={<>{pctEjecGlob.toFixed(1)}%</>}

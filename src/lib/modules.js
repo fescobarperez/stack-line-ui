@@ -12,7 +12,7 @@ export const SCREEN_MODULE = {
   purchases: 'purchases', cxp: 'purchases',
   quotes: 'quotes', projects: 'quotes',
   promotions: 'commercial', loyalty: 'commercial', cxc: 'commercial',
-  accounting: 'accounting', costcenters: 'accounting', presupuestos: 'accounting', ledger: 'accounting',
+  accounting: 'accounting', postingtemplates: 'accounting', costcenters: 'accounting', presupuestos: 'accounting', ledger: 'accounting',
   financials: 'accounting', banks: 'accounting', bankrec: 'accounting', fixedassets: 'accounting',
   payroll: 'payroll',
   // `clinical_record` no es pantalla, pero su permiso solo tiene sentido con Salud.

@@ -173,25 +173,25 @@ export default function Loyalty({ pushToast }) {
       {tab === 'resumen' && (
         <div>
           <div className="stat-grid" style={{marginBottom:20}}>
-            <StatCard
+            <StatCard icon="users"
               tone="pri"
               label="Total miembros"
               value={totalMembers}
               trend={{ dir: 'up', label: <>{activeThisMonth} activos este mes</> }}
             />
-            <StatCard
+            <StatCard icon="tag"
               tone="ter"
               label="Puntos vigentes"
               value={totalPoints.toLocaleString('es-GT')}
               trend={{ dir: 'up', label: <>≈ {Q(totalPoints * CONFIG.valorPunto)} en circulación</> }}
             />
-            <StatCard
+            <StatCard icon="check"
               tone="sec"
               label="Puntos canjeados (total)"
               value={totalRedeemed.toLocaleString('es-GT')}
               trend={{ dir: 'up', label: <>{Q(totalRedeemed * CONFIG.valorPunto)} en descuentos</> }}
             />
-            <StatCard
+            <StatCard icon="chart"
               tone="err"
               label="Tasa de canje"
               value={<>{members.reduce((s,m)=>s+m.earned,0) > 0 ? ((totalRedeemed/members.reduce((s,m)=>s+m.earned,0))*100).toFixed(1) : 0}%</>}

@@ -79,23 +79,23 @@ export default function BankReconciliation({ pushToast }) {
 
       {/* KPIs */}
       <div className="stat-grid" style={{ marginBottom: 20 }}>
-        <StatCard
+        <StatCard icon="receipt"
           label={t('bankrec.bookBalance', 'Saldo en libros')}
           value={Q(account?.bookBalance)}
           foot={account?.accountCode || '—'}
         />
-        <StatCard
+        <StatCard icon="cash"
           label={t('bankrec.bankBalance', 'Saldo bancario')}
           value={Q(account?.balance)}
           foot={t('bankrec.perSystem', 'Registrado en el sistema')}
         />
-        <StatCard
+        <StatCard icon="alert"
           label={t('bankrec.lastDiff', 'Última diferencia')}
           valueColor={lastRec ? (Math.abs(Number(lastRec.difference)) < 0.01 ? 'var(--success)' : 'var(--danger)') : undefined}
           value={lastRec ? Q(lastRec.difference) : '—'}
           foot={lastRec ? lastRec.statementDate : t('bankrec.noReconciliations', 'Sin conciliaciones')}
         />
-        <StatCard
+        <StatCard icon="check"
           label={t('bankrec.reconciledItems', 'Movimientos conciliados')}
           value={<>{reconciledCount} / {movements.length}</>}
           foot={t('bankrec.movements', 'movimientos')}

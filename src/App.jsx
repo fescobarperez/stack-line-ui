@@ -37,6 +37,7 @@ import Purchases from './modules/Purchases.jsx';
 import CashRegister from './modules/CashRegister.jsx';
 import Config from './modules/Config.jsx';
 import Accounting from './modules/Accounting.jsx';
+import PostingTemplates from './modules/PostingTemplates.jsx';
 import Transfers from './modules/Transfers.jsx';
 import CxC from './modules/CxC.jsx';
 import CxP from './modules/CxP.jsx';
@@ -58,7 +59,6 @@ import FixedAssets from './modules/FixedAssets.jsx';
 import Promotions from './modules/Promotions.jsx';
 import Presupuestos from './modules/Presupuestos.jsx';
 import Loyalty from './modules/Loyalty.jsx';
-import FEL from './modules/FEL.jsx';
 import Users from './modules/Users.jsx';
 import Patients from './modules/Patients.jsx';
 import Agenda from './modules/Agenda.jsx';
@@ -72,7 +72,6 @@ const NAV = [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
       { id: 'pos', label: 'Punto de venta', icon: 'pos', kbd: '⌘P' },
       { id: 'billing',  label: 'Facturación',          icon: 'receipt' },
-      { id: 'fel',      label: 'FEL · SAT',            icon: 'check'              },
       { id: 'returns',  label: 'Devoluciones',          icon: 'return'  },
       { id: 'cash', label: 'Caja y Cortes', icon: 'cash' },
     ],
@@ -121,6 +120,7 @@ const NAV = [
     section: 'CONTABILIDAD',
     items: [
       { id: 'accounting',    label: 'Contabilidad',          icon: 'receipt' },
+      { id: 'postingtemplates', label: 'Partidas automáticas', icon: 'automation' },
       { id: 'costcenters',  label: 'Centros de Costo',      icon: 'chart'   },
       { id: 'presupuestos', label: 'Presupuestos',          icon: 'chart'   },
       { id: 'ledger',       label: 'Mayor General',         icon: 'chart'   },
@@ -155,6 +155,7 @@ const MODULE_MAP = {
   cash:         CashRegister,
   config:       Config,
   accounting:   Accounting,
+  postingtemplates: PostingTemplates,
   transfers:    Transfers,
   clients:      Clients,
   cxc:          CxC,
@@ -177,7 +178,8 @@ const MODULE_MAP = {
   promotions:   Promotions,
   presupuestos: Presupuestos,
   loyalty:      Loyalty,
-  fel:          FEL,
+  // FEL · SAT quedó dentro de Facturación: la dirección vieja abre la vista unificada.
+  fel:          Billing,
   patients:     Patients,
   agenda:       Agenda,
   salud_followup: SaludFollowUps,
@@ -265,9 +267,12 @@ export default function App({ session, onLogout }) {
   const branch = session.user.branch;
   const perms = session.user.perms || ['*'];
 
+  // Facturación reúne lo que eran Facturación y FEL · SAT: quien tenía
+  // cualquiera de los dos permisos la sigue viendo.
+  const puedeVer = (id) => canView(id, perms) || (id === 'billing' && canView('fel', perms));
   const visibleNav = NAV.map(sec => ({
     ...sec,
-    items: sec.items.filter(it => canView(it.id, perms) && screenEnabled(it.id, session.enabledModules)),
+    items: sec.items.filter(it => puedeVer(it.id) && screenEnabled(it.id, session.enabledModules)),
   })).filter(sec => sec.items.length > 0);
 
   const pushToast = (msg, kind = '') => {
@@ -281,7 +286,7 @@ export default function App({ session, onLogout }) {
     ? <div className="page">{t('shell.underConstruction')}</div>
     : !screenEnabled(route, session.enabledModules)
     ? <NotInPlan />
-    : !canView(route, perms)
+    : !puedeVer(route)
     ? <AccessDenied />
     : <ModuleComponent pushToast={pushToast} />;
 

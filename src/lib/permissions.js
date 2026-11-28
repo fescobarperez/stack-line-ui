@@ -70,6 +70,7 @@ export const PERM_SECTIONS = [
   ]},
   { section: 'CONTABILIDAD', items: [
     { id: 'accounting',   label: 'Contabilidad' },
+    { id: 'postingtemplates', label: 'Partidas automáticas' },
     { id: 'costcenters',  label: 'Centros de Costo' },
     { id: 'presupuestos', label: 'Presupuestos' },
     { id: 'ledger',       label: 'Mayor General' },
@@ -113,7 +114,7 @@ const GRUPOS_ANTIGUOS = {
   'Compras':        ['purchases', 'cxp'],
   'Reportes':       ['reports', 'quotes'],
   'Clientes':       ['clients', 'loyalty', 'cxc'],
-  'Contabilidad':   ['accounting', 'costcenters', 'presupuestos', 'ledger', 'financials', 'banks', 'bankrec'],
+  'Contabilidad':   ['accounting', 'postingtemplates', 'costcenters', 'presupuestos', 'ledger', 'financials', 'banks', 'bankrec'],
   'Mantenimientos': ['maintenance', 'users', 'payroll', 'fixedassets', 'audit'],
   'Configuración':  ['config'],
 };
@@ -205,7 +206,7 @@ export const PRESETS = [
   { id: 'cajero', label: 'Cajero',
     total: ['pos', 'cash', 'returns'], ver: ['billing', 'fel', 'clients'] },
   { id: 'contador', label: 'Contador',
-    total: ['accounting', 'costcenters', 'presupuestos', 'ledger', 'financials', 'banks', 'bankrec'],
+    total: ['accounting', 'postingtemplates', 'costcenters', 'presupuestos', 'ledger', 'financials', 'banks', 'bankrec'],
     ver: ['reports', 'billing', 'cxc', 'cxp', 'fixedassets'] },
   { id: 'gerente', label: 'Gerente',
     total: SIN_CLINICO(PERM_IDS.filter(id => !['users', 'config', 'audit'].includes(id))),

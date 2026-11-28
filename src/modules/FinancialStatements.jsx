@@ -68,23 +68,23 @@ export default function FinancialStatements() {
 
       {/* KPIs */}
       <div className="stat-grid" style={{ marginBottom: 20 }}>
-        <StatCard
+        <StatCard icon="cash"
           label={t('financials.periodRevenue', 'Ingresos del período')}
           value={Q(inc?.totalIncome)}
           foot={period?.name || '—'}
         />
-        <StatCard
+        <StatCard icon="receipt"
           label={t('financials.totalExpenses', 'Total Gastos')}
           value={Q(inc?.totalExpenses)}
           foot={t('financials.ofPeriod', 'del período')}
         />
-        <StatCard
+        <StatCard icon="chart"
           label={t('financials.netProfitLoss', 'Utilidad / Pérdida Neta')}
           valueColor={(inc?.netIncome || 0) < 0 ? 'var(--danger)' : 'var(--success)'}
           value={<>{(inc?.netIncome || 0) < 0 ? '(' : ''}{Q(inc?.netIncome)}{(inc?.netIncome || 0) < 0 ? ')' : ''}</>}
           foot={(inc?.netIncome || 0) < 0 ? t('financials.loss', 'Pérdida') : t('financials.profit', 'Utilidad')}
         />
-        <StatCard
+        <StatCard icon="dashboard"
           label={t('financials.totalAssets', 'Total Activo')}
           value={Q(bs?.totalAssets)}
           foot={balanced ? t('financials.balanceOk', '✓ Balance cuadra') : t('financials.balanceReview', '⚠ Revisar balance')}

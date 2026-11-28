@@ -52,6 +52,24 @@
   --md-sys-color-warning-container: #E0C2C2;
   --md-sys-color-on-warning-container: #492D2D;
 
+  /* Iconos de las tarjetas de indicador (StatCard) — excepción acotada a la
+     austeridad: el color dice qué representa el icono (billete verde, reloj
+     ámbar…). Mapa icono → familia en src/lib/kpiColor.js. Contenedor tono ~90,
+     icono tono ~40 (contraste ≥ 4.5:1); en oscuro, 30 / 80. */
+  --kpi-green-bg: #CDEBD3;  --kpi-green-fg: #23683A;
+  --kpi-teal-bg: #C4ECE6;   --kpi-teal-fg: #00695F;
+  --kpi-blue-bg: #D6E3FF;   --kpi-blue-fg: #1F5AA8;
+  --kpi-indigo-bg: #DEE0FF; --kpi-indigo-fg: #3F48A8;
+  --kpi-violet-bg: #EADDFF; --kpi-violet-fg: #6741B0;
+  --kpi-cyan-bg: #C9EAF4;   --kpi-cyan-fg: #00677D;
+  --kpi-amber-bg: #FFE4A3;  --kpi-amber-fg: #6E5000;
+  --kpi-brown-bg: #F2DFCC;  --kpi-brown-fg: #7A5230;
+  --kpi-pink-bg: #FFD8EC;   --kpi-pink-fg: #A3286F;
+  --kpi-slate-bg: #DCE3EC;  --kpi-slate-fg: #455668;
+  /* Naranja = el error de la marca (naranja quemado), para alertas y anulaciones. */
+  --kpi-orange-bg: var(--md-sys-color-error-container);
+  --kpi-orange-fg: var(--md-sys-color-error);
+
   /* Surfaces — croma 0, grises puros. No agregar tinte. */
   --md-sys-color-surface: #F9F9F9;
   --md-sys-color-on-surface: #181818;
@@ -242,6 +260,19 @@
   --md-sys-color-on-warning: #372E2E;
   --md-sys-color-warning-container: #6A4E4D;
   --md-sys-color-on-warning-container: #E7E1E1;
+
+  /* Iconos de StatCard en oscuro: contenedor tono ~30, icono tono ~80.
+     --kpi-orange-* sigue al error, que ya se redefine arriba. */
+  --kpi-green-bg: #1D502E;  --kpi-green-fg: #9FD6AE;
+  --kpi-teal-bg: #0F4F48;   --kpi-teal-fg: #8CD5CA;
+  --kpi-blue-bg: #1F4377;   --kpi-blue-fg: #AAC7FF;
+  --kpi-indigo-bg: #303A85; --kpi-indigo-fg: #BBC3FF;
+  --kpi-violet-bg: #4B3683; --kpi-violet-fg: #D2BCFF;
+  --kpi-cyan-bg: #0C4C5A;   --kpi-cyan-fg: #8ED2E6;
+  --kpi-amber-bg: #5A4300;  --kpi-amber-fg: #F2C34B;
+  --kpi-brown-bg: #563F2A;  --kpi-brown-fg: #E3C2A2;
+  --kpi-pink-bg: #6B1F50;   --kpi-pink-fg: #FFAEDB;
+  --kpi-slate-bg: #36424F;  --kpi-slate-fg: #B9C7D6;
 
   --md-sys-color-surface: #111111;
   --md-sys-color-on-surface: #E2E2E2;
@@ -491,6 +522,62 @@ html, body {
 .nav-item.active .badge { color: var(--md-sys-color-on-secondary-container); background: none; }
 .nav-item .badge.alert { color: var(--md-sys-color-error); background: none; }
 .nav-item .badge.mono { font-family: var(--font-mono); letter-spacing: 0; background: none; color: var(--md-sys-color-on-surface-variant); }
+
+/* ===== Menú lateral de una pantalla (components/SideMenu.jsx) =====
+   El mismo lenguaje que el menú principal: contenedor redondeado con borde,
+   opciones .nav-item en pastilla y un riel de iconos al contraerlo. Se queda
+   pegado arriba al desplazar el contenido (.content es el que desplaza). */
+.side-menu {
+  position: sticky; top: 16px;
+  align-self: flex-start;
+  flex: none;
+  width: 248px;
+  display: flex; flex-direction: column;
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-surface-dim);
+  border-radius: var(--shape-xl);
+  padding: 8px 12px 12px;
+}
+.side-menu-head { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 0 4px 16px; }
+/* Mismo encabezado que las secciones del menú principal (.nav-section). */
+.side-menu-title {
+  flex: 1; min-width: 0;
+  font: 500 11px/16px var(--font-sans);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.side-menu-toggle { margin-left: auto; flex: none; }
+.side-menu-toggle .msi { transform: rotate(90deg); transition: transform var(--dur-short) var(--ease-standard); }
+.side-menu-toggle .msi.is-collapsed { transform: rotate(-90deg); }
+.side-menu-items { display: flex; flex-direction: column; gap: 2px; }
+/* Las opciones son <button> (teclado y lector de pantalla): se les quita el
+   aspecto de botón y queda el .nav-item del menú principal. */
+.side-menu .nav-item { width: 100%; border: 0; background: none; font-family: inherit; text-align: left; }
+.side-menu .nav-item.active { background: var(--md-sys-color-secondary-container); }
+.side-menu .nav-item:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
+/* Riel: solo iconos, como el menú principal contraído. */
+.side-menu[data-collapsed="true"] { width: 72px; padding: 8px 8px 12px; }
+.side-menu[data-collapsed="true"] .side-menu-head { justify-content: center; padding: 4px 0; }
+.side-menu[data-collapsed="true"] .side-menu-toggle { margin: 0; }
+.side-menu[data-collapsed="true"] .side-menu-title,
+.side-menu[data-collapsed="true"] .nav-item-label,
+.side-menu[data-collapsed="true"] .nav-item .badge { display: none; }
+.side-menu[data-collapsed="true"] .nav-item { justify-content: center; padding: 8px 0; }
+.side-menu-tooltip {
+  position: fixed;
+  transform: translateY(-50%);
+  background: var(--text);
+  color: var(--surface);
+  padding: 5px 10px;
+  border-radius: 6px;
+  font: 500 12px/16px var(--font-sans);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 9999;
+  box-shadow: 0 2px 8px rgba(0,0,0,.2);
+}
 
 .sidebar-footer {
   border-top: 1px solid var(--md-sys-color-outline-variant);
@@ -1010,6 +1097,9 @@ select.input option {
   color: var(--text);
 }
 .filterbar .grow { flex: 1; }
+/* Los filtros con lista (Autocomplete) tomaban el ancho por defecto del input
+   (~166 px) y textos como «Todas las sucursales» se cortaban contra la flecha. */
+.filterbar .autocomplete { width: 200px; max-width: 100%; }
 
 /* ===== Chart placeholder ===== */
 .chart-area {
@@ -1730,6 +1820,13 @@ select.input option {
   margin-bottom: 4px;
 }
 .ticket .item-row .meta { font-size: 9.5px; color: #555; grid-column: 1 / -1; }
+.ticket .ticket-head { font-weight: 700; }
+.ticket .sep.ticket-sep-solid { border-top-style: solid; border-top-width: 0.5px; }
+.ticket .ticket-total { font-weight: 700; font-size: 13px; }
+.ticket .ticket-fel, .ticket .ticket-thanks { font-size: 9px; line-height: 1.5; }
+/* Mientras carga o si falla: el mismo papel, con el mensaje al centro. */
+.ticket.ticket-state { min-height: 220px; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; }
+.ticket.ticket-state .meta { font-size: 9.5px; color: #555; }
 .ticket .barcode {
   height: 32px;
   background: repeating-linear-gradient(
@@ -3516,6 +3613,18 @@ table.tbl tfoot td {
 .kpi-ic.ter { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .kpi-ic.sec { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .kpi-ic.err { background: var(--md-error-container); color: var(--md-on-error-container); }
+/* Familias por significado del icono (src/lib/kpiColor.js); tokens arriba. */
+.kpi-ic.c-green  { background: var(--kpi-green-bg);  color: var(--kpi-green-fg); }
+.kpi-ic.c-teal   { background: var(--kpi-teal-bg);   color: var(--kpi-teal-fg); }
+.kpi-ic.c-blue   { background: var(--kpi-blue-bg);   color: var(--kpi-blue-fg); }
+.kpi-ic.c-indigo { background: var(--kpi-indigo-bg); color: var(--kpi-indigo-fg); }
+.kpi-ic.c-violet { background: var(--kpi-violet-bg); color: var(--kpi-violet-fg); }
+.kpi-ic.c-cyan   { background: var(--kpi-cyan-bg);   color: var(--kpi-cyan-fg); }
+.kpi-ic.c-amber  { background: var(--kpi-amber-bg);  color: var(--kpi-amber-fg); }
+.kpi-ic.c-brown  { background: var(--kpi-brown-bg);  color: var(--kpi-brown-fg); }
+.kpi-ic.c-pink   { background: var(--kpi-pink-bg);   color: var(--kpi-pink-fg); }
+.kpi-ic.c-slate  { background: var(--kpi-slate-bg);  color: var(--kpi-slate-fg); }
+.kpi-ic.c-orange { background: var(--kpi-orange-bg); color: var(--kpi-orange-fg); }
 .kpi-label { color: var(--md-on-surface-variant); flex: 1; }
 .kpi-val { font: 400 36px/44px var(--font-sans); letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
 /* Un escalón menos cuando el valor es texto y no una cifra */
@@ -4256,19 +4365,19 @@ table.tbl tfoot td {
 .material-picker-modal .material-picker-hint { background-color: var(--md-sys-color-primary-container); }
 
 /* ===== Mantenimientos · navegación en dos niveles ===== */
-/* Nivel 1 son .tabs (sección del menú); nivel 2 es un menú lateral con las
-   opciones de esa sección, mismo patrón que /config. Reusa .nav-item para que
-   se lea igual que el menú principal, que es justo lo que representa. */
+/* Nivel 1 son .tabs (sección del menú); nivel 2 es el SideMenu con las
+   opciones de esa sección, el mismo de /config: se lee igual que el menú
+   principal, que es justo lo que representa. La primera columna toma el ancho
+   del menú (expandido o en riel); en el teléfono arranca en riel. */
 .maint-layout {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
-.maint-nav { display: flex; flex-direction: column; gap: 2px; }
 .maint-panel { min-width: 0; }
 @media (max-width: 900px) {
-  .maint-layout { grid-template-columns: 1fr; gap: 16px; }
+  .maint-layout { gap: 16px; }
 }
 /* Misma superficie que el contenedor de /config: .card sube a container-low
    para leerse como caja propia sobre el panel del router, que es lowest. */
@@ -5923,7 +6032,9 @@ table.tbl tfoot td {
 .cash-registers-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 16px; }
 
 /* Facturación: ticket y datos SAT lado a lado; en el teléfono, uno debajo del otro. */
-.billing-detail { display: flex; gap: 16px; }
+.billing-detail { display: flex; align-items: flex-start; gap: 16px; }
+/* El ticket mide lo que su contenido: estirado al alto del cajón quedaba un papel en blanco. */
+.billing-detail > .ticket { flex: none; }
 .billing-detail > :last-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 599px) { .billing-detail { flex-direction: column; align-items: center; } .billing-detail > :last-child { width: 100%; } }
 /* Pares etiqueta / valor en dos columnas (no se colapsa en el teléfono). */
@@ -6917,3 +7028,96 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
   .cj-range { width: 100%; }
   .cj-totals { justify-content: flex-start; }
 }
+
+/* ===== Plantillas de partidas (Mantenimientos → Contabilidad) =====
+   components/JournalTemplateEditor.jsx y PostingRulesTable.jsx. */
+.modal.pt-editor { width: min(1040px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+.pt-check { display: flex; align-items: center; gap: 8px; margin-top: 6px; cursor: pointer; color: var(--text-2); font: 400 13px/18px var(--font-sans); }
+.pt-amounts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 16px 0 12px; font: 400 13px/18px var(--font-sans);
+}
+.pt-lines { display: flex; flex-direction: column; gap: 8px; }
+/* Una línea: número · lado · cuenta · monto · texto · quitar. En pantallas
+   angostas se apila (ver @media abajo). */
+.pt-line {
+  display: grid;
+  grid-template-columns: 24px 130px minmax(200px, 1.4fr) minmax(160px, 1fr) minmax(160px, 1fr) 40px;
+  gap: 10px; align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--md-sys-color-surface-container-low);
+}
+.pt-line .field { margin: 0; min-width: 0; }
+.pt-line-num { padding-top: 26px; color: var(--muted); text-align: center; }
+.pt-remove { margin-top: 20px; }
+.pt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pt-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pt-add .cfg-hint { margin-left: auto; }
+.pt-preview {
+  margin-top: 16px; padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+.pt-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pt-preview-head h4 { margin: 0; font: 500 14px/20px var(--font-sans); }
+.pt-preview-table { width: 100%; }
+.pt-preview-table tfoot td { font-weight: 500; border-top: 1px solid var(--border); }
+.pt-errors { margin: 8px 0 0; padding-left: 18px; color: var(--md-sys-color-error); font: 400 13px/18px var(--font-sans); }
+.pt-rule-template { min-width: 220px; max-width: 360px; }
+@media (max-width: 899px) {
+  .pt-line { grid-template-columns: 24px 1fr 40px; }
+  .pt-line > .field { grid-column: 2; }
+  .pt-line > .pt-remove { grid-column: 3; grid-row: 1; }
+  .pt-line-num { padding-top: 8px; }
+}
+
+/* ===== Ticket al terminar la venta (POS) =====
+   Los botones van en un panel con superficie y elevación propias: sueltos
+   sobre el velo difuminado, los de borde y el de texto se perdían. */
+.receipt-modal { display: flex; align-items: flex-start; gap: 24px; max-height: 100%; }
+.receipt-actions {
+  display: flex; flex-direction: column; gap: 8px;
+  min-width: 220px;
+  margin-top: 24px;
+  padding: 12px;
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--shape-lg);
+  box-shadow: var(--elev-3);
+}
+.receipt-actions .btn { width: 100%; }
+/* Las mismas acciones en línea (detalle de Facturación): dos columnas. */
+/* Dos columnas si caben; en una columna angosta (el cajón de Facturación), una. */
+.receipt-actions-inline { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.receipt-actions-inline .btn { width: 100%; }
+.receipt-actions-inline .receipt-email { grid-column: 1 / -1; }
+.receipt-actions-inline .receipt-email-actions .btn { width: auto; }
+/* Enviar por correo: el campo se abre dentro del mismo panel. */
+.receipt-email { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--shape-md); }
+.receipt-email .field-input { width: 100%; }
+.receipt-email-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.receipt-email-actions .btn { width: auto; }
+[data-theme="dark"] .receipt-actions { background: var(--md-sys-color-surface-container-high); box-shadow: var(--elev-3); }
+@media (max-width: 599px) {
+  .receipt-modal { flex-direction: column; align-items: center; gap: 12px; overflow-y: auto; }
+  .receipt-actions { margin-top: 0; width: min(100%, 360px); }
+}
+
+/* ===== Facturación (ventas y FEL · SAT unificados) ===== */
+.drawer.billing-drawer { width: min(820px, 100vw); }
+.billing-drawer-title { margin: 2px 0 6px; font: 500 18px/24px var(--font-sans); color: var(--accent); }
+.billing-drawer-flags { flex-wrap: wrap; }
+.billing-kv { font: 400 13px/18px var(--font-sans); }
+.billing-nodte { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.billing-doc { font-weight: 500; color: var(--accent); }
+.billing-held { margin-left: 6px; }
+/* Una venta anulada no suma: su monto se tacha. */
+.billing-void-amount { color: var(--danger); text-decoration: line-through; }
+.billing-error, .billing-note { margin-bottom: 12px; }
+.void-dialog { width: min(480px, calc(100vw - 32px)); }
+.void-lead { margin: 0 0 6px; }
+.void-effects { margin: 0 0 14px; padding-left: 18px; color: var(--text-2); line-height: 1.6; }
+.void-dialog textarea.field-input { width: 100%; resize: vertical; }
+.ticket .ticket-void { font-weight: 700; font-size: 13px; letter-spacing: .1em; color: #b3261e; }

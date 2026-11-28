@@ -20,12 +20,18 @@
 // La cifra NO lleva monoespaciada: `.kpi-val` ya trae font-variant-numeric:
 // tabular-nums, que es la razón real por la que se usaba mono (alinear dígitos).
 // Roboto la soporta, así que el mono solo rompía la consistencia con Dashboard.
+//
+// El color del contenedor del icono lo decide el icono (src/lib/kpiColor.js):
+// billete verde, reloj ámbar, alerta naranja… `tone` solo aplica a iconos sin
+// color propio, y `color` fuerza una familia cuando el significado lo pide.
 import React from 'react';
 import Icon from './Icon.jsx';
+import { claseColorKpi } from '../lib/kpiColor.js';
 
 export default function StatCard({
   icon,                 // nombre de <Icon>; sin él la tarjeta va sin contenedor
-  tone = 'pri',         // pri | sec | ter | err — color del contenedor del icono
+  tone = 'pri',         // pri | sec | ter | err — solo si el icono no tiene color propio
+  color = null,         // familia forzada (green, teal, blue, amber, orange…); ver kpiColor.js
   label,
   value,
   size = 'headline',    // headline (24, estándar) | display (36) | title (16)
@@ -43,7 +49,7 @@ export default function StatCard({
     <div className={['card card-elevated kpi', className].filter(Boolean).join(' ')} style={style || undefined}>
       <div className="kpi-top">
         {icon && (
-          <div className={`kpi-ic ${tone}`}><Icon name={icon} size={24} /></div>
+          <div className={`kpi-ic ${claseColorKpi(icon, tone, color)}`}><Icon name={icon} size={24} /></div>
         )}
         <div className="kpi-label label-large">{label}</div>
       </div>

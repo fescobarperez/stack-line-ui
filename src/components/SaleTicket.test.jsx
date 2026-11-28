@@ -1,0 +1,154 @@
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import SaleReceiptDialog, { SaleTicketPaper } from './SaleTicket.jsx';
+import * as api from '../api/pos.js';
+
+vi.mock('../api/pos.js', () => ({
+  getSaleTicket: vi.fn(),
+  getSaleTicketPdf: vi.fn(),
+  sendSaleTicket: vi.fn(),
+}));
+
+const TICKET = {
+  saleId: 7, docType: 'FACT', docNumber: 'FAC-000123', saleDate: '2026-11-28T05:22:00Z',
+  companyName: 'Madera Viva', legalName: 'Madera Viva, S.A.', companyNit: '1234567-8',
+  companyAddress: 'Km 15 Carretera', companyPhone: '+502 3050 8989', companyEmail: 'ventas@maderaviva.gt',
+  branchName: 'Central', cashier: 'Ana López', clientName: 'Juan Pérez', clientNit: 'CF', clientEmail: 'juan@correo.com',
+  lines: [{ description: 'Pérgola', quantity: 2, unit: 'm2', unitPrice: 560, discount: 20, total: 1100 }],
+  subtotal: 1120, discountTotal: 20, taxableBase: 982.14, tax: 117.86, taxRate: 12, total: 1100,
+  paymentMethod: 'efectivo', credit: false, fel: null,
+};
+
+describe('SaleTicketPaper', () => {
+  it('pinta los datos reales de la venta, sin los de ejemplo', () => {
+    render(<SaleTicketPaper ticket={TICKET} extras={{ cashGiven: 1200, change: 100 }} />);
+    expect(screen.getByText('Madera Viva')).toBeInTheDocument();
+    expect(screen.getByText('Ana López')).toBeInTheDocument();
+    expect(screen.getByText('Juan Pérez')).toBeInTheDocument();
+    expect(screen.getByText(/NIT 1234567-8 · Tel \+502 3050 8989/)).toBeInTheDocument();
+    expect(screen.getByText('Q 1,200.00')).toBeInTheDocument();          // con cuánto pagó
+    expect(screen.getByText('Q 100.00')).toBeInTheDocument();            // cambio
+    expect(screen.getByText('Documento sin certificación FEL')).toBeInTheDocument();
+    expect(screen.queryByText(/Stackline · TIENDA/)).toBeNull();
+    expect(screen.queryByText(/Carlos M\./)).toBeNull();
+  });
+
+  it('al crédito dice CRÉDITO y con DTE muestra su autorización', () => {
+    render(<SaleTicketPaper ticket={{ ...TICKET, credit: true,
+      fel: { dteType: 'FACT', series: 'A', number: '00123', authorization: 'ABC123', resolution: null } }} />);
+    expect(screen.getByText(/CRÉDITO/)).toBeInTheDocument();
+    expect(screen.getByText(/ABC123/)).toBeInTheDocument();
+  });
+});
+
+describe('SaleReceiptDialog', () => {
+  const abrir = vi.fn();
+  let toast;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    toast = vi.fn();
+    api.getSaleTicket.mockResolvedValue(TICKET);
+    window.open = abrir;
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:ticket');
+    globalThis.URL.revokeObjectURL = vi.fn();
+  });
+  afterEach(() => { delete window.open; });
+
+  const montar = () => render(<SaleReceiptDialog saleId={7} extras={{ cashGiven: 1200, change: 100 }}
+    pushToast={toast} onClose={vi.fn()} />);
+
+  it('carga el ticket real de la venta y habilita las acciones', async () => {
+    montar();
+    expect(screen.getByRole('button', { name: 'Imprimir' })).toBeDisabled();
+    expect(await screen.findByText('Madera Viva')).toBeInTheDocument();
+    expect(api.getSaleTicket).toHaveBeenCalledWith(7);
+    expect(screen.getByRole('button', { name: 'Imprimir' })).toBeEnabled();
+  });
+
+  it('imprime en una ventana aparte solo el ticket', async () => {
+    const escrito = [];
+    abrir.mockReturnValue({ document: { open: vi.fn(), write: (h) => escrito.push(h), close: vi.fn() } });
+    montar();
+    await screen.findByText('Madera Viva');
+    fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
+    expect(abrir).toHaveBeenCalled();
+    expect(escrito.join('')).toContain('Madera Viva');
+    expect(escrito.join('')).toContain('window.print()');
+  });
+
+  it('avisa si el navegador bloquea la ventana de impresión', async () => {
+    abrir.mockReturnValue(null);
+    montar();
+    await screen.findByText('Madera Viva');
+    fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('ventanas emergentes'), 'danger');
+  });
+
+  it('descarga el PDF con el número del documento', async () => {
+    api.getSaleTicketPdf.mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    montar();
+    await screen.findByText('Madera Viva');
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(api.getSaleTicketPdf).toHaveBeenCalledWith(7);
+    expect(click.mock.contexts[0].download).toBe('Ticket-FAC-000123.pdf');
+    click.mockRestore();
+  });
+
+  it('envía por correo al del cliente, y si el SMTP falla lo dice', async () => {
+    api.sendSaleTicket.mockResolvedValueOnce({ ok: true, message: 'ok' })
+      .mockResolvedValueOnce({ ok: false, message: 'El correo saliente está desactivado en la configuración.' });
+    montar();
+    await screen.findByText('Madera Viva');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }));
+    const campo = screen.getByLabelText('Correo del cliente');
+    expect(campo).toHaveValue('juan@correo.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(api.sendSaleTicket).toHaveBeenCalledWith(7, 'juan@correo.com'));
+    // Sin instancia de i18n el texto no interpola el correo: basta con que avise éxito.
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.any(String), 'success'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }));
+    fireEvent.change(screen.getByLabelText('Correo del cliente'), { target: { value: 'otra@correo.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('El correo saliente está desactivado en la configuración.', 'danger'));
+  });
+
+  it('cancelar el correo no lo envía', async () => {
+    montar();
+    await screen.findByText('Madera Viva');
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(api.sendSaleTicket).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Enviar por correo' })).toBeInTheDocument();
+  });
+});
+
+describe('Reimprimir desde una lista', () => {
+  it('abre la ventana en el mismo clic y la llena cuando llega el ticket', async () => {
+    const { printSaleTicketById } = await import('./SaleTicket.jsx');
+    const escrito = [];
+    const ventana = { document: { open: vi.fn(), write: (h) => escrito.push(h), close: vi.fn() }, close: vi.fn() };
+    window.open = vi.fn(() => ventana);
+    api.getSaleTicket.mockResolvedValue(TICKET);
+    const pendiente = printSaleTicketById(7, { pushToast: vi.fn() });
+    expect(window.open).toHaveBeenCalled();            // antes de esperar al servidor
+    await pendiente;
+    expect(escrito.join('')).toContain('Madera Viva');
+    expect(escrito.join('')).toContain('window.print()');
+  });
+
+  it('si no carga el ticket cierra la ventana y lo dice', async () => {
+    const { printSaleTicketById } = await import('./SaleTicket.jsx');
+    const ventana = { document: { open: vi.fn(), write: vi.fn(), close: vi.fn() }, close: vi.fn() };
+    window.open = vi.fn(() => ventana);
+    api.getSaleTicket.mockRejectedValue(new Error('sin conexión'));
+    const toast = vi.fn();
+    await printSaleTicketById(7, { pushToast: toast });
+    expect(ventana.close).toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('sin conexión'), 'danger');
+  });
+});

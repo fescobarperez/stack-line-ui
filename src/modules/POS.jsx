@@ -11,6 +11,7 @@ import { useCashRegisters } from '../hooks/useOperations.js';
 import { sessionUser } from '../api/auth.js';
 import useAuthorization from '../hooks/useAuthorization.js';
 import AuthorizationDialog from '../components/AuthorizationDialog.jsx';
+import SaleReceiptDialog from '../components/SaleTicket.jsx';
 import { createSale } from '../api/pos.js';
 import { listClients } from '../api/partners.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
@@ -215,13 +216,9 @@ function POSModule({ pushToast }) {
         authorizationId: authId,
         items,
       });
-      setShowReceipt({
-        id: sale.docNumber || `T-${sale.id}`,
-        items: cartWithPromos,
-        subtotal, descManual, totalPromoDiscount, descTotal, iva, netGravable, total,
-        appliedPromos, pay, cashGiven: parseFloat(cashGiven || 0), change, client,
-        date: new Date(),
-      });
+      // El ticket lo arma el backend con los datos reales de la venta; aquí solo
+      // va lo que no se guarda: con cuánto pagó en efectivo y el cambio.
+      setShowReceipt({ saleId: sale.id, extras: { cashGiven: parseFloat(cashGiven || 0), change } });
       setShowCharge(false);
       setCart([]);
       setDiscount(0);
@@ -604,17 +601,12 @@ function POSModule({ pushToast }) {
 
       {/* ── Modal: Ticket ── */}
       {showReceipt && (
-        <div className="modal-overlay" onClick={() => setShowReceipt(null)}>
-          <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }} onClick={e => e.stopPropagation()}>
-            <Ticket data={showReceipt} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 24 }}>
-              <Button icon="print" variant="tonal">{t('common.print', 'Imprimir')}</Button>
-              <Button icon="download">{t('common.download', 'Descargar PDF')}</Button>
-              <Button icon="transfer">{t('common.sendEmail', 'Enviar por correo')}</Button>
-              <Button icon="x" variant="ghost" onClick={() => setShowReceipt(null)}>{t('common.close', 'Cerrar')}</Button>
-            </div>
-          </div>
-        </div>
+        <SaleReceiptDialog
+          saleId={showReceipt.saleId}
+          extras={showReceipt.extras}
+          pushToast={pushToast}
+          onClose={() => setShowReceipt(null)}
+        />
       )}
 
       {/* Diálogo de autorización en sitio. Se monta una vez; el hook decide
@@ -761,66 +753,4 @@ function TouchNumpad({ value, onChange, total, Q }) {
   );
 }
 
-// ── Ticket de venta ──────────────────────────────────────────────────────────
-function Ticket({ data }) {
-  const { t } = useTranslation();
-  return (
-    <div className="ticket">
-      <div className="center">
-        <div className="biz-name">Stackline · TIENDA</div>
-        <div className="biz-info">
-          Sucursal Zona 10<br />
-          5a Av. 10-25, Z.10, Guatemala<br />
-          NIT 8745619-2 · Tel +502 2235-4400
-        </div>
-      </div>
-      <div className="sep"></div>
-      <div className="row"><span>FACTURA</span><span>{data.id}</span></div>
-      <div className="row"><span>{t('common.date', 'Fecha')}</span><span>{data.date.toLocaleDateString('es-GT')} {data.date.toLocaleTimeString('es-GT', { hour: '2-digit', minute: '2-digit' })}</span></div>
-      <div className="row"><span>Cajero</span><span>Carlos M.</span></div>
-      <div className="row"><span>{t('common.client', 'Cliente')}</span><span>{data.client.name}</span></div>
-      <div className="row"><span>NIT</span><span>{data.client.nit}</span></div>
-      <div className="sep"></div>
-      <div className="row" style={{ fontWeight: 700 }}><span>DESCRIPCIÓN</span><span>{t('common.total', 'TOTAL')}</span></div>
-      <div className="sep" style={{ borderTopStyle: 'solid', borderWidth: '0.5px' }}></div>
-      {data.items.map(i => {
-        const effPrice = i.promoPrice ?? i.price;
-        const payQty   = i.qty - (i.freeQty || 0);
-        return (
-          <div key={i.sku} className="item-row">
-            <div>{i.name}{i.promoTag ? ' *' : ''}</div>
-            <div>{Q(effPrice * payQty)}</div>
-            <div className="meta">  {i.qty} {i.unit || 'u'} x {Q(effPrice)}{i.freeQty > 0 ? ` (+${i.freeQty} gratis)` : ''}</div>
-          </div>
-        );
-      })}
-      <div className="sep"></div>
-      <div className="row"><span>{t('common.subtotal', 'Subtotal')}</span><span>{Q(data.subtotal)}</span></div>
-      {(data.appliedPromos || []).map((ap, i) => (
-        <div key={i} className="row"><span>* {ap.label}</span><span>−{Q(ap.discount)}</span></div>
-      ))}
-      {data.descManual > 0 && <div className="row"><span>Desc. manual</span><span>−{Q(data.descManual)}</span></div>}
-      <div className="row"><span>Gravable</span><span>{Q(data.netGravable)}</span></div>
-      <div className="row"><span>{t('common.iva', 'IVA')} 12%</span><span>{Q(data.iva)}</span></div>
-      <div className="sep"></div>
-      <div className="row" style={{ fontWeight: 700, fontSize: 13 }}><span>{t('common.total', 'TOTAL')} Q</span><span>{Q(data.total)}</span></div>
-      <div className="sep"></div>
-      <div className="row"><span>Pago: {data.pay.toUpperCase()}</span><span>{Q(data.pay === 'efectivo' ? data.cashGiven : data.total)}</span></div>
-      {data.pay === 'efectivo' && <div className="row"><span>{t('pos.change', 'Cambio')}</span><span>{Q(data.change)}</span></div>}
-      <div className="sep"></div>
-      <div className="center" style={{ fontSize: 9 }}>
-        DTE-FEL · Serie A · No. {data.id.slice(-5)}<br />
-        Autorización SAT: 0E5F4C9A-2026<br />
-        Resol. SAT 2026-43-XX-0042
-      </div>
-      <div className="barcode"></div>
-      <div className="center" style={{ fontSize: 9, marginTop: 6 }}>
-        ¡GRACIAS POR SU COMPRA!<br />
-        www.stackline.gt
-      </div>
-    </div>
-  );
-}
-
 export default POSModule;
-export { Ticket };

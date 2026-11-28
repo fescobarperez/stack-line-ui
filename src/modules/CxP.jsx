@@ -57,6 +57,8 @@ function agingBucket(bill) {
 const BUCKET_ORDER = ['current', '1-30', '31-60', '61-90', '90+'];
 const BUCKET_LABEL = { current: 'Por vencer', '1-30': '1-30 días', '31-60': '31-60 días', '61-90': '61-90 días', '90+': '+90 días' };
 const BUCKET_CLASS = { current: 'success', '1-30': 'warning', '31-60': 'warning', '61-90': 'danger', '90+': 'danger' };
+// Icono de la tarjeta de cada rango: su color sube con la gravedad (al día → ámbar → naranja).
+const BUCKET_ICON = { current: 'check', '1-30': 'clock', '31-60': 'clock', '61-90': 'alert', '90+': 'alert' };
 const STATUS_LABEL = { open: 'Abierta', partial: 'Parcial', paid: 'Pagada' };
 const STATUS_CLASS = { open: 'info', partial: 'warning', paid: 'success' };
 const PAY_METHODS  = ['efectivo', 'transferencia', 'cheque', 'tarjeta'];
@@ -201,11 +203,8 @@ export default function CxP({ pushToast }) {
           {/* Aging bucket summary cards */}
           <div className="aging-buckets">
             {BUCKET_ORDER.map(b => (
-              <div key={b} className="card" style={{ padding: '14px 16px', borderTop: `3px solid var(--${BUCKET_CLASS[b]})` }}>
-                <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>{BUCKET_LABEL[b]}</div>
-                <div style={{ fontWeight: 400, fontSize: 22 }}>{Q(agingSummary[b]?.total || 0)}</div>
-                <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{agingSummary[b]?.count || 0} doc.</div>
-              </div>
+              <StatCard key={b} icon={BUCKET_ICON[b]} label={BUCKET_LABEL[b]}
+                value={Q(agingSummary[b]?.total || 0)} foot={`${agingSummary[b]?.count || 0} doc.`} />
             ))}
           </div>
 

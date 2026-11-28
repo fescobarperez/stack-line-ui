@@ -4,6 +4,8 @@ import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
+import StatCard from '../components/StatCard.jsx';
+import { userInitials } from '../lib/userInitials.js';
 import { initPerms, permsToMatrix, matrixToPerms, normalizarMatriz } from '../lib/permissions.js';
 import PermissionMatrix from '../components/PermissionMatrix.jsx';
 import { useUsers, useRoles, useBranches } from '../hooks/useMasters.js';
@@ -16,10 +18,6 @@ import { useAuthLevels } from '../hooks/useOperations.js';
 const initUserForm = () => ({ name: '', email: '', role: '', branch: '', password: '',
   managerId: '', authLevelId: '', branchIds: [] });
 const initRoleForm = () => ({ name: '', desc: '' });
-
-function userInitials(name) {
-  return name.split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase();
-}
 
 export default function Users({ pushToast }) {
   const { t } = useTranslation();
@@ -75,8 +73,10 @@ export default function Users({ pushToast }) {
     online:   users.filter(u => u.last === 'En línea').length,
   }), [users]);
 
-  const roleList   = [...new Set(users.map(u => u.role))].sort();
-  const branchList = [...new Set(users.map(u => u.branch))].sort();
+  // Sin vacíos: un usuario sin rol o sucursal (el asistente) metía una opción en
+  // blanco que además coincidía con «todos» y dejaba el filtro vacío con su ×.
+  const roleList   = [...new Set(users.map(u => u.role).filter(Boolean))].sort();
+  const branchList = [...new Set(users.map(u => u.branch).filter(Boolean))].sort();
 
   // ── Usuarios: acciones ───────────────────────────────────────────────────
   const openCreateUser = () => {
@@ -228,30 +228,20 @@ export default function Users({ pushToast }) {
       {/* ── TAB: USUARIOS ─────────────────────────────────────────────────── */}
       {tab === 'usuarios' && (
         <>
-          {/* Stats */}
-          <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
-            {[
-              { label: t('users.stats.total', 'Total usuarios'),    value: stats.total,    color: '' },
-              { label: t('users.stats.active', 'Activos'),          value: stats.active,   color: 'var(--success)' },
-              { label: t('users.stats.inactive', 'Inactivos'),      value: stats.inactive, color: 'var(--muted)' },
-              { label: t('users.stats.online', 'En línea ahora'),   value: stats.online,   color: 'var(--accent)' },
-            ].map(s => (
-              <div key={s.label} className="card" style={{ flex: 1 }}>
-                <div className="card-body" style={{ padding: '12px 16px' }}>
-                  <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>{s.label}</div>
-                  <div style={{ fontSize: 22, fontWeight: 400, color: s.color || 'var(--text)' }}>{s.value}</div>
-                </div>
-              </div>
-            ))}
+          {/* Stats: la misma tarjeta de indicador del resto de módulos */}
+          <div className="stat-grid" style={{ marginBottom: 16 }}>
+            <StatCard icon="users" label={t('users.stats.total', 'Total usuarios')} value={stats.total} />
+            <StatCard icon="check" label={t('users.stats.active', 'Activos')} value={stats.active} valueColor="var(--success)" />
+            <StatCard icon="lock" label={t('users.stats.inactive', 'Inactivos')} value={stats.inactive} valueColor="var(--muted)" />
+            <StatCard icon="online" label={t('users.stats.online', 'En línea ahora')} value={stats.online} valueColor="var(--accent)" />
           </div>
 
           {/* Filtros */}
           <div className="filterbar">
-            <div style={{ position: 'relative', width: 280 }}>
-              <Icon name="search" size={12} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
+            <div className="filterbar-search">
+              <Icon name="search" size={12} />
               <input
                 className="input"
-                style={{ width: '100%', paddingLeft: 26 }}
                 placeholder={t('users.searchPlaceholder', 'Buscar usuario o rol…')}
                 value={search}
                 onChange={e => setSearch(e.target.value)}
@@ -271,8 +261,8 @@ export default function Users({ pushToast }) {
               onChange={(id) => setFilterStatus(id == null ? '' : String(id))}
               options={[{ id: 'active', name: t('users.activeOnly', 'Activos') }, { id: 'inactive', name: t('users.inactiveOnly', 'Inactivos') }]}
               placeholder={t('users.allStatuses', 'Todos los estados')}
-              emptyText="Sin coincidencias"
-              aria-label="Estado" />
+              emptyText={t('common.noResults', 'Sin coincidencias')}
+              aria-label={t('common.status', 'Estado')} />
             <div className="grow"></div>
             <span className="muted mono" style={{ fontSize: 11 }}>{filteredUsers.length} {t('users.results', 'resultados')}</span>
             {(search || filterRole || filterBranch || filterStatus) && (
@@ -300,6 +290,7 @@ export default function Users({ pushToast }) {
             onSelectedChange={setSelected}
             density="compact"
             pageSize={15}
+            onRefresh={reloadUsers}
             emptyIcon="users"
             empty={t('users.noMatch', 'Sin usuarios que coincidan con los filtros')}
             columns={[
@@ -315,7 +306,8 @@ export default function Users({ pushToast }) {
                 </div>
               ) },
               { key: 'role', header: t('users.role', 'Rol'), sortable: true, card: 'subtitle', render: (u) => <RolePill role={u.role} /> },
-              { key: 'branch', header: t('common.branch', 'Sucursal'), sortable: true, hideOnTablet: true },
+              { key: 'branch', header: t('common.branch', 'Sucursal'), sortable: true, hideOnTablet: true,
+                render: (u) => u.branch || <span className="muted">—</span> },
               { key: 'last', header: t('users.lastAccess', 'Último acceso'), hideOnTablet: true, render: (u) => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {u.last === 'En línea' && <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--success)', flexShrink: 0 }} />}
@@ -643,6 +635,7 @@ function RolePill({ role }) {
     'Inventario':    'info',
     'Contador':      '',
   };
+  if (!role) return <span className="muted">—</span>;
   const cls = map[role] || '';
   return <span className={`badge-m3 ${cls}`}>{role}</span>;
 }

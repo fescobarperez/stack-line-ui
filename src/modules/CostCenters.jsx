@@ -129,12 +129,12 @@ export default function CostCenters({ pushToast }) {
       </div>
 
       <div className="stat-grid" style={{ marginBottom: 20 }}>
-        <StatCard
+        <StatCard icon="branch"
           label={t('costcenters.activeCenters', 'Centros activos')}
           value={activeCount}
           foot={<>{centers.length} {t('costcenters.inTotal', 'en total')}</>}
         />
-        <StatCard
+        <StatCard icon="cash"
           label={t('costcenters.totalBudget', 'Presupuesto total')}
           value={Q(totalBudget)}
           foot="mensual · centros activos"

@@ -4,6 +4,7 @@ import Autocomplete from '../components/Autocomplete.jsx';
 import { PRICE_DISPLAY_OPTIONS } from '../components/QuoteDraftEditModal.jsx';
 import QuoteConditionsEditor from '../components/QuoteConditionsEditor.jsx';
 import Icon from '../components/Icon.jsx';
+import SideMenu from '../components/SideMenu.jsx';
 import Button from '../components/Button.jsx';
 import { useTranslation } from 'react-i18next';
 import DefaultChargesEditor from '../components/DefaultChargesEditor.jsx';
@@ -27,6 +28,8 @@ const SETTING_KEYS = {
   signatureEnabled: 'quotes.signature.enabled', signatureName: 'quotes.signature.name', signatureLabel: 'quotes.signature.label',
   felProvider: 'fel.provider', felUser: 'fel.user', felEnvironment: 'fel.environment',
   felEndpoint: 'fel.endpoint', felSeries: 'fel.series', felResolution: 'fel.resolution',
+  // Plazo para anular una venta (horas desde su emisión); vacío = sin plazo. Lo aplica SaleVoidService.
+  annulMaxHours: 'fel.annul_max_hours',
   satCategory: 'fel.sat_category', establishment: 'fel.establishment',
   taxRegime: 'tax.regime', ivaRate: 'tax.iva_rate',
   ticketPrefix: 'seq.ticket_prefix', ocPrefix: 'seq.oc_prefix', transferPrefix: 'seq.transfer_prefix',
@@ -64,6 +67,7 @@ const MOCK_CONFIG = {
   felEndpoint: 'https://fel.infile.com.gt/api/v2',
   felSeries: 'A',
   felResolution: '2026-43-XX-0042',
+  annulMaxHours: '',
   satCategory: 'Definitivo IVA',
   establishment: 'Comercio al por menor · Est. 001',
   taxRegime: 'General',
@@ -311,21 +315,17 @@ export default function Config({ pushToast }) {
       </div>
 
       <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
-        {/* Nav lateral */}
-        <div style={{ minWidth: 180, flexShrink: 0 }}>
-          {TABS.map(t2 => (
-            <div key={t2.id}
-              className={`nav-item ${tab === t2.id ? 'active' : ''}`}
-              style={{ marginBottom: 2 }}
-              onClick={() => setTab(t2.id)}>
-              <Icon name={t2.icon} size={13} className="icon" />
-              {t2.label}
-            </div>
-          ))}
-        </div>
+        {/* Nav lateral: mismo estilo que el menú principal, contraíble a riel */}
+        <SideMenu
+          title={t('config.menuTitle', 'Secciones')}
+          storageKey="config"
+          items={TABS}
+          active={tab}
+          onSelect={setTab}
+        />
 
         {/* Contenido */}
-        <form style={{ flex: 1 }} onSubmit={handleSave}>
+        <form style={{ flex: 1, minWidth: 0 }} onSubmit={handleSave}>
 
           {tab === 'empresa' && (
             <div className="card cfg-card">
@@ -591,6 +591,11 @@ export default function Config({ pushToast }) {
                 </Field>
                 <Field label={t('config.fel.resolution', 'Resolución SAT')}>
                   <input className="field-input mono" value={config.felResolution} onChange={e => set('felResolution', e.target.value)} />
+                </Field>
+                <Field label={t('config.fel.annulMaxHours', 'Plazo para anular (horas)')}
+                  hint={t('config.fel.annulMaxHoursHint', 'Horas desde la emisión en que una venta todavía se puede anular. Vacío = sin plazo.')}>
+                  <input className="field-input mono" inputMode="numeric" value={config.annulMaxHours}
+                    onChange={e => set('annulMaxHours', e.target.value.replace(/[^0-9]/g, ''))} maxLength={4} />
                 </Field>
               </Section>
 

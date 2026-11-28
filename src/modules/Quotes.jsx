@@ -588,23 +588,23 @@ export default function Quotes({ pushToast }) {
       {quoteType === 'cliente' && (
         <>
           <div className="stat-grid" style={{ marginBottom: 20 }}>
-            <StatCard
+            <StatCard icon="receipt"
               label={t('quotes.inPipeline', 'En pipeline')}
               value={pipeline.length}
               foot={<>{Q(pipelineAmt)} {t('quotes.inProcess', 'en proceso')}</>}
             />
-            <StatCard
+            <StatCard icon="check"
               label={t('common.approved', 'Aprobadas')}
               valueColor={'var(--success)'}
               value={quotes.filter(q => q.status === 'aprobada').length}
               foot={<>{Q(approvedAmt)} {t('quotes.readyToInvoice', 'listas para facturar')}</>}
             />
-            <StatCard
+            <StatCard icon="cash"
               label={t('quotes.converted', 'Convertidas')}
               value={quotes.filter(q => q.status === 'convertida').length}
               foot={t('quotes.thisMonth', 'Este mes')}
             />
-            <StatCard
+            <StatCard icon="alert"
               label={t('quotes.expiredRejected', 'Vencidas / Rechazadas')}
               valueColor={'var(--danger)'}
               value={quotes.filter(q => ['vencida', 'rechazada'].includes(q.status)).length}
@@ -651,24 +651,24 @@ export default function Quotes({ pushToast }) {
       {quoteType === 'proveedor' && (
         <>
           <div className="stat-grid" style={{ marginBottom: 20 }}>
-            <StatCard
+            <StatCard icon="receipt"
               label={t('quotes.rfqInProcess', 'En proceso')}
               value={rfqInProcess.length}
               foot={t('quotes.rfqRequestedReceived', 'Solicitadas + recibidas')}
             />
-            <StatCard
+            <StatCard icon="clock"
               label={t('quotes.rfqPendingResponse', 'Pendientes respuesta')}
               valueColor={'var(--warning)'}
               value={rfqPending.length}
               foot={t('quotes.rfqWaitingSupplier', 'Esperando al proveedor')}
             />
-            <StatCard
+            <StatCard icon="check"
               label={t('common.approved', 'Aprobadas')}
               valueColor={'var(--success)'}
               value={rfqApproved.length}
               foot={t('quotes.rfqReadyForPO', 'Listas para generar OC')}
             />
-            <StatCard
+            <StatCard icon="truck"
               label={t('quotes.rfqConvertedToPO', 'Convertidas a OC')}
               value={rfqs.filter(r => r.status === 'convertida').length}
               foot={t('quotes.thisMonth', 'Este mes')}

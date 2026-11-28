@@ -58,6 +58,8 @@ const MAP = {
   eye: 'visibility',
   eyeOff: 'visibility_off',
   bolt: 'bolt',
+  online: 'sensors',
+  automation: 'auto_mode',
   truck: 'local_shipping',
   health: 'stethoscope',
 };

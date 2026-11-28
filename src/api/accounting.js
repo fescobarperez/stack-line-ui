@@ -29,3 +29,17 @@ export const getIncomeStatement = (periodId) => api.get(withPeriod('/api/account
 // Mayor general: balance de comprobación (con apertura) y mayor por cuenta
 export const getLedgerTrialBalance = (periodId) => api.get(withPeriod('/api/accounting/ledger/trial-balance', periodId));
 export const getAccountLedger = (accountId, periodId) => api.get(withPeriod(`/api/accounting/ledger/account/${accountId}`, periodId));
+
+// Partidas automáticas (Contabilidad → Partidas automáticas): casos de uso del
+// sistema, plantillas de partida y qué plantilla se ejecuta en cada caso.
+export const listPostingUseCases = () => api.get('/api/accounting/use-cases');
+export const listJournalTemplates = () => api.get('/api/accounting/journal-templates');
+export const createJournalTemplate = (data) => api.post('/api/accounting/journal-templates', data);
+export const updateJournalTemplate = (id, data) => api.put(`/api/accounting/journal-templates/${id}`, data);
+export const deleteJournalTemplate = (id) => api.del(`/api/accounting/journal-templates/${id}`);
+// Silenciosa: el editor la llama mientras se escribe y no debe tapar la pantalla.
+export const previewJournalTemplate = (template, amounts = null) =>
+  api.post('/api/accounting/journal-templates/preview', { template, amounts }, { silent: true });
+export const listPostingRules = () => api.get('/api/accounting/posting-rules');
+export const putPostingRule = (useCase, data) =>
+  api.put(`/api/accounting/posting-rules/${encodeURIComponent(useCase)}`, data);

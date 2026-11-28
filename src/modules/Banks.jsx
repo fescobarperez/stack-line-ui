@@ -190,25 +190,25 @@ export default function Banks({ pushToast }) {
 
       {/* KPIs */}
       <div className="stat-grid" style={{ marginBottom: 20 }}>
-        <StatCard
+        <StatCard icon="cash"
           tone="pri"
           label={t('banks.totalGTQ', 'Saldo total GTQ')}
           value={Qf(totalGTQ)}
           trend={{ dir: 'up', label: <>{accounts.filter(a => a.moneda === 'GTQ' && a.estado === 'activa').length} {t('banks.activeAccounts', 'cuentas activas')}</> }}
         />
-        <StatCard
+        <StatCard icon="cash"
           tone="ter"
           label={t('banks.totalUSD', 'Saldo total USD')}
           value={USDf(totalUSD)}
           trend={{ dir: 'up', label: <>{accounts.filter(a => a.moneda === 'USD' && a.estado === 'activa').length} {t('banks.activeAccounts', 'cuentas activas')}</> }}
         />
-        <StatCard
+        <StatCard icon="alert"
           tone="sec"
           label={t('banks.accountingDiffs', 'Diferencias contables')}
           value={diferencias}
           trend={{ dir: diferencias > 0 ? 'down' : 'up', label: diferencias > 0 ? t('banks.requireReconciliation', 'Requieren conciliación') : t('banks.allReconciled', 'Todo conciliado') }}
         />
-        <StatCard
+        <StatCard icon="transfer"
           tone="err"
           label={t('banks.movementsToday', 'Movimientos hoy')}
           value={movsHoy}
@@ -394,7 +394,7 @@ export default function Banks({ pushToast }) {
               <button className="icon-btn" aria-label={t('common.close', 'Cerrar')} onClick={() => setDrawerCuenta(null)}><Icon name="close" /></button>
             </div>
             <div className="drawer-body">
-              <StatCard
+              <StatCard icon="cash"
                 tone="pri" style={{ marginBottom: 20 }}
                 label={t('banks.currentBalance', 'Saldo actual')}
                 value={fmt(drawerCuenta)}

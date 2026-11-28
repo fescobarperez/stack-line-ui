@@ -1,5 +1,5 @@
 // Stackline — Módulo de Contabilidad
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useId } from 'react';
 import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,8 @@ import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { useAccounts, useJournalEntries, usePeriods } from '../hooks/useAccounting.js';
-import { createAccount, createJournalEntry } from '../api/accounting.js';
+import { createAccount, createJournalEntry, updateAccount } from '../api/accounting.js';
+import { cuentasFueraDelArbol, padresPosibles, problemaDelArbol, siguienteCodigo } from '../lib/accountTree.js';
 import { hoyISO } from '../lib/fechas.js';
 
 const LEVEL_INDENT = { 1: 0, 2: 16, 3: 32, 4: 48, 5: 64 };
@@ -28,53 +29,140 @@ const TYPE_LABEL    = { auto: 'Automática', manual: 'Manual' };
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 function fmtDate(d) { return String(d).slice(0, 10); }
 
-// ── Modal: Nueva cuenta ───────────────────────────────────────────────────────
-function NewAccountModal({ accounts, onSave, onClose }) {
+// ── Árbol del plan de cuentas ─────────────────────────────────────────────────
+// Texto de lo que está mal con el nivel y la cuenta padre (lib/accountTree.js).
+export function textoProblemaArbol(t, p) {
+  if (!p) return null;
+  switch (p.tipo) {
+    case 'sinPadre':
+      return t('accounting.tree.needsParent', 'Una cuenta de nivel {{nivel}} cuelga de una de nivel {{padre}}: elige su cuenta padre.',
+        { nivel: p.nivel, padre: p.nivel - 1 });
+    case 'nivelPadre':
+      return t('accounting.tree.wrongParentLevel', 'Su cuenta padre es de nivel {{padreNivel}}; una de nivel {{nivel}} cuelga de una de nivel {{padre}}.',
+        { padreNivel: p.padreNivel ?? '—', nivel: p.nivel, padre: p.nivel - 1 });
+    case 'raizConPadre':
+      return t('accounting.tree.rootNoParent', 'Una cuenta de nivel 1 (clase) es raíz: no lleva cuenta padre.');
+    default:
+      return t('accounting.tree.invalidLevel', 'La cuenta no tiene un nivel válido.');
+  }
+}
+
+// ── Modal: cuenta contable (nueva o editar) ───────────────────────────────────
+// El árbol tiene que estar completo: el nivel decide de qué cuentas puede
+// colgar (las del nivel anterior) y desde el nivel 2 la cuenta padre es
+// obligatoria. Al elegir el padre se sugieren el código y el saldo normal.
+export function AccountModal({ accounts, account = null, onSave, onClose }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState({ code: '', parentCode: '', name: '', level: '4', normalBalance: 'debit', allowsEntries: true });
+  const editando = !!account;
+  const [form, setForm] = useState(() => {
+    if (!editando) return { code: '', parentCode: '', name: '', level: '4', normalBalance: 'debit', allowsEntries: true };
+    const padre = account.parentId != null ? accounts.find(a => a.id === account.parentId) : null;
+    return {
+      code: account.code ?? '', parentCode: padre?.code ?? '', name: account.name ?? '',
+      level: account.level != null ? String(account.level) : '', normalBalance: account.normalBalance ?? 'debit',
+      allowsEntries: !!account.allowsEntries,
+    };
+  });
+  // El código que pusimos nosotros: se puede reemplazar al cambiar de padre;
+  // el que escribió la persona, no.
+  const [codigoSugerido, setCodigoSugerido] = useState('');
+  const [intentado, setIntentado] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const idCampo = useId();
+
+  const nivel = Number(form.level);
+  const candidatos = useMemo(
+    () => padresPosibles(accounts, nivel).filter(a => a.id !== account?.id),
+    [accounts, nivel, account]);
+  const padre = form.parentCode ? accounts.find(a => a.code === form.parentCode) ?? null : null;
+  const problema = problemaDelArbol(nivel, padre);
+  const esRaiz = nivel === 1;
+
+  const cambiarNivel = (id) => {
+    const n = Number(id);
+    const sigue = padre && n > 1 && Number(padre.level) === n - 1;
+    const next = { ...form, level: id == null ? '' : String(id) };
+    if (!sigue) {
+      next.parentCode = '';
+      if (form.code === codigoSugerido) { next.code = ''; setCodigoSugerido(''); }
+    }
+    setForm(next);
+  };
+
+  const cambiarPadre = (id) => {
+    const code = id == null ? '' : String(id);
+    const p = code ? accounts.find(a => a.code === code) ?? null : null;
+    const next = { ...form, parentCode: code };
+    if (!editando) {
+      if (form.code === '' || form.code === codigoSugerido) {
+        const sugerido = p ? siguienteCodigo(p, accounts) : '';
+        next.code = sugerido;
+        setCodigoSugerido(sugerido);
+      }
+      if (p?.normalBalance) next.normalBalance = p.normalBalance;
+    }
+    setForm(next);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.code || !form.name) return;
-    onSave(form);
+    setIntentado(true);
+    if (!form.code.trim() || !form.name.trim() || problema) return;
+    onSave({ ...form, parentId: padre?.id ?? null });
   };
+
+  const niveles = [
+    { id: '1', name: t('accounting.level1', '1 — Clase') },
+    { id: '2', name: t('accounting.level2', '2 — Grupo') },
+    { id: '3', name: t('accounting.level3', '3 — Cuenta') },
+    { id: '4', name: t('accounting.level4', '4 — Subcuenta') },
+    { id: '5', name: t('accounting.level5', '5 — Auxiliar') },
+  ];
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>{t('accounting.newAccountTitle', 'Nueva cuenta contable')}</h3>
-          <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
+          <h3>{editando
+            ? t('accounting.editAccountTitle', 'Editar cuenta {{code}}', { code: account.code })
+            : t('accounting.newAccountTitle', 'Nueva cuenta contable')}</h3>
+          <button type="button" className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
             <div className="form-grid">
               <div className="field">
-                <label className="field-label">{t('accounting.codeRequired', 'Código *')}</label>
-                <input className="field-input mono" placeholder="Ej: 110104" value={form.code}
-                  onChange={e => set('code', e.target.value)} required />
+                <label className="field-label">{t('accounting.level', 'Nivel')}</label>
+                <Autocomplete value={form.level} onChange={cambiarNivel}
+                  options={niveles}
+                  allowClear={false}
+                  emptyText={t('common.noMatches', 'Sin coincidencias')}
+                  aria-label={t('accounting.level', 'Nivel')} />
               </div>
               <div className="field">
-                <label className="field-label">{t('accounting.parentAccount', 'Cuenta padre')}</label>
-                <Autocomplete value={form.parentCode} onChange={(id) => set('parentCode', id == null ? '' : String(id))}
-                  options={accounts.map((a) => ({ id: a.code, name: `${a.code} · ${a.name}` }))}
-                  placeholder={t('accounting.root', '— Raíz —')}
-                  emptyText={t('accounting.noAccounts', 'Sin cuentas')}
+                <label className="field-label">
+                  {esRaiz ? t('accounting.parentAccount', 'Cuenta padre') : t('accounting.parentAccountRequired', 'Cuenta padre *')}
+                </label>
+                <Autocomplete value={form.parentCode} onChange={cambiarPadre}
+                  options={candidatos.map((a) => ({ id: a.code, name: `${a.code} · ${a.name}` }))}
+                  disabled={esRaiz}
+                  placeholder={esRaiz
+                    ? t('accounting.root', '— Raíz —')
+                    : t('accounting.parentOfLevel', 'Cuenta de nivel {{nivel}}', { nivel: nivel - 1 })}
+                  emptyText={t('accounting.noParentCandidates', 'No hay cuentas de nivel {{nivel}}', { nivel: nivel - 1 })}
                   aria-label={t('accounting.parentAccount', 'Cuenta padre')} />
               </div>
-              <div className="field span-2">
-                <label className="field-label">{t('accounting.nameRequired', 'Nombre *')}</label>
-                <input className="field-input" value={form.name} onChange={e => set('name', e.target.value)} required />
-              </div>
+              {!esRaiz && Number.isInteger(nivel) && candidatos.length === 0 && (
+                <div className="field span-2">
+                  <div className="cfg-hint">
+                    {t('accounting.tree.createParentFirst', 'Todavía no hay cuentas de nivel {{padre}}. Crea primero la de nivel {{padre}}: el árbol del plan de cuentas tiene que estar completo.', { padre: nivel - 1 })}
+                  </div>
+                </div>
+              )}
               <div className="field">
-                <label className="field-label">{t('accounting.level', 'Nivel')}</label>
-                <Autocomplete value={form.level}
-                  onChange={(id) => set('level', id == null ? '' : String(id))}
-                  options={[{ id: '1', name: t('accounting.level1', '1 — Clase') }, { id: '2', name: t('accounting.level2', '2 — Grupo') }, { id: '3', name: t('accounting.level3', '3 — Cuenta') }, { id: '4', name: t('accounting.level4', '4 — Subcuenta') }, { id: '5', name: t('accounting.level5', '5 — Auxiliar') }]}
-                  allowClear={false}
-                  emptyText="Sin coincidencias"
-                  aria-label="Nivel" />
+                <label className="field-label" htmlFor={`${idCampo}-code`}>{t('accounting.codeRequired', 'Código *')}</label>
+                <input id={`${idCampo}-code`} className="field-input mono" placeholder="Ej: 110104" value={form.code}
+                  onChange={e => set('code', e.target.value)} required />
               </div>
               <div className="field">
                 <label className="field-label">{t('accounting.normalBalance', 'Saldo normal')}</label>
@@ -82,20 +170,31 @@ function NewAccountModal({ accounts, onSave, onClose }) {
                   onChange={(id) => set('normalBalance', id == null ? '' : String(id))}
                   options={[{ id: 'debit', name: t('accounting.debit', 'Débito (Activo/Gasto)') }, { id: 'credit', name: t('accounting.credit', 'Crédito (Pasivo/Ingreso)') }]}
                   allowClear={false}
-                  emptyText="Sin coincidencias"
-                  aria-label="Saldo normal" />
+                  emptyText={t('common.noMatches', 'Sin coincidencias')}
+                  aria-label={t('accounting.normalBalance', 'Saldo normal')} />
               </div>
               <div className="field span-2">
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+                <label className="field-label" htmlFor={`${idCampo}-name`}>{t('accounting.nameRequired', 'Nombre *')}</label>
+                <input id={`${idCampo}-name`} className="field-input" value={form.name} onChange={e => set('name', e.target.value)} required />
+              </div>
+              <div className="field span-2">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                   <input type="checkbox" checked={form.allowsEntries} onChange={e => set('allowsEntries', e.target.checked)} />
                   {t('accounting.allowsEntries', 'Permite registrar partidas directamente (cuenta de detalle)')}
                 </label>
               </div>
+              {intentado && problema && (
+                <div className="field span-2">
+                  <div className="alert" role="alert"><Icon name="alert" size={16} />{textoProblemaArbol(t, problema)}</div>
+                </div>
+              )}
             </div>
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit">{t('accounting.createAccount', 'Crear cuenta')}</Button>
+            <Button icon="check" variant="accent" type="submit">
+              {editando ? t('common.save', 'Guardar') : t('accounting.createAccount', 'Crear cuenta')}
+            </Button>
           </div>
         </form>
       </div>
@@ -320,6 +419,7 @@ export default function Accounting({ pushToast }) {
   const [search, setSearch]   = useState('');
   const [selected, setSelected] = useState(null);
   const [showNewAccount, setShowNewAccount] = useState(false);
+  const [editingAccount, setEditingAccount] = useState(null);
   const [showNewEntry, setShowNewEntry]     = useState(false);
   const [accounts, setAccounts]   = useState(apiAccounts);
   const [entries, setEntries]     = useState(apiEntries);
@@ -350,25 +450,38 @@ export default function Accounting({ pushToast }) {
 
   // Antes esto solo hacía setAccounts() en memoria: la cuenta desaparecía al
   // recargar. Crear una cuenta contable no puede fingirse.
-  const handleNewAccount = async (form) => {
+  // Crea o edita: el backend valida el árbol (nivel N cuelga de uno de nivel
+  // N − 1) y su mensaje llega tal cual en el toast si algo no cuadra.
+  const handleSaveAccount = async (form) => {
+    const datos = {
+      code: form.code.trim(),
+      name: form.name.trim(),
+      parentId: form.parentId ?? null,
+      level: parseInt(form.level) || null,
+      normalBalance: form.normalBalance,
+      allowsEntries: !!form.allowsEntries,
+    };
+    const editando = editingAccount;
     try {
-      const parent = form.parentCode
-        ? accounts.find(a => a.code === form.parentCode) : null;
-      await createAccount({
-        code: form.code.trim(),
-        name: form.name.trim(),
-        parentId: parent?.id ?? null,
-        level: parseInt(form.level) || null,
-        normalBalance: form.normalBalance,
-        allowsEntries: !!form.allowsEntries,
-      });
+      if (editando) await updateAccount(editando.id, datos);
+      else await createAccount(datos);
       await reloadAccounts();
       setShowNewAccount(false);
-      pushToast?.(t('accounting.accountCreated', `Cuenta ${form.code} creada`), 'success');
+      setEditingAccount(null);
+      pushToast?.(editando
+        ? t('accounting.accountUpdated', 'Cuenta {{code}} actualizada', { code: datos.code })
+        : t('accounting.accountCreated', 'Cuenta {{code}} creada', { code: datos.code }), 'success');
     } catch (err) {
-      pushToast?.(t('accounting.accountFailed', 'No se pudo crear la cuenta: ') + err.message, 'danger');
+      pushToast?.((editando
+        ? t('accounting.accountUpdateFailed', 'No se pudo guardar la cuenta: ')
+        : t('accounting.accountFailed', 'No se pudo crear la cuenta: ')) + err.message, 'danger');
     }
   };
+
+  // Las cuentas que hoy rompen el árbol (anteriores a la regla): se señalan
+  // y se corrigen desde su fila.
+  const fueraDelArbol = useMemo(() => cuentasFueraDelArbol(accounts), [accounts]);
+  const problemaPorId = useMemo(() => new Map(fueraDelArbol.map(x => [x.cuenta.id, x.problema])), [fueraDelArbol]);
 
   // Una partida de diario es libro mayor: fingir que se registró era lo más
   // grave de la auditoría. El backend recibe accountId, no el código.
@@ -483,6 +596,24 @@ export default function Accounting({ pushToast }) {
             </div>
             <span className="muted" style={{ fontSize: 12 }}>{filteredAccounts.length} {t('accounting.accountsCount', 'cuentas')}</span>
           </div>
+          {fueraDelArbol.length > 0 && (
+            <div className="alert" role="note" style={{ marginBottom: 12 }}>
+              <Icon name="alert" size={18} />
+              <div>
+                <strong>
+                  {fueraDelArbol.length === 1
+                    ? t('accounting.tree.brokenOne', 'Una cuenta está fuera del árbol del plan de cuentas')
+                    : t('accounting.tree.brokenMany', '{{n}} cuentas están fuera del árbol del plan de cuentas', { n: fueraDelArbol.length })}
+                </strong>
+                <div className="body-small">
+                  {fueraDelArbol.slice(0, 6).map(x => x.cuenta.code).join(', ')}
+                  {fueraDelArbol.length > 6 ? '…' : ''}
+                  {' — '}
+                  {t('accounting.tree.brokenHint', 'Cada cuenta de nivel N cuelga de una de nivel N − 1. Haz clic en la cuenta para asignarle su cuenta padre.')}
+                </div>
+              </div>
+            </div>
+          )}
           <div className="table-wrap">
             <table className="data-table tbl-stack">
               <thead>
@@ -496,14 +627,23 @@ export default function Accounting({ pushToast }) {
               </thead>
               <tbody>
                 {filteredAccounts.map(a => (
-                  <tr key={a.code}>
+                  <tr key={a.code} className="clickable"
+                    onClick={() => setEditingAccount(a)}
+                    title={t('accounting.editAccount', 'Editar cuenta')}>
                     <td>
                       <span className="mono" style={{ paddingLeft: LEVEL_INDENT[a.level] || 0, display: 'block', ...LEVEL_STYLE[a.level] }}>
                         {a.code}
                       </span>
                     </td>
                     <td style={{ paddingLeft: LEVEL_INDENT[a.level] || 0, ...LEVEL_STYLE[a.level] }}>{a.name}</td>
-                    <td className="muted">{t('accounting.levelN', 'Nivel')} {a.level}</td>
+                    <td className="muted">
+                      {t('accounting.levelN', 'Nivel')} {a.level ?? '—'}
+                      {problemaPorId.has(a.id) && (
+                        <span className="badge-m3 warning" style={{ marginLeft: 8 }} title={textoProblemaArbol(t, problemaPorId.get(a.id))}>
+                          {t('accounting.tree.badge', 'Sin padre válido')}
+                        </span>
+                      )}
+                    </td>
                     <td>
                       <span className={`badge-m3 ${a.normalBalance === 'debit' ? 'info' : 'warning'}`}>
                         {a.normalBalance === 'debit' ? t('accounting.debitLabel', 'Débito') : t('accounting.creditLabel', 'Crédito')}
@@ -613,8 +753,10 @@ export default function Accounting({ pushToast }) {
         </div>
       )}
 
-      {showNewAccount && (
-        <NewAccountModal accounts={accounts} onSave={handleNewAccount} onClose={() => setShowNewAccount(false)} />
+      {(showNewAccount || editingAccount) && (
+        <AccountModal key={editingAccount?.id ?? 'nueva'} accounts={accounts} account={editingAccount}
+          onSave={handleSaveAccount}
+          onClose={() => { setShowNewAccount(false); setEditingAccount(null); }} />
       )}
 
       {showNewEntry && (
