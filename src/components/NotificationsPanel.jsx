@@ -4,18 +4,28 @@ import { useNavigate } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import Button from './Button.jsx';
 import { getNotifications } from '../api/notifications.js';
+import { visibleNotifications } from '../lib/notifications.js';
 
-const TYPE_ICON  = { stock_low: 'alert', expiry: 'clock', po_pending: 'truck', transfer: 'transfer', cash: 'cash', cxc: 'card' };
-const TYPE_CLASS = { stock_low: 'danger', expiry: 'warning', po_pending: 'warning', transfer: 'info', cash: 'danger', cxc: 'warning' };
-const TYPE_LABEL = { stock_low: 'Stock', expiry: 'Vencimiento', po_pending: 'Compras', transfer: 'Traslado', cash: 'Caja', cxc: 'CxC' };
+const TYPE_ICON  = { stock_low: 'alert', stock_reorder: 'truck', lot_expired: 'trash', expiry: 'clock', po_pending: 'truck', transfer: 'transfer', cash: 'cash', cxc: 'card' };
+const TYPE_CLASS = { stock_low: 'danger', stock_reorder: 'warning', lot_expired: 'danger', expiry: 'warning', po_pending: 'warning', transfer: 'info', cash: 'danger', cxc: 'warning' };
+const TYPE_LABEL = { stock_low: 'Stock', stock_reorder: 'Reorden', lot_expired: 'Vencido', expiry: 'Vencimiento', po_pending: 'Compras', transfer: 'Traslado', cash: 'Caja', cxc: 'CxC' };
 
 const READ_KEY = 'maya_notif_read';
+
+/** «15:34»: la hora local del aviso. El backend manda el instante en ISO. */
+function horaDe(valor) {
+  const f = new Date(valor);
+  if (Number.isNaN(f.getTime())) return String(valor ?? '');
+  return f.toLocaleTimeString('es-GT', { hour: '2-digit', minute: '2-digit' });
+}
 const loadRead = () => { try { return JSON.parse(localStorage.getItem(READ_KEY)) || {}; } catch { return {}; } };
 
 // Notificaciones derivadas del backend (alertas en tiempo real). El estado leído/no
-// leído se guarda en localStorage (el endpoint no persiste). Fallback al mock.
-export function useNotifications() {
-  const [items, setItems] = useState([]);
+// leído se guarda en localStorage (el endpoint no persiste). `canOpen` es la
+// regla del menú: solo quedan los avisos de pantallas que el usuario puede abrir.
+export function useNotifications(canOpen) {
+  const [todos, setItems] = useState([]);
+  const items = visibleNotifications(todos, canOpen);
   const [read, setRead] = useState(loadRead);
 
   useEffect(() => {
@@ -135,7 +145,7 @@ export function NotificationsPanel({ notifications, unreadCount, onMarkRead, onM
                   <div className="muted" style={{ fontSize: 12, marginTop: 2, lineHeight: 1.3 }}>{n.body}</div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
                     <span className={`badge-m3 ${TYPE_CLASS[n.type]}`}>{TYPE_LABEL[n.type]}</span>
-                    <span className="muted" style={{ fontSize: 11 }}>{n.createdAt.split(' ')[1] || n.createdAt}</span>
+                    <span className="muted" style={{ fontSize: 11 }}>{horaDe(n.createdAt)}</span>
                   </div>
                 </div>
               </div>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ageFrom, clientPayload, clinicalAlerts, clinicalPayload, clinicalToForm, consentSignedAt, emptyClinical,
   emptyForm, formFromDetail, hasPerm, normalizeDetail, patientPayload, prefillFromSearch, validateForm,
+  vaccineRowInfo,
 } from './patients.js';
 import { PRESETS, PERM_IDS, aplicarPreset, canView } from './permissions.js';
 import { screenEnabled } from './modules.js';
@@ -155,5 +156,37 @@ describe('pacientes · expediente del backend', () => {
   it('respeta las listas que sí vienen', () => {
     const g = [{ clientId: 3 }];
     expect(normalizeDetail({ guardians: g, patient: {} }).guardians).toBe(g);
+  });
+});
+
+describe('pacientes · vacunas desde los insumos de la cita', () => {
+  const t = (_k, def, v = {}) => def.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
+  const corta = (iso) => iso.split('-').reverse().join('/');
+  const deCita = { id: 41, vaccine: 'Influenza', dose: null, appliedOn: '2026-12-01', notes: null,
+    fromSupplies: true, productId: 9, lotCode: 'INF-24A', lotExpiry: '2027-03-31', appointmentId: 15 };
+  const aMano = { id: 40, vaccine: 'BCG', dose: 'Única', appliedOn: '2010-01-02', notes: null };
+
+  it('la de cita conserva su id y su marca al pasar al formulario', () => {
+    const f = clinicalToForm({ vaccines: [aMano, deCita] });
+    expect(f.vaccines[1]).toMatchObject({ id: 41, fromSupplies: true, lotCode: 'INF-24A', dose: '' });
+    expect(f.vaccines[0].fromSupplies).toBe(false);
+  });
+
+  it('al guardar, la de cita va con su id; la anotada a mano, como siempre', () => {
+    const f = clinicalToForm({ vaccines: [aMano, deCita] });
+    f.vaccines[1].dose = '1ª dosis';
+    const body = clinicalPayload(f);
+    expect(body.vaccines[0]).toEqual({ vaccine: 'BCG', dose: 'Única', appliedOn: '2010-01-02', notes: null });
+    expect(body.vaccines[1]).toEqual({ vaccine: 'Influenza', dose: '1ª dosis', appliedOn: '2026-12-01', notes: null,
+      id: 41, fromSupplies: true });
+  });
+
+  it('la de cita tiene nombre y fecha fijos, no se quita y dice su lote', () => {
+    expect(vaccineRowInfo(aMano, t, corta)).toBeNull();
+    expect(vaccineRowInfo(deCita, t, corta)).toEqual({
+      locked: ['vaccine', 'appliedOn'], fixed: true,
+      note: 'Desde los insumos de la cita · Lote INF-24A · Vence 31/03/2027',
+    });
+    expect(vaccineRowInfo({ ...deCita, lotCode: null }, t, corta).note).toBe('Desde los insumos de la cita');
   });
 });

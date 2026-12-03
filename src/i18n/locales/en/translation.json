@@ -129,7 +129,8 @@
     "patients": "Patients",
     "agenda": "Schedule",
     "salud_followup": "Follow-up",
-    "salud_reports": "Health reports"
+    "salud_reports": "Health reports",
+    "salud_billing": "Clinic cash desk"
   },
   "shell": {
     "searchPlaceholder": "Search products, invoices, clients…",
@@ -336,7 +337,19 @@
     "clientSearch": "Search customer by name or tax ID",
     "clientNone": "No customers with that name or tax ID",
     "clientType": "Customer type (for promotions)",
-    "keepClient": "Use this type"
+    "keepClient": "Use this type",
+    "authNumberOptional": "Authorization / slip no. (optional)",
+    "split": {
+      "title": "Payment methods",
+      "start": "Split payment",
+      "add": "Add payment method",
+      "amount": "Amount",
+      "reference": "Authorization or reference",
+      "zero": "Each payment method needs an amount",
+      "short": "{{amount}} still to assign to a payment method",
+      "over": "Payments exceed the total by {{amount}} (change is not a payment)",
+      "cashReceived": "Cash received ({{amount}} in cash)"
+    }
   },
   "billing": {
     "title": "Billing",
@@ -621,6 +634,17 @@
       "total": "Total",
       "status": "Status",
       "deliveryDate": "Delivery"
+    },
+    "lots": {
+      "add": "Another lot",
+      "code": "Each lot needs its code",
+      "expiresRequired": "Expires *",
+      "expiry": "Each lot needs its expiry date",
+      "missing": "Enter the lot of what you receive",
+      "ok": "Lots complete",
+      "qty": "Each lot needs a quantity greater than zero",
+      "remove": "Remove lot",
+      "sum": "Lots add up to {{sum}} and {{qty}} are received"
     }
   },
   "reports": {
@@ -939,7 +963,16 @@
       "roles": "Roles & permissions"
     },
     "newUser": "New user",
-    "newRole": "New role"
+    "newRole": "New role",
+    "form": {
+      "phone": "Phone (WhatsApp)",
+      "phonePlaceholder": "5555 1234",
+      "phoneInvalid": "Between 8 and 15 digits",
+      "phoneRequired": "Needed for WhatsApp",
+      "whatsappStaff": "Assist me on WhatsApp",
+      "whatsappAlerts": "Receive inventory alerts on WhatsApp",
+      "whatsappHint": "If they write to the company WhatsApp, TINO recognizes them by this number and helps them with their own permissions (if the company has a staff agent). Inventory alerts follow Settings → Inventory."
+    }
   },
   "payroll": {
     "title": "Payroll",
@@ -964,7 +997,8 @@
       "taxes": "Taxes",
       "quotes": "Quotes",
       "inventory": "Inventory",
-      "smtp": "SMTP email"
+      "smtp": "SMTP email",
+      "assistant": "Assistant"
     },
     "branding": {
       "badFormat": "Format not allowed. Use PNG, JPG, WEBP or SVG.",
@@ -1129,7 +1163,25 @@
       "fromNameHint": "What the client sees as the sender"
     },
     "saving": "Saving…",
-    "saveChanges": "Save changes"
+    "saveChanges": "Save changes",
+    "assistant": {
+      "section": "Sales assistant (Tino)",
+      "voiceDictation": "Voice dictation",
+      "voiceOn": "On",
+      "voiceOff": "Off",
+      "voiceDictationHint": "Shows a microphone next to “Send” in the Tino chat: the user speaks and the text appears in the field to review and send. The browser turns speech into text (Chrome and Safari use Google’s or Apple’s speech service). Turn it off if the company does not want audio sent to that service.",
+      "attachments": "Attach images and PDFs",
+      "attachmentsHint": "Shows a paperclip in the Tino chat (files can also be dragged onto the chat) to attach a photo or a PDF, for example a supplier invoice to register the purchase. The file is stored in the ERP: if a purchase is registered with it, it stays as the invoice backup; otherwise it is deleted after the set number of days.",
+      "retentionDays": "Days an unused attachment is kept",
+      "retentionDaysHint": "Between 1 and 365. Attachments backing a registered purchase are never deleted.",
+      "purchasesSection": "Purchases from an invoice (photo or PDF)",
+      "costIncludesTax": "Inventory cost",
+      "costIncludesTaxHint": "With “Without recoverable taxes” each product’s cost excludes the VAT that is credited (tax credit). If the company does not credit the VAT on its purchases, choose “With taxes”.",
+      "costWithoutTax": "Without recoverable taxes",
+      "costWithTax": "With taxes",
+      "recoverableTaxes": "Credited taxes",
+      "recoverableTaxesHint": "Comma-separated codes, as printed on the invoice (IVA, IDP, TIMBRE…). Other taxes are added to the product cost."
+    }
   },
   "assistant": {
     "fab": "Assistant",
@@ -1145,6 +1197,7 @@
     "suggestCustomer": "Find a customer",
     "suggestQuote": "Prepare a quote",
     "placeholder": "Type a question or instruction…",
+    "placeholderShort": "Type your question…",
     "messageLabel": "Message for the assistant",
     "send": "Send",
     "typing": "The assistant is typing",
@@ -1183,7 +1236,91 @@
     "close": "Close assistant",
     "dragHint": "Drag to move it",
     "tabChat": "Chat",
-    "tabPanel": "Work"
+    "tabPanel": "Work",
+    "voiceStart": "Dictate by voice",
+    "voiceStop": "Stop dictation",
+    "voiceListening": "Listening… Tap to finish",
+    "voicePreparing": "Getting the microphone ready…",
+    "voicePlaceholder": "Speak now…",
+    "voiceDenied": "The browser is not allowed to use the microphone. Allow it in the site settings and try again.",
+    "voiceService": "Voice dictation is turned off in this browser or device.",
+    "voiceNoMic": "No microphone was found.",
+    "voiceNetwork": "Dictation needs an internet connection. Check the connection and try again.",
+    "voiceLanguage": "This browser cannot recognize speech in this language.",
+    "voiceUnsupported": "This browser does not support voice dictation.",
+    "voiceFailed": "Could not listen. Please try again.",
+    "attach": "Attach an image or PDF (e.g. a purchase invoice)",
+    "attachShort": "Attach file",
+    "attachedImage": "Attached image",
+    "attachUploading": "Uploading file…",
+    "attachReady": "Will be sent with your message",
+    "attachRemove": "Remove attachment",
+    "attachPlaceholder": "Add a comment (optional)…",
+    "attachPlaceholderShort": "Optional comment…",
+    "attachTooBig": "The image is too large. Use a photo under 25 MB.",
+    "attachDecode": "The image could not be opened. Use a JPG or PNG photo.",
+    "attachFailed": "The file could not be attached. Try again.",
+    "attachedPdf": "Attached PDF",
+    "attachNotSupported": "Only images (JPG, PNG or WebP) or a PDF can be attached.",
+    "attachPdfTooBig": "The PDF is larger than 5 MB. Attach a smaller one or a photo of the invoice.",
+    "attachPdfDecode": "The PDF could not be opened. Check that it is not damaged.",
+    "dropTitle": "Drop the file to attach it",
+    "dropHint": "Image (JPG, PNG or WebP) or PDF of the invoice",
+    "discardPurchaseMessage": "There is a purchase under review that has not been registered. If you continue, it is dropped from this conversation (the invoice is not registered).",
+    "purchase": {
+      "title": "Purchase under review",
+      "registered": "Purchase registered",
+      "registeredDetail": "Invoice {{doc}} from {{supplier}}",
+      "supplierCreated": "The supplier was created.",
+      "supplierExisting": "Registered",
+      "supplierNew": "New",
+      "supplierMissing": "Missing",
+      "noSupplier": "(no supplier)",
+      "noDoc": "no number",
+      "payBy": "pay by {{date}}",
+      "lowQuality": "The photo was hard to read: check every field.",
+      "noDescription": "(no description)",
+      "unitCost": "cost {{cost}}",
+      "matchCode": "by code",
+      "matchSupplier": "from this supplier",
+      "matchName": "by name",
+      "matchUser": "chosen",
+      "newProduct": "New product",
+      "skipped": "Not added to inventory",
+      "choose": "Choose the product",
+      "createProduct": "Create product",
+      "skip": "Skip",
+      "lot": "Lot",
+      "expiry": "Expires",
+      "credit": "tax credit",
+      "inventoryCost": "Inventory cost",
+      "mustFix": "Before registering, fix:",
+      "register": "Register purchase",
+      "confirmRegister": "Confirm registration for {{total}}",
+      "edit": "Correct",
+      "discard": "Discard",
+      "viewInvoice": "View invoice",
+      "imageGone": "The invoice file is no longer available.",
+      "editLabel": "Correct the purchase",
+      "supplier": "Supplier",
+      "nit": "Tax ID (NIT)",
+      "docNumber": "Series and number",
+      "felAuthorization": "FEL authorization",
+      "invoiceDate": "Invoice date",
+      "dueDate": "Payment date",
+      "branch": "Receiving branch",
+      "product": "Product",
+      "newProductName": "New product name",
+      "qty": "Quantity",
+      "unitPrice": "Unit price",
+      "otherProductHint": "Is it another product in inventory? Tell Tino which one (“line 2 is the grey cement”) and he will look it up.",
+      "saveChanges": "Save changes",
+      "receipt": "Stock receipt",
+      "receivedLines": "Lines into inventory",
+      "createdProducts": "New products",
+      "taxes": "Taxes",
+      "createdHint": "New products have no sale price yet and are pending review in Inventory."
+    }
   },
   "changeRequests": {
     "missing": {
@@ -1549,7 +1686,10 @@
       "specialNeeds": "Special care needs",
       "updatedAt": "Updated {{when}}",
       "vaccine": "Vaccine",
-      "vaccines": "Vaccines"
+      "vaccines": "Vaccines",
+      "vaccineLot": "Lot {{code}}",
+      "vaccineFromSupplies": "From the appointment's supplies",
+      "lot": "Lot"
     },
     "columns": {
       "age": "Age",
@@ -2394,6 +2534,33 @@
       "month": "This month",
       "lastMonth": "Last month",
       "last30": "Last 30 days"
+    },
+    "supplies": {
+      "title": "Supply consumption",
+      "help": "Appointments in the period with a closed supplies list. Cost: at the average cost on the day it was closed. Sale value: at the registered price, which is what gets charged. Cost per appointment: the cost over all appointments, including those that used no supplies.",
+      "view": "View consumption",
+      "views": {
+        "type": "By appointment type",
+        "professional": "By professional",
+        "product": "By supply"
+      },
+      "cols": {
+        "product": "Supply",
+        "sku": "SKU",
+        "quantity": "Quantity",
+        "cost": "Cost",
+        "sale": "Sale value",
+        "type": "Appointment type",
+        "withSupplies": "With supplies",
+        "avgCost": "Cost per appointment",
+        "margin": "Margin"
+      },
+      "empty": "No supplies registered in the period",
+      "emptyAppointments": "No appointment in the period has its supplies list closed",
+      "totalAppointments": "Appointments with a closed list",
+      "totalCost": "Supplies cost",
+      "totalAvg": "Cost per appointment",
+      "totalSale": "Sale value"
     }
   },
   "productDescription": {
@@ -2408,6 +2575,10 @@
     "zoomOut": "Zoom out",
     "fit": "Fit to screen",
     "hint": "Scroll, pinch or double-click to zoom · drag to move · Esc to close"
+  },
+  "pdfViewer": {
+    "title": "PDF document",
+    "open": "Open in a new tab"
   },
   "sideMenu": {
     "expand": "Expand menu",
@@ -2506,6 +2677,384 @@
     "thanks": "THANK YOU FOR YOUR PURCHASE!",
     "total": "TOTAL",
     "void": "VOIDED",
-    "voidReason": "Reason"
+    "voidReason": "Reason",
+    "creditShort": "deposit",
+    "ref": "Ref.",
+    "cashReceived": "Cash received"
+  },
+  "lots": {
+    "activate": "Activate",
+    "activated": "Lot {{code}} active again",
+    "adjust": {
+      "direction": "Movement",
+      "done": "Adjustment recorded",
+      "err": {
+        "branch": "Choose the branch",
+        "expiry": "Enter the lot expiry date",
+        "lot": "Enter the lot of what comes in",
+        "product": "Choose the product",
+        "quantity": "Quantity must be greater than zero"
+      },
+      "fefo": "Automatic: first to expire",
+      "in": "In",
+      "note": "Justification",
+      "out": "Out",
+      "productPlaceholder": "Search by SKU or name…",
+      "reason": {
+        "consumo": "Internal use",
+        "conteo": "Physical count",
+        "dano": "Breakage / damage",
+        "devolucion": "Customer return",
+        "inicial": "Opening stock",
+        "merma": "Shrinkage / loss",
+        "otro": "Other",
+        "vencimiento": "Expiry"
+      },
+      "reasonLabel": "Reason",
+      "submit": "Record adjustment"
+    },
+    "allBranches": "All branches",
+    "attention": "{{count}} lots expired or expiring",
+    "config": {
+      "allow": "Allow",
+      "block": "Block (recommended)",
+      "criticalDays": "Expiring soon (days)",
+      "criticalDaysHint": "At this many days or fewer, the lot is marked red.",
+      "expiredPolicy": "Expired lot picked by hand",
+      "expiredPolicyHint": "Automatic stock-outs never take expired lots. This decides whether someone can take from one by picking it. To remove them, use the expiry write-off.",
+      "section": "Lots and expiry dates",
+      "warningDays": "Attention (days)",
+      "warningDaysHint": "At this many days or fewer, the lot is marked yellow."
+    },
+    "control": {
+      "hint": "Every receipt asks for the lot{{exp}}; stock-outs take what expires first.",
+      "hintExpiry": " and its expiry date",
+      "hintNone": "Stock is not split by lot.",
+      "label": "Lot control",
+      "lot": "Lot",
+      "lotExpiry": "Lot and expiry date",
+      "none": "No lots",
+      "short": "Lots"
+    },
+    "empty": "No lots in stock. Mark the product as lot-tracked and record the lot when receiving the purchase.",
+    "emptyFiltered": "No lot matches the filter",
+    "expires": "Expires",
+    "loadError": "Couldn't load the lots.",
+    "lot": "Lot",
+    "lotPlaceholder": "Lot code",
+    "quarantine": "Put in quarantine",
+    "quarantined": "Lot {{code}} in quarantine: it won't be picked automatically",
+    "range": {
+      "days": "≤ {{n}} days",
+      "expired": "Expired"
+    },
+    "state": {
+      "critical": "Expiring soon",
+      "expired": "Expired",
+      "noExpiry": "No expiry",
+      "ok": "Valid",
+      "quarantine": "Quarantine",
+      "retired": "Withdrawn",
+      "warning": "Attention"
+    },
+    "trace": {
+      "empty": "No movements",
+      "error": "Couldn't load the lot trace.",
+      "open": "View trace",
+      "title": "Lot {{code}} trace"
+    },
+    "writeOff": {
+      "confirm": "Write off",
+      "done": "Lot {{code}} written off",
+      "message": "{{qty}} {{unit}} of lot {{code}} of {{product}} at {{branch}} will be written off. It stays in the stock ledger as an expiry write-off and can't be undone.",
+      "title": "Write off the lot"
+    },
+    "movement": {
+      "sale": "Sale",
+      "sale_void": "Sale void",
+      "reception": "Receipt",
+      "transfer": "Transfer",
+      "adjustment": "Adjustment",
+      "return": "Return",
+      "project_consumption": "Project consumption",
+      "expiry_writeoff": "Expiry write-off",
+      "relocation": "Restock",
+      "clinical_consumption": "Used in appointment",
+      "clinical_return": "Returned from appointment"
+    },
+    "productDaysHint": "This item's own lead time for expiry alerts. Empty = the company's ({{c}} and {{w}} days)."
+  },
+  "alerts": {
+    "allBranches": "All branches",
+    "buy": "Buy",
+    "daysAgo": "expired {{n}} days ago",
+    "daysLeft": "in {{n}} days",
+    "empty": "All good: no expired or expiring lots and nothing below minimum.",
+    "emptyFiltered": "No alerts of this type",
+    "headers": {
+      "available": "On hand",
+      "detail": "Detail",
+      "type": "Alert"
+    },
+    "level": "Minimum {{min}}",
+    "loadError": "Couldn't load the alerts.",
+    "refill": "Restock",
+    "statBelow": "{{count}} below minimum or to restock",
+    "type": {
+      "attention": "Watch",
+      "below_min": "Below minimum",
+      "expired": "Expired",
+      "expiring": "Expiring soon",
+      "reorder": "Reorder point"
+    },
+    "reorderAt": "Reorder {{reorder}}"
+  },
+  "locations": {
+    "warehouse": "Branch storeroom",
+    "activate": "Activate",
+    "active": "Active",
+    "add": "Add",
+    "created": "“{{name}}” added",
+    "deactivate": "Deactivate",
+    "empty": "No exam rooms: everything is in each branch storeroom.",
+    "err": {
+      "required": "Enter the branch and the name"
+    },
+    "hint": "Each exam room has its own stock, minimums and alerts. Restock it from the branch storeroom in Inventory → Adjustments. Exam rooms from the Health schedule were added automatically.",
+    "inactive": "Inactive",
+    "included": "included in the branch",
+    "kind": {
+      "bodega": "Auxiliary storeroom",
+      "consultorio": "Exam room",
+      "otro": "Other"
+    },
+    "name": "Name",
+    "namePlaceholder": "Exam room 3",
+    "section": "Exam rooms and locations",
+    "where": "Location"
+  },
+  "levels": {
+    "add": "Add",
+    "empty": "No minimums by location: the general minimum ({{min}}) applies across all branches.",
+    "err": {
+      "branch": "Each row needs a branch"
+    },
+    "hint": "Below the reorder point it asks you to order or restock; below the minimum, in red.",
+    "loadError": "Couldn't load the minimums.",
+    "min": "Minimum",
+    "reorder": "Reorder",
+    "saved": "Minimums saved",
+    "title": "Minimums by location"
+  },
+  "relocation": {
+    "done": "{{qty}} {{unit}} of {{product}} to {{to}}",
+    "err": {
+      "same": "Source and destination are the same location",
+      "to": "Choose where it goes"
+    },
+    "from": "From",
+    "hint": "Moves stock from the branch storeroom to an exam room (or back). With lots, they keep their expiry date.",
+    "noLocations": "This branch has no exam rooms: add them in Settings → Inventory",
+    "note": "Note",
+    "notePlaceholder": "Who took it, what for…",
+    "submit": "Move stock",
+    "title": "Restock exam room",
+    "to": "To",
+    "toPlaceholder": "Exam room…"
+  },
+  "supplies": {
+    "title": "Supplies used",
+    "status": {
+      "pendiente": "Pending",
+      "registrados": "Recorded",
+      "sin_insumos": "No supplies"
+    },
+    "warehouse": "Storeroom",
+    "autoLot": "Automatic lot: first to expire",
+    "short": "Only {{n}} there",
+    "shortHint": "Some supplies don't have enough stock where they come from",
+    "noneUsed": "No supplies were used in this appointment.",
+    "emptyEditable": "Add what was used. If nothing was used, mark it so the visit alone can be invoiced.",
+    "emptyPending": "The doctor hasn't recorded this appointment's supplies yet.",
+    "loadError": "Couldn't load the appointment's supplies.",
+    "total": "Supplies total",
+    "product": "Supply *",
+    "quantity": "Quantity *",
+    "from": "Taken from",
+    "add": "Add",
+    "addItem": "Add supply",
+    "added": "Supply added",
+    "updated": "Supply updated",
+    "removed": "Supply removed",
+    "removeTitle": "Remove the supply?",
+    "removeMsg": "{{name}} is removed from the list. No stock moves: the list stays open.",
+    "none": "No supplies used",
+    "noneTitle": "No supplies used?",
+    "noneMsg": "This records that no supplies were used in this appointment, so the visit alone can be invoiced.",
+    "noneConfirm": "None used",
+    "noneDone": "Recorded: no supplies",
+    "close": "Close list",
+    "closeTitle": "Close the supplies list?",
+    "closeMsg": "Each supply's stock leaves its exam room or storeroom and its cost is recorded. All of them are charged when invoicing. To correct it later, reopen the list.",
+    "closeConfirm": "Close list",
+    "closed": "Supplies recorded and deducted",
+    "closedBy": "Closed by {{name}} on {{date}} at {{time}}",
+    "closedAt": "Closed on {{date}} at {{time}}",
+    "chargedHint": "The appointment is already charged: to correct it, void the charge.",
+    "reopen": "Reopen list",
+    "reopenReason": "Reason to reopen *",
+    "reopenHint": "What was taken goes back to its lot and place, and the cost is reversed.",
+    "reopened": "List reopened: stock went back to its place",
+    "err": {
+      "product": "Choose the supply",
+      "quantity": "Quantity must be greater than zero",
+      "branch": "Choose which branch it comes from"
+    },
+    "kitApplied": "Kit applied: check the quantities before closing the list",
+    "kitHint": "Adds the items of the appointment type kit that are not on the list yet",
+    "applyKit": "Apply kit ({{count}})",
+    "vaccineInCard": "Vaccine: added to the patient's immunization record",
+    "vaccineToCard": "Vaccine: added to the patient's immunization record when the list is closed"
+  },
+  "cajaClinica": {
+    "title": "Clinic cash desk",
+    "subtitle": "Charge one or more appointments with a single invoice: visit, supplies and extra services",
+    "from": "From",
+    "to": "To",
+    "professional": "Professional",
+    "allProfessionals": "All",
+    "search": "Patient",
+    "searchPlaceholder": "Name, record or payer…",
+    "queueHint": "Check one or more appointments to charge them together. Older ones come first.",
+    "addFamily": "Add {{n}} from the same patient or payer",
+    "queueError": "Couldn't load the queue.",
+    "queueEmpty": "No appointments to charge in these dates.",
+    "when": "Appointment",
+    "patient": "Patient",
+    "payer": "Paid by: {{name}}",
+    "type": "Type",
+    "price": "Price",
+    "pick": "Choose an appointment from the queue to see its bill.",
+    "visit": "Visit",
+    "chargeVisit": "Charge the visit ({{price}})",
+    "chargeVisitNoPrice": "Charge the visit",
+    "usePackage": "Package {{name}} · {{n}} left",
+    "covered": "Covered",
+    "discount": "Discount",
+    "quantity": "Quantity",
+    "unitPrice": "Price",
+    "addExtra": "Add extra service…",
+    "extraEmpty": "Type to search services",
+    "subtotal": "Appointment subtotal",
+    "suppliesPendingHint": "The doctor hasn't recorded this appointment's supplies yet (or that none were used). They're recorded in the appointment details, in the schedule.",
+    "shiftClosed": "You don't have an open cash shift. This charge counts in your cash count.",
+    "openShift": "Open shift",
+    "shiftOpened": "Cash shift opened",
+    "billTo": "Bill to",
+    "otherClient": "Another client…",
+    "client": "Client",
+    "clientPlaceholder": "Search by name or tax ID…",
+    "kind": {
+      "responsable": "payer",
+      "paciente": "patient",
+      "cf": "final consumer"
+    },
+    "paymentMethod": "Payment method",
+    "received": "Received",
+    "change": "Change",
+    "notes": "Notes",
+    "total": "Total",
+    "invoice": "Invoice {{total}}",
+    "register": "Record charge",
+    "invoiced": "Invoice {{number}} issued",
+    "chargedNoInvoice": "Charge recorded without invoice",
+    "resultInvoice": "Invoice {{number}} for {{total}}",
+    "resultNoInvoice": "Charge recorded without invoice",
+    "resultTo": "Billed to {{name}} · {{n}} appointment(s)",
+    "goBilling": "See in Billing",
+    "next": "Charge another",
+    "block": {
+      "suppliesPending": "{{patient}}'s appointment supplies are missing",
+      "noPrice": "“{{type}}” has no price: enter it",
+      "discountTooHigh": "{{patient}}'s discount is higher than the price",
+      "chooseClient": "Choose the client to bill",
+      "cashClosed": "Open your cash shift to invoice",
+      "paymentsShort": "{{amount}} still to assign to a payment method",
+      "paymentsOver": "Payments exceed the total by {{amount}} (change isn't a payment)",
+      "paymentZero": "Each payment method needs an amount",
+      "creditTooHigh": "Up to {{amount}} of credit can be applied: each patient's credit only pays their own appointments",
+      "creditNegative": "The credit applied cannot be negative"
+    },
+    "settings": {
+      "title": "Clinic cash desk",
+      "help": "How invoicing works from Health → Clinic cash desk.",
+      "requireSupplies": "Only invoice once the appointment's supplies list is closed (with what was used or “no supplies used”)",
+      "billToDefault": "Bill to by default",
+      "billTo": {
+        "responsable": "The payer, if the patient has one",
+        "paciente": "The patient"
+      },
+      "saved": "Cash desk settings saved",
+      "applyCredit": "If the patient has a credit balance (deposit), offer to pay with it"
+    },
+    "amount": "Amount",
+    "reference": "Authorization or reference",
+    "splitPayment": "Split payment",
+    "addPayment": "Another payment method",
+    "paidWith": "Paid: {{detail}}",
+    "resultCredit": "Credit balance applied: {{amount}}",
+    "useCredit": "Pay with credit balance",
+    "creditOf": "{{patient}} has {{amount}} in credit",
+    "creditAmount": "Apply",
+    "creditMax": "up to {{amount}}",
+    "creditLine": "Credit balance −{{credit}} · to invoice {{due}}",
+    "payWithCredit": "Charge to credit balance"
+  },
+  "kit": {
+    "title": "Supply kit",
+    "help": "What this appointment type usually uses. In the appointment, one button fills the supplies list with it, and you adjust it. Nothing is charged on its own: each registered supply is charged at its sale price.",
+    "empty": "No kit.",
+    "notStock": "Does not track stock: it will not be applied",
+    "quantityOf": "Quantity of {{name}}",
+    "add": "Add to kit",
+    "quantity": "Quantity",
+    "count_one": "{{count}} supply",
+    "count_other": "{{count}} supplies"
+  },
+  "invAlerts": {
+    "section": "Alert summary on WhatsApp",
+    "enabled": "Send the daily summary",
+    "enabledHint": "TINO sends it through the company WhatsApp to active users with the chosen permission, their phone and “Receive inventory alerts on WhatsApp” turned on (Settings → Users). With no alerts, nothing is sent. The text and the Meta template are set in the Stackline console.",
+    "off": "Do not send",
+    "on": "Send",
+    "hour": "Time",
+    "hourHint": "Guatemala time. It goes out in the first cycle after that hour (every 15 minutes).",
+    "permission": "Sent to those who can view",
+    "days": "Days",
+    "types": "What it counts",
+    "test": "Send me a test",
+    "testHint": "Sends today’s summary to your WhatsApp, with the saved settings. Save first if you changed something.",
+    "weekday": {
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday",
+      "7": "Sunday"
+    },
+    "type": {
+      "expired": "Expired",
+      "expiring": "Expiring soon",
+      "attention": "Attention (expires later)",
+      "below_min": "Below minimum",
+      "reorder": "Reorder point"
+    }
+  },
+  "vaccineProduct": {
+    "label": "Is a vaccine",
+    "yes": "Yes: goes to the patient's immunization record",
+    "hint": "When an appointment's supplies are closed, it is added to the patient's immunization record with its lot and expiry.",
+    "hintLots": "When an appointment's supplies are closed, it is added to the patient's immunization record. Track it by lot and expiry so the record shows which one was given."
   }
 }

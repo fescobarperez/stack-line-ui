@@ -3,12 +3,8 @@
 // backend vuelve a validar y calcular todo; esto es para que la pantalla
 // muestre lo mismo antes de guardar.
 
-export const PAYMENT_METHODS = [
-  { id: 'efectivo', label: 'Efectivo' },
-  { id: 'tarjeta', label: 'Tarjeta' },
-  { id: 'transferencia', label: 'Transferencia' },
-  { id: 'cheque', label: 'Cheque' },
-];
+// Las formas de pago viven con el pago dividido (las comparten el POS y Salud).
+export { PAYMENT_METHODS } from './pagoDividido.js';
 
 /** Métodos de cobro (salud_charges.method): etiqueta e insignia. */
 export const CHARGE_METHODS = {

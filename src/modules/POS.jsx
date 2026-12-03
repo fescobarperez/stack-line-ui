@@ -20,10 +20,14 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import { useLayout, useMediaQuery } from '../hooks/useLayout.js';
+import {
+  MAX_PAYMENTS, PAYMENT_METHODS, agregarPago, efectivoDelPos, efectivoDelTicket, frenosDePago, frenosDelPos, nuevoPago,
+  pagoDeVenta, quitarPago,
+} from '../lib/pagoDividido.js';
+import { etiquetaMetodoPago } from '../lib/pagos.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const EMPTY_PROMOS = { promotions: [], lines: [], totalDiscount: 0 };
-const PAY_METHOD_MAP = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' };
 
 function POSModule({ pushToast }) {
   const { t } = useTranslation();
@@ -51,7 +55,13 @@ function POSModule({ pushToast }) {
   const [discountType, setDiscountType] = useStatePOS('%');
   const [showCharge, setShowCharge] = useStatePOS(false);
   const [showReceipt, setShowReceipt] = useStatePOS(null);
-  const [pay, setPay]               = useStatePOS('efectivo');
+  // Formas de pago: una sola (los botones) o varias (pago dividido), cada una
+  // con su monto y su autorización o referencia.
+  const [pagos, setPagos]           = useStatePOS(() => [nuevoPago()]);
+  const pay      = pagos[0]?.method ?? 'efectivo';
+  const dividido = pagos.length > 1;
+  const setPay   = (m) => setPagos((ps) => [{ ...ps[0], method: m, reference: m === ps[0]?.method ? ps[0].reference : '' }]);
+  const setPago  = (i, k, v) => setPagos((ps) => ps.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
   const [cashGiven, setCashGiven]   = useStatePOS('');
   // id = cliente del catálogo (va en la venta); sin id es consumidor final.
   const [client, setClient]         = useStatePOS(() => clienteCF(t));
@@ -148,15 +158,18 @@ function POSModule({ pushToast }) {
   const netGravable = (subtotal - descTotal) / 1.12;
   const iva         = (subtotal - descTotal) - netGravable;
   const total       = subtotal - descTotal;
-  const change      = parseFloat(cashGiven || 0) - total;
+  // Lo que se paga en efectivo (todo, o su parte si se dividió): contra eso va el cambio.
+  const efectivoACobrar = efectivoDelPos(pagos, total);
+  const change      = parseFloat(cashGiven || 0) - efectivoACobrar;
   const totalItems  = cart.reduce((s, i) => s + i.qty, 0);
 
   const { require: requireAuth, prompt: authPrompt } = useAuthorization();
 
   const handleCharge = async () => {
     if (!cart.length) return;
-    if (pay === 'efectivo' && (cashGiven === '' || parseFloat(cashGiven) < total)) {
-      pushToast && pushToast(t('pos.insufficientCash', 'Efectivo insuficiente'), 'danger');
+    const frenos = frenosDelPos(pagos, total, cashGiven);
+    if (frenos.length) {
+      pushToast && pushToast(mensajePago(frenos[0]), 'danger');
       return;
     }
     if (!openRegister) {
@@ -210,7 +223,9 @@ function POSModule({ pushToast }) {
       const sale = await createSale({
         branchId: openRegister.branchId,
         cashRegisterId: openRegister.id,
-        paymentMethod: PAY_METHOD_MAP[pay] || pay,
+        // Una sola forma sin referencia va como siempre; dividida o con
+        // autorización, en `payments` (el backend valida que sumen el total).
+        ...pagoDeVenta(pagos, total),
         clientId: client.id ?? null,
         discountTotal: descManual,
         authorizationId: authId,
@@ -218,13 +233,14 @@ function POSModule({ pushToast }) {
       });
       // El ticket lo arma el backend con los datos reales de la venta; aquí solo
       // va lo que no se guarda: con cuánto pagó en efectivo y el cambio.
-      setShowReceipt({ saleId: sale.id, extras: { cashGiven: parseFloat(cashGiven || 0), change } });
+      setShowReceipt({ saleId: sale.id, extras: efectivoDelTicket(pagos, total, cashGiven) });
       setShowCharge(false);
       setCart([]);
       setDiscount(0);
       setShowDiscount(false);
       setClient(clienteCF(t));
       setCashGiven('');
+      setPagos([nuevoPago()]);
       if (unaVista) setTouchView('products');
       await reloadProducts();
       pushToast && pushToast(t('pos.saleRegistered', { id: sale.docNumber || sale.id }), 'success');
@@ -232,6 +248,13 @@ function POSModule({ pushToast }) {
       pushToast && pushToast('No se pudo registrar la venta: ' + err.message, 'danger');
     }
   };
+
+  const mensajePago = (b) => ({
+    insufficientCash: t('pos.insufficientCash', 'Efectivo insuficiente'),
+    paymentZero: t('pos.split.zero', 'Cada forma de pago necesita un monto'),
+    paymentsShort: t('pos.split.short', 'Faltan {{amount}} por asignar a una forma de pago', { amount: Q(b.amount) }),
+    paymentsOver: t('pos.split.over', 'Las formas de pago pasan el total por {{amount}} (el vuelto no es un pago)', { amount: Q(b.amount) }),
+  }[b.key] || b.key);
 
   const toggleTouchMode = () => {
     setTouchMode(m => !m);
@@ -279,6 +302,52 @@ function POSModule({ pushToast }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  // Lo recibido en efectivo y el cambio: todo el total, o la parte en
+  // efectivo si se dividió (ahí es opcional: vacío = el monto exacto).
+  const recibidoUI = touchMode ? (
+    <TouchNumpad value={cashGiven} onChange={setCashGiven} total={efectivoACobrar} Q={Q}
+      label={dividido ? t('pos.split.cashReceived', 'Efectivo recibido ({{amount}} en efectivo)', { amount: Q(efectivoACobrar) }) : null} />
+  ) : (
+    <div>
+      <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6, fontFamily: 'var(--font-mono)' }}>
+        {dividido
+          ? t('pos.split.cashReceived', 'Efectivo recibido ({{amount}} en efectivo)', { amount: Q(efectivoACobrar) })
+          : t('pos.amountReceived', 'Monto recibido')}
+      </div>
+      <input
+        type="number"
+        value={cashGiven}
+        onChange={e => setCashGiven(e.target.value)}
+        placeholder={efectivoACobrar.toFixed(2)}
+        style={{ width: '100%', fontSize: 26, fontFamily: 'var(--font-mono)', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', textAlign: 'right', background: 'var(--surface-2)', color: 'var(--text)' }}
+        autoFocus={!dividido}
+      />
+      <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+        {[efectivoACobrar, Math.ceil(efectivoACobrar / 50) * 50, Math.ceil(efectivoACobrar / 100) * 100, Math.ceil(efectivoACobrar / 100) * 100 + 100]
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .map((v) => (
+            <Button key={v} style={{ flex: 1 }} onClick={() => setCashGiven(v.toFixed(2))}>{Q(v)}</Button>
+          ))}
+      </div>
+      {cashGiven && parseFloat(cashGiven) >= efectivoACobrar && (
+        <div style={{ marginTop: 14, padding: '10px 14px', background: 'var(--success-soft)', color: 'var(--success)', borderRadius: 'var(--r-md)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontWeight: 600 }}>{t('pos.change', 'Cambio')}</span>
+          <span className="mono" style={{ fontSize: 22, fontWeight: 700 }}>{Q(change)}</span>
+        </div>
+      )}
+    </div>
+  );
+
+  // Autorización del voucher o boleta de la transferencia: se guarda con la
+  // venta y sale en el ticket.
+  const referenciaUI = (
+    <div className="field pos-pay-ref">
+      <label htmlFor="pos-pay-ref">{t('pos.authNumberOptional', 'No. autorización / boleta (opcional)')}</label>
+      <input id="pos-pay-ref" type="text" maxLength={60} value={pagos[0]?.reference || ''}
+        onChange={(e) => setPago(0, 'reference', e.target.value)} placeholder="Ej. 8472395" />
+    </div>
+  );
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
@@ -505,88 +574,91 @@ function POSModule({ pushToast }) {
             </div>
             <div className="modal-body">
               <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6, fontFamily: 'var(--font-mono)' }}>
-                {t('pos.paymentMethod', 'Método de pago')}
+                {dividido ? t('pos.split.title', 'Formas de pago') : t('pos.paymentMethod', 'Método de pago')}
               </div>
-              <div className="pay-methods">
-                {[
-                  { id: 'efectivo',      label: t('pos.paymentMethods.cash', 'Efectivo'),       icon: 'cash' },
-                  { id: 'tarjeta',       label: t('pos.paymentMethods.card', 'Tarjeta'),         icon: 'card' },
-                  { id: 'transferencia', label: t('pos.paymentMethods.transfer', 'Transferencia'), icon: 'transfer' },
-                ].map(m => (
-                  <button
-                    key={m.id}
-                    onClick={() => setPay(m.id)}
-                    style={{
-                      padding: touchMode ? '16px 8px' : '12px 8px',
-                      border: pay === m.id ? '1px solid var(--accent)' : '1px solid var(--border)',
-                      background: pay === m.id ? 'var(--accent-soft)' : 'var(--surface)',
-                      color: pay === m.id ? 'var(--accent-ink)' : 'var(--text)',
-                      borderRadius: 'var(--r-md)',
-                      cursor: 'pointer',
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-                      fontFamily: 'inherit', fontSize: touchMode ? 14 : 13, fontWeight: pay === m.id ? 600 : 500,
-                    }}
-                  >
-                    <Icon name={m.icon} size={touchMode ? 28 : 20} />
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-
-              {pay === 'efectivo' && (
-                touchMode ? (
-                  <TouchNumpad value={cashGiven} onChange={setCashGiven} total={total} Q={Q} />
-                ) : (
-                  <div>
-                    <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6, fontFamily: 'var(--font-mono)' }}>
-                      {t('pos.amountReceived', 'Monto recibido')}
-                    </div>
-                    <input
-                      type="number"
-                      value={cashGiven}
-                      onChange={e => setCashGiven(e.target.value)}
-                      placeholder={total.toFixed(2)}
-                      style={{ width: '100%', fontSize: 26, fontFamily: 'var(--font-mono)', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', textAlign: 'right', background: 'var(--surface-2)', color: 'var(--text)' }}
-                      autoFocus
-                    />
-                    <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                      {[total, Math.ceil(total / 50) * 50, Math.ceil(total / 100) * 100, Math.ceil(total / 100) * 100 + 100].map((v, i) => (
-                        <Button key={i} style={{ flex: 1 }} onClick={() => setCashGiven(v.toFixed(2))}>{Q(v)}</Button>
-                      ))}
-                    </div>
-                    {cashGiven && parseFloat(cashGiven) >= total && (
-                      <div style={{ marginTop: 14, padding: '10px 14px', background: 'var(--success-soft)', color: 'var(--success)', borderRadius: 'var(--r-md)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 600 }}>{t('pos.change', 'Cambio')}</span>
-                        <span className="mono" style={{ fontSize: 22, fontWeight: 700 }}>{Q(change)}</span>
-                      </div>
-                    )}
-                  </div>
-                )
-              )}
-
-              {pay === 'tarjeta' && (
-                <div style={{ padding: 24, textAlign: 'center', border: '2px dashed var(--border)', borderRadius: 'var(--r-md)' }}>
-                  <Icon name="card" size={32} />
-                  <div style={{ marginTop: 8, fontSize: 13 }}>{t('pos.waitingCard', 'Esperando lectura del POS bancario…')}</div>
-                  <div className="mono muted" style={{ fontSize: 11, marginTop: 4 }}>{t('pos.insertCard', 'Insertar / acercar tarjeta')}</div>
+              {!dividido && (
+                <div className="pay-methods">
+                  {[
+                    { id: 'efectivo',      label: t('pos.paymentMethods.cash', 'Efectivo'),       icon: 'cash' },
+                    { id: 'tarjeta',       label: t('pos.paymentMethods.card', 'Tarjeta'),         icon: 'card' },
+                    { id: 'transferencia', label: t('pos.paymentMethods.transfer', 'Transferencia'), icon: 'transfer' },
+                  ].map(m => (
+                    <button
+                      key={m.id}
+                      onClick={() => setPay(m.id)}
+                      style={{
+                        padding: touchMode ? '16px 8px' : '12px 8px',
+                        border: pay === m.id ? '1px solid var(--accent)' : '1px solid var(--border)',
+                        background: pay === m.id ? 'var(--accent-soft)' : 'var(--surface)',
+                        color: pay === m.id ? 'var(--accent-ink)' : 'var(--text)',
+                        borderRadius: 'var(--r-md)',
+                        cursor: 'pointer',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
+                        fontFamily: 'inherit', fontSize: touchMode ? 14 : 13, fontWeight: pay === m.id ? 600 : 500,
+                      }}
+                    >
+                      <Icon name={m.icon} size={touchMode ? 28 : 20} />
+                      {m.label}
+                    </button>
+                  ))}
                 </div>
               )}
 
-              {pay === 'transferencia' && (
-                <div style={{ padding: '16px' }}>
-                  <div className="field">
-                    <label>{t('pos.authNumber', 'No. autorización / boleta')}</label>
-                    <input type="text" placeholder="Ej. 8472395" />
+              {!dividido && pay === 'efectivo' && recibidoUI}
+
+              {!dividido && pay === 'tarjeta' && (
+                <>
+                  <div style={{ padding: 24, textAlign: 'center', border: '2px dashed var(--border)', borderRadius: 'var(--r-md)' }}>
+                    <Icon name="card" size={32} />
+                    <div style={{ marginTop: 8, fontSize: 13 }}>{t('pos.waitingCard', 'Esperando lectura del POS bancario…')}</div>
+                    <div className="mono muted" style={{ fontSize: 11, marginTop: 4 }}>{t('pos.insertCard', 'Insertar / acercar tarjeta')}</div>
                   </div>
-                  <div className="field" style={{ marginTop: 10 }}>
-                    <label>{t('pos.bank', 'Banco')}</label>
-                    <select>
-                      <option>Banco Industrial</option>
-                      <option>BAC Credomatic</option>
-                      <option>G&amp;T Continental</option>
-                      <option>Banrural</option>
-                    </select>
+                  {referenciaUI}
+                </>
+              )}
+
+              {!dividido && pay === 'transferencia' && referenciaUI}
+
+              {dividido && (
+                <>
+                  <div className="caja-pays">
+                    {pagos.map((p, i) => (
+                      <div key={i} className="caja-pay-row">
+                        <div className="caja-pay-method">
+                          <Autocomplete value={p.method} allowClear={false}
+                            onChange={(id) => setPago(i, 'method', id || 'efectivo')}
+                            options={PAYMENT_METHODS.map((m) => ({ id: m.id, name: etiquetaMetodoPago(m.id, t) }))}
+                            aria-label={t('pos.paymentMethod', 'Método de pago')} />
+                        </div>
+                        <input type="number" min="0" step="0.01" className="field-input mono caja-price" value={p.amount}
+                          aria-label={t('pos.split.amount', 'Monto')} onChange={(e) => setPago(i, 'amount', e.target.value)} />
+                        {p.method !== 'efectivo' && (
+                          <input className="field-input caja-pay-ref" maxLength={60} value={p.reference || ''}
+                            placeholder={t('pos.split.reference', 'Autorización o referencia')}
+                            aria-label={t('pos.split.reference', 'Autorización o referencia')}
+                            onChange={(e) => setPago(i, 'reference', e.target.value)} />
+                        )}
+                        <button type="button" className="icon-btn" title={t('common.remove', 'Quitar')} aria-label={t('common.remove', 'Quitar')}
+                          onClick={() => setPagos((ps) => quitarPago(ps, i))}>
+                          <Icon name="trash" size={16} />
+                        </button>
+                      </div>
+                    ))}
                   </div>
+                  {frenosDePago(pagos, total).length > 0 && (
+                    <ul className="caja-blockers body-small">
+                      {frenosDePago(pagos, total).map((b, i) => <li key={i}><Icon name="alert" size={14} />{mensajePago(b)}</li>)}
+                    </ul>
+                  )}
+                  {efectivoACobrar > 0 && recibidoUI}
+                </>
+              )}
+
+              {pagos.length < MAX_PAYMENTS && (
+                <div className="pos-split-add">
+                  <Button type="button" size="sm" variant="ghost" icon="plus" onClick={() => setPagos((ps) => agregarPago(ps, total))}>
+                    {dividido ? t('pos.split.add', 'Otra forma de pago') : t('pos.split.start', 'Dividir el pago')}
+                  </Button>
                 </div>
               )}
             </div>
@@ -698,7 +770,7 @@ function ClientDialog({ current, touchMode, onClose, onSelect }) {
 }
 
 // ── Numpad táctil ────────────────────────────────────────────────────────────
-function TouchNumpad({ value, onChange, total, Q }) {
+function TouchNumpad({ value, onChange, total, Q, label = null }) {
   const { t } = useTranslation();
   const handleKey = (key) => {
     if (key === '⌫') { onChange(v => v.slice(0, -1)); return; }
@@ -721,7 +793,7 @@ function TouchNumpad({ value, onChange, total, Q }) {
   return (
     <div>
       <div className="pos-touch-numpad-display">
-        <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>{t('pos.amountReceived', 'Monto recibido')}</div>
+        <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>{label || t('pos.amountReceived', 'Monto recibido')}</div>
         <div className="pos-touch-numpad-value">Q {value || '0'}</div>
         {numVal >= total && (
           <div className="pos-touch-numpad-change">

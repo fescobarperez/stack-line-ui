@@ -10,13 +10,14 @@ import { initPerms, permsToMatrix, matrixToPerms, normalizarMatriz } from '../li
 import PermissionMatrix from '../components/PermissionMatrix.jsx';
 import { useUsers, useRoles, useBranches } from '../hooks/useMasters.js';
 import { createUser, updateUser, createRole, updateRole } from '../api/security.js';
+import { statusPayload } from '../lib/users.js';
 import { useTranslation } from 'react-i18next';
 import { useAuthLevels } from '../hooks/useOperations.js';
 
 // managerId/authLevelId/branchIds son el árbol de autorizaciones: jefe directo,
 // nivel de autoridad y qué sucursales cubre como aprobador.
 const initUserForm = () => ({ name: '', email: '', role: '', branch: '', password: '',
-  managerId: '', authLevelId: '', branchIds: [] });
+  managerId: '', authLevelId: '', branchIds: [], phone: '', whatsappStaff: false, whatsappAlerts: false });
 const initRoleForm = () => ({ name: '', desc: '' });
 
 export default function Users({ pushToast }) {
@@ -89,7 +90,8 @@ export default function Users({ pushToast }) {
   const openEditUser = (u) => {
     setEditingUser(u);
     setUserForm({ name: u.name, email: u.email || '', role: u.role, branch: u.branch, password: '',
-      managerId: u.managerId ?? '', authLevelId: u.authLevelId ?? '', branchIds: u.branchIds || [] });
+      managerId: u.managerId ?? '', authLevelId: u.authLevelId ?? '', branchIds: u.branchIds || [],
+      phone: u.phone || '', whatsappStaff: Boolean(u.whatsappStaff), whatsappAlerts: Boolean(u.whatsappAlerts) });
     setUserErrors({});
     setShowUserModal(true);
   };
@@ -97,10 +99,8 @@ export default function Users({ pushToast }) {
   const toggleUserStatus = async (u) => {
     const status = u.status === 'active' ? 'inactive' : 'active';
     try {
-      await updateUser(u.id, {
-        name: u.name, email: u.email, password: null,
-        roleId: u.roleId, branchId: u.branchId, status,
-      });
+      // Conserva jefe, nivel y sucursales: el ERP aplica lo que recibe.
+      await updateUser(u.id, statusPayload(u, status));
       await reloadUsers();
       pushToast('Estado de usuario actualizado', 'success');
     } catch (err) {
@@ -115,6 +115,9 @@ export default function Users({ pushToast }) {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userForm.email)) e.email = 'Correo inválido';
     if (!userForm.role)   e.role   = 'Selecciona un rol';
     if (!editingUser && !userForm.password) e.password = 'Requerida para usuarios nuevos';
+    const digitos = userForm.phone.replace(/\D/g, '');
+    if (digitos && (digitos.length < 8 || digitos.length > 15)) e.phone = t('users.form.phoneInvalid', 'Entre 8 y 15 dígitos');
+    else if (!digitos && (userForm.whatsappStaff || userForm.whatsappAlerts)) e.phone = t('users.form.phoneRequired', 'Necesario para WhatsApp');
     return e;
   };
 
@@ -133,6 +136,10 @@ export default function Users({ pushToast }) {
       managerId: userForm.managerId ? Number(userForm.managerId) : null,
       authLevelId: userForm.authLevelId ? Number(userForm.authLevelId) : null,
       branchIds: userForm.branchIds.map(Number),
+      // "" borra el teléfono; el ERP lo guarda solo con dígitos.
+      phone: userForm.phone.trim(),
+      whatsappStaff: userForm.whatsappStaff,
+      whatsappAlerts: userForm.whatsappAlerts,
     };
     try {
       if (editingUser) await updateUser(editingUser.id, payload);
@@ -539,6 +546,29 @@ export default function Users({ pushToast }) {
                   </span>
                 </div>
                 )}
+                <div className="field">
+                  <label>{t('users.form.phone', 'Teléfono (WhatsApp)')}</label>
+                  <input type="tel" inputMode="tel" value={userForm.phone}
+                    placeholder={t('users.form.phonePlaceholder', '5555 1234')}
+                    aria-label={t('users.form.phone', 'Teléfono (WhatsApp)')}
+                    onChange={e => setUF('phone', e.target.value)} />
+                  {userErrors.phone && <span className="login-error">{userErrors.phone}</span>}
+                </div>
+                <div className="field users-wa">
+                  <label className="salud-check">
+                    <input type="checkbox" checked={userForm.whatsappStaff}
+                      onChange={e => setUF('whatsappStaff', e.target.checked)} />
+                    {t('users.form.whatsappStaff', 'Atenderme por WhatsApp')}
+                  </label>
+                  <label className="salud-check">
+                    <input type="checkbox" checked={userForm.whatsappAlerts}
+                      onChange={e => setUF('whatsappAlerts', e.target.checked)} />
+                    {t('users.form.whatsappAlerts', 'Recibir avisos de inventario por WhatsApp')}
+                  </label>
+                </div>
+                <span className="cfg-hint" style={{ gridColumn: '1 / -1' }}>
+                  {t('users.form.whatsappHint', 'Si escribe al WhatsApp de la empresa, TINO lo reconoce por este número y lo atiende con sus propios permisos (si la empresa tiene un agente del personal). Los avisos de inventario salen según Configuración → Inventario.')}
+                </span>
                 {!editingUser && (
                   <div className="field" style={{ gridColumn: '1 / -1' }}>
                     <label>{t('users.form.tempPassword', 'Contraseña temporal *')}</label>

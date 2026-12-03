@@ -49,6 +49,13 @@ function mapProduct(p) {
     dimensionUnit: p.dimensionUnit ?? null,
     itemType: p.itemType ?? 'sellable',
     tracksStock: p.tracksStock ?? true,
+    // Control de lotes: none · lot · lot_expiry.
+    lotControl: p.lotControl ?? 'none',
+    // Anticipación propia del semáforo de vencimiento; null = la de la empresa.
+    expiryCriticalDays: p.expiryCriticalDays ?? null,
+    expiryWarningDays: p.expiryWarningDays ?? null,
+    // Es vacuna: al cerrar los insumos de una cita pasa sola al carnet del paciente.
+    vaccine: Boolean(p.vaccine),
     status: p.status,
     // Versión de la foto (null = sin foto). Ver components/ProductThumb.jsx.
     imageVersion: p.imageVersion ?? null,

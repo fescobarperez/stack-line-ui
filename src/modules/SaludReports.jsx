@@ -1,6 +1,7 @@
 // Stackline Salud — Reportes de la clínica para un periodo: citas por día y
-// por profesional, tasa de inasistencia, ingresos por servicio y pacientes
-// con control vencido. Los números los arma el backend (SaludReportService).
+// por profesional, tasa de inasistencia, ingresos por servicio, consumo de
+// insumos (por tipo de cita, profesional y producto) y pacientes con control
+// vencido. Los números los arma el backend (SaludReportService).
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -9,13 +10,20 @@ import DatePicker from '../components/DatePicker.jsx';
 import StatCard from '../components/StatCard.jsx';
 import Button from '../components/Button.jsx';
 import { sessionUser } from '../api/auth.js';
-import { getSaludReport } from '../api/salud.js';
+import { getSaludReport, getSuppliesReport } from '../api/salud.js';
 import { hasPerm } from '../lib/patients.js';
 import { dueLabel, followUpDate } from '../lib/clinical.js';
 import { Q, pct, reportRange } from '../lib/caja.js';
 import { todayGt } from '../lib/agenda.js';
 
 const fecha = (iso) => { const [a, m, d] = String(iso).split('-'); return `${d}/${m}/${a}`; };
+const num = (v) => Number(v || 0).toLocaleString('es-GT', { maximumFractionDigits: 3 });
+const margen = (r) => Number(r.saleValue || 0) - Number(r.cost || 0);
+const VISTAS_CONSUMO = [
+  { id: 'type', label: 'Por tipo de cita' },
+  { id: 'professional', label: 'Por profesional' },
+  { id: 'product', label: 'Por insumo' },
+];
 const PRESETS = [
   { id: 'today', label: 'Hoy' },
   { id: 'week', label: 'Esta semana' },
@@ -33,6 +41,22 @@ export default function SaludReports({ pushToast }) {
   const [range, setRange] = useState(() => reportRange('month', hoy));
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [consumo, setConsumo] = useState(null);
+  const [consumoLoading, setConsumoLoading] = useState(true);
+  const [vista, setVista] = useState('type');
+
+  // El consumo va aparte: si falla, el resto del reporte sigue.
+  useEffect(() => {
+    if (!range.from || !range.to) return undefined;
+    let vigente = true;
+    setConsumoLoading(true);
+    getSuppliesReport(range.from, range.to)
+      .then((r) => { if (vigente) setConsumo(r); })
+      .catch((err) => { if (vigente) { setConsumo(null); pushToast?.(err.message, 'danger'); } })
+      .finally(() => { if (vigente) setConsumoLoading(false); });
+    return () => { vigente = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [range.from, range.to]);
 
   useEffect(() => {
     if (!range.from || !range.to) return undefined;
@@ -112,6 +136,67 @@ export default function SaludReports({ pushToast }) {
               <span>{t('saludReports.deposits', 'Anticipos recibidos')} <strong className="num">{Q(tot.deposits)}</strong></span>
               <span>{t('saludReports.creditApplied', 'Anticipo aplicado a citas')} <strong className="num">{Q(tot.creditApplied)}</strong></span>
               <span>{t('saludReports.cashIn', 'Total en caja')} <strong className="num">{Q(tot.cashIn)}</strong></span>
+            </div>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="card-head">
+            <h3>{t('saludReports.supplies.title', 'Consumo de insumos')}</h3>
+          </div>
+          <p className="muted cj-note">
+            {t('saludReports.supplies.help', 'Citas del periodo con la lista de insumos cerrada. Costo: al costo promedio del día en que se cerró. Valor de venta: al precio registrado, que es lo que se cobra. Costo por cita: el costo entre todas las citas, también las que no usaron insumos.')}
+          </p>
+          <div className="ag-segment rep-segment" role="radiogroup" aria-label={t('saludReports.supplies.view', 'Ver consumo')}>
+            {VISTAS_CONSUMO.map((v) => (
+              <button key={v.id} type="button" role="radio" aria-checked={vista === v.id}
+                className={`chip${vista === v.id ? ' active' : ''}`} onClick={() => setVista(v.id)}>
+                {t(`saludReports.supplies.views.${v.id}`, v.label)}
+              </button>
+            ))}
+          </div>
+          {vista === 'product' ? (
+            <DataTable
+              columns={[
+                { key: 'name', header: t('saludReports.supplies.cols.product', 'Insumo'), card: 'title' },
+                { key: 'sku', header: t('saludReports.supplies.cols.sku', 'SKU'), mono: true, card: 'subtitle', hideOnTablet: true },
+                { key: 'quantity', header: t('saludReports.supplies.cols.quantity', 'Cantidad'), align: 'right',
+                  render: (r) => <span className="num">{num(r.quantity)} {r.unit || ''}</span> },
+                { key: 'appointments', header: t('saludReports.cols.appointments', 'Citas'), align: 'right' },
+                { key: 'cost', header: t('saludReports.supplies.cols.cost', 'Costo'), align: 'right', card: 'amount',
+                  render: (r) => <span className="num">{Q(r.cost)}</span> },
+                { key: 'saleValue', header: t('saludReports.supplies.cols.sale', 'Valor de venta'), align: 'right', hideOnTablet: true,
+                  render: (r) => <span className="num">{Q(r.saleValue)}</span> },
+              ]}
+              rows={consumo?.byProduct || []} rowKey={(r) => r.productId} density="compact" loading={consumoLoading}
+              empty={t('saludReports.supplies.empty', 'Sin insumos registrados en el periodo')} emptyIcon="box"
+            />
+          ) : (
+            <DataTable
+              columns={[
+                { key: 'name', header: vista === 'type' ? t('saludReports.supplies.cols.type', 'Tipo de cita') : t('saludReports.cols.professional', 'Profesional'), card: 'title' },
+                { key: 'appointments', header: t('saludReports.cols.appointments', 'Citas'), align: 'right' },
+                { key: 'withSupplies', header: t('saludReports.supplies.cols.withSupplies', 'Con insumos'), align: 'right', hideOnTablet: true },
+                { key: 'cost', header: t('saludReports.supplies.cols.cost', 'Costo'), align: 'right', card: 'amount',
+                  render: (r) => <span className="num">{Q(r.cost)}</span> },
+                { key: 'avgCost', header: t('saludReports.supplies.cols.avgCost', 'Costo por cita'), align: 'right',
+                  render: (r) => <span className="num">{Q(r.avgCost)}</span> },
+                { key: 'saleValue', header: t('saludReports.supplies.cols.sale', 'Valor de venta'), align: 'right', hideOnTablet: true,
+                  render: (r) => <span className="num">{Q(r.saleValue)}</span> },
+                { key: 'margin', header: t('saludReports.supplies.cols.margin', 'Margen'), align: 'right', hideOnLaptop: true,
+                  render: (r) => <span className="num">{Q(margen(r))}</span> },
+              ]}
+              rows={(vista === 'type' ? consumo?.byType : consumo?.byProfessional) || []} rowKey={(r) => r.id}
+              density="compact" loading={consumoLoading}
+              empty={t('saludReports.supplies.emptyAppointments', 'Ninguna cita del periodo tiene la lista de insumos cerrada')} emptyIcon="box"
+            />
+          )}
+          {consumo?.totals && (
+            <div className="cj-totals">
+              <span>{t('saludReports.supplies.totalAppointments', 'Citas con lista cerrada')} <strong className="num">{consumo.totals.appointments}</strong></span>
+              <span>{t('saludReports.supplies.totalCost', 'Costo de insumos')} <strong className="num">{Q(consumo.totals.cost)}</strong></span>
+              <span>{t('saludReports.supplies.totalAvg', 'Costo por cita')} <strong className="num">{Q(consumo.totals.avgCost)}</strong></span>
+              <span>{t('saludReports.supplies.totalSale', 'Valor de venta')} <strong className="num">{Q(consumo.totals.saleValue)}</strong></span>
             </div>
           )}
         </section>

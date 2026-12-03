@@ -1,7 +1,8 @@
 // Qué contador del backend va en cada opción del menú y si se pinta como
 // alerta (rojo). Las definiciones viven en el ERP (NavCounters.java):
 //   billing    ventas sin FEL autorizada        returns    notas de crédito sin FEL
-//   inventory  productos bajo el mínimo         purchases  OCs pendientes o parciales
+//   inventory  alertas de inventario (vencidos, por vencer, bajo mínimo, reorden)
+//   purchases  OCs pendientes o parciales
 //   transfers  traslados en borrador/tránsito   quotes     cotizaciones para el asesor
 //   cxc        facturas por cobrar vencidas     cxp        facturas de proveedor vencidas
 export const NAV_COUNTERS = {

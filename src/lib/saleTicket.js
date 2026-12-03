@@ -30,6 +30,26 @@ export const cantidad = (n) => {
   return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(3)));
 };
 
+/**
+ * Las formas de pago que se detallan en el ticket (mismo criterio que
+ * SaleTicketService.desglose): todas si son varias; una sola solo si lleva
+ * autorización o referencia. Al crédito, ninguna.
+ */
+export function desglosePagos(ticket) {
+  const pagos = ticket?.payments ?? [];
+  if (ticket?.credit || !pagos.length) return [];
+  if (pagos.length === 1 && !String(pagos[0].reference || '').trim()) return [];
+  return pagos;
+}
+
+/** Hubo efectivo en la venta: contra eso van lo recibido y el cambio. */
+export function huboEfectivo(ticket) {
+  if (ticket?.credit) return false;
+  const pagos = ticket?.payments ?? [];
+  if (pagos.length) return pagos.some((p) => String(p.method).toLowerCase() === 'efectivo');
+  return String(ticket?.paymentMethod || '').toLowerCase() === 'efectivo';
+}
+
 export const correoValido = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s || '').trim());
 
 /** Baja un Blob como archivo. */

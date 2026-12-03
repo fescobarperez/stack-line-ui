@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 import Autocomplete from '../Autocomplete.jsx';
 import RowsEditor from './RowsEditor.jsx';
 import { opts } from './options.js';
-import { emptyAllergy, emptyHistory, emptyMedication, emptyVaccine } from '../../lib/patients.js';
+import { emptyAllergy, emptyHistory, emptyMedication, emptyVaccine, vaccineRowInfo } from '../../lib/patients.js';
+import { fechaCorta } from '../../lib/lots.js';
 
 function Section({ title, children }) {
   return (
@@ -88,6 +89,7 @@ export default function ClinicalFields({ value, onChange }) {
         <RowsEditor rows={value.vaccines} onChange={(rows) => set('vaccines', rows)} newRow={emptyVaccine}
           addLabel={t('patients.clinical.addVaccine', 'Agregar vacuna')}
           empty={t('patients.clinical.noVaccines', 'Sin vacunas registradas')}
+          rowInfo={(v) => vaccineRowInfo(v, t, fechaCorta)}
           fields={[
             { key: 'vaccine', label: t('patients.clinical.vaccine', 'Vacuna'), required: true },
             { key: 'dose', label: t('patients.clinical.dose', 'Dosis') },

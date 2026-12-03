@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { archivoTicket, cantidad, correoValido, estilosDelTicket, nombreTipo } from './saleTicket.js';
+import { archivoTicket, cantidad, correoValido, desglosePagos, estilosDelTicket, huboEfectivo, nombreTipo } from './saleTicket.js';
 
 describe('ticket de venta', () => {
   it('nombra el documento como el backend', () => {
@@ -32,5 +32,21 @@ describe('ticket de venta', () => {
       { get cssRules() { throw new Error('otro origen'); } },
     ] };
     expect(estilosDelTicket(doc)).toBe('.ticket .row { display: flex; }');
+  });
+
+  it('detalla el pago dividido y una sola forma solo con referencia', () => {
+    const mixto = { paymentMethod: 'mixto', payments: [{ method: 'efectivo', amount: 100 }, { method: 'tarjeta', amount: 85, reference: '4455' }] };
+    expect(desglosePagos(mixto)).toHaveLength(2);
+    expect(desglosePagos({ paymentMethod: 'tarjeta', payments: [{ method: 'tarjeta', amount: 185 }] })).toEqual([]);
+    expect(desglosePagos({ paymentMethod: 'tarjeta', payments: [{ method: 'tarjeta', amount: 185, reference: 'A1' }] })).toHaveLength(1);
+    expect(desglosePagos({ ...mixto, credit: true })).toEqual([]);
+    expect(desglosePagos({ paymentMethod: 'Efectivo' })).toEqual([]);
+  });
+
+  it('sabe si hubo efectivo, con o sin formas de pago guardadas', () => {
+    expect(huboEfectivo({ paymentMethod: 'Efectivo' })).toBe(true);
+    expect(huboEfectivo({ paymentMethod: 'mixto', payments: [{ method: 'efectivo' }, { method: 'tarjeta' }] })).toBe(true);
+    expect(huboEfectivo({ paymentMethod: 'tarjeta', payments: [{ method: 'tarjeta' }] })).toBe(false);
+    expect(huboEfectivo({ paymentMethod: 'efectivo', credit: true })).toBe(false);
   });
 });

@@ -14,6 +14,8 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import { changeAppointmentStatus, rescheduleAppointment, updateAppointmentNotes } from '../../api/salud.js';
 import { ACTION, STATUS, canReschedule, gtDate, gtTime, reminderInfo, toInstant } from '../../lib/agenda.js';
 import { CHARGE_METHODS, NOT_CHARGEABLE, Q } from '../../lib/caja.js';
+import { showSupplies } from '../../lib/supplies.js';
+import AppointmentSupplies from './AppointmentSupplies.jsx';
 
 const fecha = (iso) => { const [a, m, d] = gtDate(iso).split('-'); return `${d}/${m}/${a}`; };
 
@@ -134,6 +136,10 @@ export default function AppointmentDrawer({ appointment: a, professionals, perms
               {a.chargeId ? t('caja.view', 'Ver cobro') : t('caja.charge', 'Cobrar')}
             </Button>
           </div>
+        )}
+
+        {perms.insumosVer && showSupplies(a) && (
+          <AppointmentSupplies appointmentId={a.id} pushToast={pushToast} />
         )}
 
         {recordatorio?.key === 'failed' && isPendiente && (

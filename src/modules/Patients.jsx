@@ -26,6 +26,7 @@ import {
   updateClinical, changePatientStatus, addConsent, revokeConsent, getAccessLog, listAppointments,
 } from '../api/salud.js';
 import { STATUS as APPT_STATUS, gtDate, gtTime } from '../lib/agenda.js';
+import { supplyPerms } from '../lib/supplies.js';
 import {
   STATUS_CLASS, MAYORIA_DE_EDAD, hasPerm, emptyForm, clientToForm, formFromDetail, clinicalToForm,
   clientPayload, patientPayload, clinicalPayload, clinicalAlerts, hoyIso, prefillFromSearch, consentSignedAt,
@@ -56,6 +57,8 @@ function usePerms() {
       agendar: hasPerm(perms, 'agenda', 'crear'),
       cuenta: hasPerm(perms, 'salud_billing', 'ver'),
       cobrar: hasPerm(perms, 'salud_billing', 'crear'),
+      // Insumos de la cita, también desde la consulta.
+      insumos: supplyPerms(perms).ver,
     };
   }, []);
 }
@@ -468,6 +471,11 @@ function ClinicalView({ clinical, updatedAt }) {
         { key: 'vaccine', header: t('patients.clinical.vaccine', 'Vacuna'), card: 'title' },
         { key: 'dose', header: t('patients.clinical.dose', 'Dosis'), render: (v) => v.dose || '—' },
         { key: 'appliedOn', header: t('patients.clinical.appliedOn', 'Fecha de aplicación'), mono: true, render: (v) => fecha(v.appliedOn) },
+        // Las que entraron desde los insumos de una cita traen su lote (trazabilidad).
+        { key: 'lotCode', header: t('patients.clinical.lot', 'Lote'), hideOnTablet: true,
+          render: (v) => (v.lotCode
+            ? `${v.lotCode}${v.lotExpiry ? ` · ${t('lots.expires', 'Vence')} ${fecha(v.lotExpiry)}` : ''}`
+            : v.fromSupplies ? t('patients.clinical.vaccineFromSupplies', 'Desde los insumos de la cita') : '—') },
       ], t('patients.clinical.noVaccines', 'Sin vacunas registradas'), 'check')}
       {updatedAt && <div className="muted salud-help">{t('patients.clinical.updatedAt', 'Actualizado el {{when}}', { when: fechaHora(updatedAt) })}</div>}
     </div>
@@ -651,7 +659,7 @@ function PatientDrawer({ patientId, perms, onClose, onChanged, pushToast }) {
         )}
 
         {tab === 'encounters' && perms.verClinico && (
-          <ClinicalHistory canEdit={perms.editarClinico} canSchedule={perms.agendar} pushToast={pushToast}
+          <ClinicalHistory canEdit={perms.editarClinico} canSchedule={perms.agendar} canSeeSupplies={perms.insumos} pushToast={pushToast}
             patient={{ id: p.id, name: client.name, recordNumber: p.recordNumber, phone: client.phone }} />
         )}
 

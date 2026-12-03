@@ -63,6 +63,7 @@ import Users from './modules/Users.jsx';
 import Patients from './modules/Patients.jsx';
 import Agenda from './modules/Agenda.jsx';
 import SaludFollowUps from './modules/SaludFollowUps.jsx';
+import SaludCaja from './modules/SaludCaja.jsx';
 import SaludReports from './modules/SaludReports.jsx';
 
 const NAV = [
@@ -112,6 +113,7 @@ const NAV = [
     items: [
       { id: 'patients', label: 'Pacientes', icon: 'health' },
       { id: 'agenda',   label: 'Agenda',    icon: 'calendar' },
+      { id: 'salud_billing', label: 'Caja de la clínica', icon: 'cash' },
       { id: 'salud_followup', label: 'Seguimiento', icon: 'bell' },
       { id: 'salud_reports',  label: 'Reportes de salud', icon: 'chart' },
     ],
@@ -183,6 +185,7 @@ const MODULE_MAP = {
   patients:     Patients,
   agenda:       Agenda,
   salud_followup: SaludFollowUps,
+  salud_billing:  SaludCaja,
   salud_reports:  SaludReports,
 };
 
@@ -224,7 +227,16 @@ export default function App({ session, onLogout }) {
   const alternarMenu = () => (compacto ? setDrawerOpen((v) => !v) : setSidebarCollapsed((v) => !v));
   const [navTooltip, setNavTooltip] = useState(null);
   const [showSearch, setShowSearch] = useState(false);
-  const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
+
+  const branch = session.user.branch;
+  const perms = session.user.perms || ['*'];
+
+  // Facturación reúne lo que eran Facturación y FEL · SAT: quien tenía
+  // cualquiera de los dos permisos la sigue viendo.
+  const puedeVer = (id) => canView(id, perms) || (id === 'billing' && canView('fel', perms));
+  // Lo que el usuario puede abrir: arma el menú y filtra la campana.
+  const puedeAbrir = (id) => puedeVer(id) && screenEnabled(id, session.enabledModules);
+  const { notifications, unreadCount, markRead, markAllRead } = useNotifications(puedeAbrir);
 
   const toggleLang = () => i18n.changeLanguage(i18n.language === 'es' ? 'en' : 'es');
 
@@ -264,15 +276,9 @@ export default function App({ session, onLogout }) {
     if (sec) setOpenSection(sec.section);
   }, [route]);
 
-  const branch = session.user.branch;
-  const perms = session.user.perms || ['*'];
-
-  // Facturación reúne lo que eran Facturación y FEL · SAT: quien tenía
-  // cualquiera de los dos permisos la sigue viendo.
-  const puedeVer = (id) => canView(id, perms) || (id === 'billing' && canView('fel', perms));
   const visibleNav = NAV.map(sec => ({
     ...sec,
-    items: sec.items.filter(it => puedeVer(it.id) && screenEnabled(it.id, session.enabledModules)),
+    items: sec.items.filter(it => puedeAbrir(it.id)),
   })).filter(sec => sec.items.length > 0);
 
   const pushToast = (msg, kind = '') => {
@@ -505,7 +511,7 @@ export default function App({ session, onLogout }) {
       )}
 
       {/* Asistente comercial: flota sobre cualquier módulo */}
-      {moduleEnabled('ai', session.enabledModules) && <AssistantWidget />}
+      {moduleEnabled('ai', session.enabledModules) && <AssistantWidget pushToast={pushToast} />}
 
       {/* Toasts */}
       <div className="toast-stack">

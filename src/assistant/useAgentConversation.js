@@ -7,7 +7,8 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentClient, armarTurno } from '../api/agent.js';
 import { uuid } from '../lib/uuid.js';
-import { agentReducer, estadoInicial, hayBorradorSinEnviar } from './agentReducer.js';
+import { MIME_PDF, imagenesDelTurno } from './adjuntos.js';
+import { agentReducer, estadoInicial, hayBorradorSinEnviar, hayCompraEnRevision } from './agentReducer.js';
 
 export const CLAVE_CONVERSACION = 'maya_assistant_conversation';
 
@@ -61,10 +62,10 @@ export function useAgentConversation({ cliente = agentClient } = {}) {
   const conversacion = useRef(state.conversationKey);
   conversacion.current = state.conversationKey;
 
-  const ejecutar = useCallback(async (request, textoUsuario) => {
+  const ejecutar = useCallback(async (request, textoUsuario, imagenesUsuario) => {
     if (enVuelo.current) return;
     enVuelo.current = true;
-    dispatch({ type: 'enviar', request, textoUsuario });
+    dispatch({ type: 'enviar', request, textoUsuario, imagenesUsuario });
     try {
       const response = await cliente.turn(request);
       dispatch({ type: 'respuesta', response });
@@ -75,10 +76,20 @@ export function useAgentConversation({ cliente = agentClient } = {}) {
     }
   }, [cliente]);
 
-  const enviarTexto = useCallback((texto) => {
+  /**
+   * Texto y, si hay, archivos ya subidos al ERP ({ id, mimeType, miniatura,
+   * nombre, pdf }). Al agente van por referencia; en la burbuja, la miniatura
+   * (o, de un PDF, su nombre).
+   */
+  const enviarTexto = useCallback((texto, adjuntos = []) => {
     const limpio = (texto ?? '').trim();
-    if (!limpio) return;
-    ejecutar(armarTurno({ conversationKey: conversacion.current, input: { type: 'text', text: limpio } }), limpio);
+    const images = imagenesDelTurno(adjuntos);
+    if (!limpio && !images.length) return;
+    const input = { type: 'text', ...(limpio ? { text: limpio } : {}), ...(images.length ? { images } : {}) };
+    const enBurbuja = adjuntos.filter((a) => a?.id != null).map((a) => ({
+      miniatura: a.miniatura, nombre: a.nombre, ...(a.pdf || a.mimeType === MIME_PDF ? { pdf: true } : {}),
+    }));
+    ejecutar(armarTurno({ conversationKey: conversacion.current, input }), limpio, enBurbuja);
   }, [ejecutar]);
 
   /** Acción del panel: viaja como acción, nunca como texto inventado. */
@@ -108,5 +119,6 @@ export function useAgentConversation({ cliente = agentClient } = {}) {
     pedirConfirmacion: () => dispatch({ type: 'pedirConfirmacion' }),
     cancelarConfirmacion: () => dispatch({ type: 'cancelarConfirmacion' }),
     hayBorrador: hayBorradorSinEnviar(state),
+    hayCompra: hayCompraEnRevision(state),
   };
 }

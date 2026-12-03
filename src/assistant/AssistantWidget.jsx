@@ -12,6 +12,7 @@ import { useConfirm } from '../components/ConfirmDialog.jsx';
 import ChatColumn from './ChatColumn.jsx';
 import WorkPanel from './WorkPanel.jsx';
 import { vistaPanel } from './agentReducer.js';
+import { tipoArrastre } from './adjuntos.js';
 import { useAgentConversation } from './useAgentConversation.js';
 import { useDraggableLauncher } from './useDraggableLauncher.js';
 
@@ -26,7 +27,22 @@ function guardarBandera(clave, valor) {
   try { sessionStorage.setItem(clave, valor ? '1' : '0'); } catch { /* sin almacenamiento */ }
 }
 
-export default function AssistantWidget({ cliente }) {
+/**
+ * @param {object}   props
+ * @param {object}   [props.cliente]        cliente del agente; inyectable en tests
+ * @param {Function} [props.pushToast]      avisos del ERP (errores del dictado)
+ * @param {Function} [props.cargarAjustes]  lee company_settings; inyectable en tests
+ * @param {Function} [props.subirImagen]    sube un adjunto al ERP; inyectable en tests
+ * @param {Function} [props.prepararArchivo] reduce la imagen; inyectable en tests
+ */
+/** El chat ya atendió el arrastre (lo adjunta); en el resto del widget no se suelta nada. */
+function sinSoltarFueraDelChat(e) {
+  if (e.isDefaultPrevented() || !tipoArrastre(e.dataTransfer)) return;
+  e.preventDefault();
+  if (e.type === 'dragover') e.dataTransfer.dropEffect = 'none';
+}
+
+export default function AssistantWidget({ cliente, pushToast, cargarAjustes, subirImagen, prepararArchivo }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const conversacion = useAgentConversation(cliente ? { cliente } : undefined);
@@ -83,7 +99,14 @@ export default function AssistantWidget({ cliente }) {
   const colapsar = () => { recienAbierto.current = true; setAbierto(false); };
 
   const nueva = async () => {
-    if (conversacion.hayBorrador) {
+    if (conversacion.hayCompra) {
+      const ok = await confirm({
+        title: t('assistant.discardTitle', '¿Empezar una nueva conversación?'),
+        message: t('assistant.discardPurchaseMessage', 'Hay una compra en revisión sin registrar. Si continúa, se pierde de esta conversación (la factura no se registra).'),
+        confirmLabel: t('assistant.discardConfirm', 'Descartar y empezar'),
+      });
+      if (!ok) return;
+    } else if (conversacion.hayBorrador) {
       const ok = await confirm({
         title: t('assistant.discardTitle', '¿Empezar una nueva conversación?'),
         message: t('assistant.discardMessage', 'Hay una cotización en prospecto sin enviar. Si continúa, se descarta de esta conversación.'),
@@ -151,6 +174,10 @@ export default function AssistantWidget({ cliente }) {
         role="complementary"
         aria-label={t('assistant.title', 'Asistente comercial')}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); colapsar(); } }}
+        // Un archivo soltado fuera del chat (sobre el panel) no se adjunta, pero
+        // tampoco debe abrirlo el navegador: se perdería la conversación.
+        onDragOver={sinSoltarFueraDelChat}
+        onDrop={sinSoltarFueraDelChat}
       >
         {pestanas && (
           <div className="assistant-tabs" role="tablist">
@@ -167,8 +194,19 @@ export default function AssistantWidget({ cliente }) {
           onNueva={nueva}
           panelVisible={panelVisible}
           onMostrarPanel={vista !== 'vacio' ? () => verVista('panel') : null}
+          onAviso={pushToast}
+          compacto={arrastre.compacto}
+          {...(cargarAjustes ? { cargarAjustes } : {})}
+          {...(subirImagen ? { subirImagen } : {})}
+          {...(prepararArchivo ? { prepararArchivo } : {})}
         />
-        {panelVisible && <WorkPanel conversacion={conversacion} onColapsar={() => { setPanelVisible(false); setVistaMovil('chat'); }} />}
+        {panelVisible && (
+          <WorkPanel
+            conversacion={conversacion}
+            onAviso={pushToast}
+            onColapsar={() => { setPanelVisible(false); setVistaMovil('chat'); }}
+          />
+        )}
       </div>
       {lanzadorBoton}
     </>

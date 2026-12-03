@@ -52,3 +52,24 @@ export function armarTurno({ conversationKey, input, nuevaLlave = uuid }) {
 }
 
 export const agentClient = crearAgentClient();
+
+export const RUTA_ADJUNTOS = '/api/agent/attachments';
+
+/**
+ * Sube una imagen para el chat (ya reducida, en base64). El ERP la guarda unos
+ * días y devuelve su id, que es lo único que viaja en el turno.
+ * @returns {Promise<{id: number, mimeType: string, sizeBytes: number}>}
+ */
+export function subirAdjunto({ contentBase64, mimeType, fileName }, { http = api } = {}) {
+  return http.post(RUTA_ADJUNTOS, { contentBase64, mimeType, fileName }, { silent: true });
+}
+
+/** La imagen de un adjunto (solo para quien la subió), como Blob. */
+export function verAdjunto(id, { http = api } = {}) {
+  return http.get(`${RUTA_ADJUNTOS}/${encodeURIComponent(id)}`, { silent: true, blob: true });
+}
+
+/** La imagen con la que se registró una factura de compra, como Blob. */
+export function verRespaldoCompra(invoiceId, { http = api } = {}) {
+  return http.get(`/api/purchase-invoices/${encodeURIComponent(invoiceId)}/attachment`, { silent: true, blob: true });
+}

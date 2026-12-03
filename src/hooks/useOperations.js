@@ -10,7 +10,7 @@ import { listCashRegisters, listSales, listCashPoints, listPendingRegisters } fr
 import { listPendingAuthorizations, listAuthLevels } from '../api/authorizations.js';
 import { getSetting } from '../api/wave2.js';
 import { listProjects } from '../api/projects.js';
-import { listMovements } from '../api/inventory.js';
+import { listMovements, listLocations } from '../api/inventory.js';
 
 const EMPTY_AGING = {
   totalReceivable: 0, overdue: 0, openCount: 0, criticalCount: 0,
@@ -70,6 +70,8 @@ export const useAuthLevels = makeListHook(listAuthLevels);
 export const usePendingRegisters = makeListHook(listPendingRegisters);
 export const useSales = makeListHook(listSales);
 export const useStockMovements = makeListHook(listMovements);
+// Consultorios y otras ubicaciones con existencias propias.
+export const useStockLocations = makeListHook(listLocations);
 export const useUomUnits = makeListHook(listUnits);
 export const useAssets = makeListHook(listAssets);
 

@@ -129,7 +129,8 @@
     "patients": "Pacientes",
     "agenda": "Agenda",
     "salud_followup": "Seguimiento",
-    "salud_reports": "Reportes de salud"
+    "salud_reports": "Reportes de salud",
+    "salud_billing": "Caja de la clínica"
   },
   "shell": {
     "searchPlaceholder": "Buscar productos, tickets, clientes…",
@@ -336,7 +337,19 @@
     "clientSearch": "Buscar cliente por nombre o NIT",
     "clientNone": "Sin clientes con ese nombre o NIT",
     "clientType": "Tipo de cliente (para promociones)",
-    "keepClient": "Usar este tipo"
+    "keepClient": "Usar este tipo",
+    "authNumberOptional": "No. autorización / boleta (opcional)",
+    "split": {
+      "title": "Formas de pago",
+      "start": "Dividir el pago",
+      "add": "Otra forma de pago",
+      "amount": "Monto",
+      "reference": "Autorización o referencia",
+      "zero": "Cada forma de pago necesita un monto",
+      "short": "Faltan {{amount}} por asignar a una forma de pago",
+      "over": "Las formas de pago pasan el total por {{amount}} (el vuelto no es un pago)",
+      "cashReceived": "Efectivo recibido ({{amount}} en efectivo)"
+    }
   },
   "billing": {
     "title": "Facturación",
@@ -621,6 +634,17 @@
       "total": "Total",
       "status": "Estado",
       "deliveryDate": "Entrega"
+    },
+    "lots": {
+      "missing": "Indica el lote de lo que recibes",
+      "code": "Cada lote necesita su código",
+      "expiry": "Cada lote necesita su vencimiento",
+      "qty": "Cada lote necesita una cantidad mayor a cero",
+      "sum": "Los lotes suman {{sum}} y se reciben {{qty}}",
+      "expiresRequired": "Vence *",
+      "remove": "Quitar lote",
+      "add": "Otro lote",
+      "ok": "Lotes completos"
     }
   },
   "reports": {
@@ -939,7 +963,16 @@
       "roles": "Roles & permisos"
     },
     "newUser": "Nuevo usuario",
-    "newRole": "Nuevo rol"
+    "newRole": "Nuevo rol",
+    "form": {
+      "phone": "Teléfono (WhatsApp)",
+      "phonePlaceholder": "5555 1234",
+      "phoneInvalid": "Entre 8 y 15 dígitos",
+      "phoneRequired": "Necesario para WhatsApp",
+      "whatsappStaff": "Atenderme por WhatsApp",
+      "whatsappAlerts": "Recibir avisos de inventario por WhatsApp",
+      "whatsappHint": "Si escribe al WhatsApp de la empresa, TINO lo reconoce por este número y lo atiende con sus propios permisos (si la empresa tiene un agente del personal). Los avisos de inventario salen según Configuración → Inventario."
+    }
   },
   "payroll": {
     "title": "Planilla",
@@ -964,7 +997,8 @@
       "taxes": "Impuestos",
       "quotes": "Cotizaciones",
       "inventory": "Inventario",
-      "smtp": "Correo SMTP"
+      "smtp": "Correo SMTP",
+      "assistant": "Asistente"
     },
     "branding": {
       "badFormat": "Formato no permitido. Usa PNG, JPG, WEBP o SVG.",
@@ -1129,7 +1163,25 @@
       "fromNameHint": "Lo que ve el cliente como emisor"
     },
     "saving": "Guardando…",
-    "saveChanges": "Guardar cambios"
+    "saveChanges": "Guardar cambios",
+    "assistant": {
+      "section": "Asistente comercial (Tino)",
+      "voiceDictation": "Dictado por voz",
+      "voiceOn": "Activo",
+      "voiceOff": "Desactivado",
+      "voiceDictationHint": "Muestra un micrófono junto a «Enviar» en el chat de Tino: el usuario habla y el texto aparece en el campo para revisarlo y enviarlo. La voz la convierte en texto el navegador (Chrome y Safari usan el servicio de voz de Google o de Apple). Si la empresa no quiere que el audio salga a ese servicio, desactívelo.",
+      "attachments": "Adjuntar imágenes y PDF",
+      "attachmentsHint": "Muestra un clip en el chat de Tino (también se puede arrastrar el archivo al chat) para adjuntar una foto o un PDF, por ejemplo la factura de un proveedor para registrar la compra. El archivo se guarda en el ERP: si con él se registra una compra queda como respaldo de la factura; si no, se borra solo pasados los días indicados.",
+      "retentionDays": "Días que se guarda un adjunto sin usar",
+      "retentionDaysHint": "Entre 1 y 365. Los que respaldan una compra registrada no se borran.",
+      "purchasesSection": "Compras desde la factura (foto o PDF)",
+      "costIncludesTax": "Costo de inventario",
+      "costIncludesTaxHint": "Con «Sin impuestos recuperables» el costo de cada producto excluye el IVA que se acredita (crédito fiscal). Si la empresa no acredita el IVA de sus compras, elija «Con impuestos».",
+      "costWithoutTax": "Sin impuestos recuperables",
+      "costWithTax": "Con impuestos",
+      "recoverableTaxes": "Impuestos que se acreditan",
+      "recoverableTaxesHint": "Códigos separados por coma, como vienen en la factura (IVA, IDP, TIMBRE…). Los demás impuestos se suman al costo del producto."
+    }
   },
   "assistant": {
     "fab": "Asistente",
@@ -1145,6 +1197,7 @@
     "suggestCustomer": "Buscar un cliente",
     "suggestQuote": "Preparar una cotización",
     "placeholder": "Escriba una consulta o instrucción…",
+    "placeholderShort": "Escriba su consulta…",
     "messageLabel": "Mensaje para el asistente",
     "send": "Enviar",
     "typing": "El asistente está escribiendo",
@@ -1183,7 +1236,91 @@
     "close": "Cerrar asistente",
     "dragHint": "Arrastre para moverlo",
     "tabChat": "Chat",
-    "tabPanel": "Trabajo"
+    "tabPanel": "Trabajo",
+    "voiceStart": "Dictar por voz",
+    "voiceStop": "Detener dictado",
+    "voiceListening": "Escuchando… Toque para terminar",
+    "voicePreparing": "Preparando el micrófono…",
+    "voicePlaceholder": "Hable ahora…",
+    "voiceDenied": "El navegador no tiene permiso para usar el micrófono. Actívelo en la configuración del sitio y vuelva a intentar.",
+    "voiceService": "El dictado por voz está desactivado en este navegador o dispositivo.",
+    "voiceNoMic": "No se encontró un micrófono disponible.",
+    "voiceNetwork": "El dictado necesita conexión a internet. Revise la conexión y vuelva a intentar.",
+    "voiceLanguage": "Este navegador no reconoce voz en este idioma.",
+    "voiceUnsupported": "Este navegador no permite dictar por voz.",
+    "voiceFailed": "No se pudo escuchar. Vuelva a intentar.",
+    "attach": "Adjuntar imagen o PDF (p. ej. una factura de compra)",
+    "attachShort": "Adjuntar archivo",
+    "attachedImage": "Imagen adjunta",
+    "attachUploading": "Subiendo archivo…",
+    "attachReady": "Se enviará con su mensaje",
+    "attachRemove": "Quitar adjunto",
+    "attachPlaceholder": "Agregue un comentario (opcional)…",
+    "attachPlaceholderShort": "Comentario opcional…",
+    "attachTooBig": "La imagen pesa demasiado. Use una foto de menos de 25 MB.",
+    "attachDecode": "No se pudo abrir la imagen. Use una foto JPG o PNG.",
+    "attachFailed": "No se pudo adjuntar el archivo. Intente de nuevo.",
+    "attachedPdf": "PDF adjunto",
+    "attachNotSupported": "Solo se pueden adjuntar imágenes (JPG, PNG o WebP) o un PDF.",
+    "attachPdfTooBig": "El PDF pesa más de 5 MB. Adjunte uno más liviano o una foto de la factura.",
+    "attachPdfDecode": "No se pudo abrir el PDF. Revise que no esté dañado.",
+    "dropTitle": "Suelte el archivo para adjuntarlo",
+    "dropHint": "Imagen (JPG, PNG o WebP) o PDF de la factura",
+    "discardPurchaseMessage": "Hay una compra en revisión sin registrar. Si continúa, se pierde de esta conversación (la factura no se registra).",
+    "purchase": {
+      "title": "Compra en revisión",
+      "registered": "Compra registrada",
+      "registeredDetail": "Factura {{doc}} de {{supplier}}",
+      "supplierCreated": "Se dio de alta el proveedor.",
+      "supplierExisting": "Registrado",
+      "supplierNew": "Nuevo",
+      "supplierMissing": "Falta",
+      "noSupplier": "(sin proveedor)",
+      "noDoc": "sin número",
+      "payBy": "pago {{date}}",
+      "lowQuality": "La foto se leyó con dificultad: revise cada dato.",
+      "noDescription": "(sin descripción)",
+      "unitCost": "costo {{cost}}",
+      "matchCode": "por código",
+      "matchSupplier": "de este proveedor",
+      "matchName": "por nombre",
+      "matchUser": "elegido",
+      "newProduct": "Producto nuevo",
+      "skipped": "No entra a inventario",
+      "choose": "Elija el producto",
+      "createProduct": "Crear producto",
+      "skip": "Omitir",
+      "lot": "Lote",
+      "expiry": "Vence",
+      "credit": "crédito fiscal",
+      "inventoryCost": "Costo a inventario",
+      "mustFix": "Antes de registrar falta:",
+      "register": "Registrar compra",
+      "confirmRegister": "Confirmar registro por {{total}}",
+      "edit": "Corregir",
+      "discard": "Descartar",
+      "viewInvoice": "Ver factura",
+      "imageGone": "El archivo de la factura ya no está disponible.",
+      "editLabel": "Corregir la compra",
+      "supplier": "Proveedor",
+      "nit": "NIT",
+      "docNumber": "Serie y número",
+      "felAuthorization": "Autorización FEL",
+      "invoiceDate": "Fecha de la factura",
+      "dueDate": "Fecha de pago",
+      "branch": "Sucursal que recibe",
+      "product": "Producto",
+      "newProductName": "Nombre del producto nuevo",
+      "qty": "Cantidad",
+      "unitPrice": "Precio unitario",
+      "otherProductHint": "¿Es otro producto del inventario? Dígale a Tino cuál («el renglón 2 es el cemento gris») y él lo busca.",
+      "saveChanges": "Guardar cambios",
+      "receipt": "Ingreso a bodega",
+      "receivedLines": "Renglones a inventario",
+      "createdProducts": "Productos nuevos",
+      "taxes": "Impuestos",
+      "createdHint": "Los productos nuevos quedaron sin precio de venta, pendientes de revisión en Inventario."
+    }
   },
   "changeRequests": {
     "missing": {
@@ -1576,7 +1713,10 @@
       "since": "Desde",
       "addVaccine": "Agregar vacuna",
       "habits": "Hábitos",
-      "other": "Otros datos"
+      "other": "Otros datos",
+      "vaccineLot": "Lote {{code}}",
+      "vaccineFromSupplies": "Desde los insumos de la cita",
+      "lot": "Lote"
     },
     "consents": {
       "kind": "Consentimiento",
@@ -2394,6 +2534,33 @@
       "month": "Este mes",
       "lastMonth": "Mes pasado",
       "last30": "Últimos 30 días"
+    },
+    "supplies": {
+      "title": "Consumo de insumos",
+      "help": "Citas del periodo con la lista de insumos cerrada. Costo: al costo promedio del día en que se cerró. Valor de venta: al precio registrado, que es lo que se cobra. Costo por cita: el costo entre todas las citas, también las que no usaron insumos.",
+      "view": "Ver consumo",
+      "views": {
+        "type": "Por tipo de cita",
+        "professional": "Por profesional",
+        "product": "Por insumo"
+      },
+      "cols": {
+        "product": "Insumo",
+        "sku": "SKU",
+        "quantity": "Cantidad",
+        "cost": "Costo",
+        "sale": "Valor de venta",
+        "type": "Tipo de cita",
+        "withSupplies": "Con insumos",
+        "avgCost": "Costo por cita",
+        "margin": "Margen"
+      },
+      "empty": "Sin insumos registrados en el periodo",
+      "emptyAppointments": "Ninguna cita del periodo tiene la lista de insumos cerrada",
+      "totalAppointments": "Citas con lista cerrada",
+      "totalCost": "Costo de insumos",
+      "totalAvg": "Costo por cita",
+      "totalSale": "Valor de venta"
     }
   },
   "productDescription": {
@@ -2408,6 +2575,10 @@
     "zoomOut": "Alejar",
     "fit": "Ajustar a la pantalla",
     "hint": "Rueda, pellizca o doble clic para acercar · arrastra para moverte · Esc para cerrar"
+  },
+  "pdfViewer": {
+    "title": "Documento PDF",
+    "open": "Abrir en otra pestaña"
   },
   "sideMenu": {
     "expand": "Expandir menú",
@@ -2506,6 +2677,384 @@
     "thanks": "¡GRACIAS POR SU COMPRA!",
     "total": "TOTAL",
     "void": "ANULADA",
-    "voidReason": "Motivo"
+    "voidReason": "Motivo",
+    "creditShort": "anticipo",
+    "ref": "Ref.",
+    "cashReceived": "Efectivo recibido"
+  },
+  "lots": {
+    "control": {
+      "lotExpiry": "Lote y vencimiento",
+      "lot": "Lote",
+      "short": "Lotes",
+      "label": "Control de lotes",
+      "none": "Sin lotes",
+      "hintNone": "Las existencias no se separan por lote.",
+      "hint": "Cada entrada pide el lote{{exp}}; las salidas toman primero lo que vence antes.",
+      "hintExpiry": " y su vencimiento"
+    },
+    "attention": "{{count}} lotes vencidos o por vencer",
+    "lotPlaceholder": "Código del lote",
+    "lot": "Lote",
+    "expires": "Vence",
+    "config": {
+      "section": "Lotes y vencimientos",
+      "expiredPolicy": "Lote vencido elegido a mano",
+      "expiredPolicyHint": "Las salidas automáticas nunca toman lotes vencidos. Esto decide si alguien puede sacar de uno eligiéndolo a mano. Para retirarlos usa la baja por vencimiento.",
+      "block": "Bloquear (recomendado)",
+      "allow": "Permitir",
+      "criticalDays": "Vence pronto (días)",
+      "criticalDaysHint": "Con esta anticipación o menos, el lote se marca en rojo.",
+      "warningDays": "Atención (días)",
+      "warningDaysHint": "Con esta anticipación o menos, el lote se marca en amarillo."
+    },
+    "state": {
+      "expired": "Vencido",
+      "quarantine": "Cuarentena",
+      "retired": "Retirado",
+      "critical": "Vence pronto",
+      "warning": "Atención",
+      "ok": "Vigente",
+      "noExpiry": "Sin vencimiento"
+    },
+    "trace": {
+      "title": "Traza del lote {{code}}",
+      "error": "No se pudo cargar la traza del lote.",
+      "empty": "Sin movimientos",
+      "open": "Ver traza"
+    },
+    "range": {
+      "expired": "Vencidos",
+      "days": "≤ {{n}} días"
+    },
+    "quarantined": "Lote {{code}} en cuarentena: no saldrá solo",
+    "activated": "Lote {{code}} activo de nuevo",
+    "writeOff": {
+      "title": "Dar de baja el lote",
+      "message": "Se dan de baja {{qty}} {{unit}} del lote {{code}} de {{product}} en {{branch}}. Queda en el kárdex como baja por vencimiento y no se puede deshacer.",
+      "confirm": "Dar de baja",
+      "done": "Lote {{code}} dado de baja"
+    },
+    "activate": "Activar",
+    "quarantine": "Poner en cuarentena",
+    "allBranches": "Todas las sucursales",
+    "loadError": "No se pudieron cargar los lotes.",
+    "emptyFiltered": "Ningún lote coincide con el filtro",
+    "empty": "Sin lotes con existencia. Marca en la ficha del producto que maneja lotes y registra el lote al recibir la compra.",
+    "adjust": {
+      "reason": {
+        "merma": "Merma / pérdida",
+        "dano": "Rotura / daño",
+        "vencimiento": "Vencimiento",
+        "conteo": "Conteo físico",
+        "consumo": "Consumo interno",
+        "inicial": "Existencia inicial",
+        "devolucion": "Devolución de cliente",
+        "otro": "Otro"
+      },
+      "err": {
+        "product": "Elige el producto",
+        "branch": "Elige la sucursal",
+        "quantity": "La cantidad debe ser mayor a cero",
+        "lot": "Indica el lote de lo que entra",
+        "expiry": "Indica el vencimiento del lote"
+      },
+      "done": "Ajuste registrado",
+      "productPlaceholder": "Buscar por SKU o nombre…",
+      "direction": "Movimiento",
+      "out": "Salida",
+      "in": "Entrada",
+      "reasonLabel": "Motivo",
+      "fefo": "Automático: el que vence primero",
+      "note": "Justificación",
+      "submit": "Registrar ajuste"
+    },
+    "movement": {
+      "sale": "Venta",
+      "sale_void": "Anulación de venta",
+      "reception": "Recepción",
+      "transfer": "Traslado",
+      "adjustment": "Ajuste",
+      "return": "Devolución",
+      "project_consumption": "Consumo de proyecto",
+      "expiry_writeoff": "Baja por vencimiento",
+      "relocation": "Reabastecimiento",
+      "clinical_consumption": "Consumo en cita",
+      "clinical_return": "Devolución de cita"
+    },
+    "productDaysHint": "Anticipación propia de este insumo para avisar el vencimiento. Vacío = la de la empresa ({{c}} y {{w}} días)."
+  },
+  "alerts": {
+    "statBelow": "{{count}} bajo mínimo o por reponer",
+    "daysAgo": "venció hace {{n}} días",
+    "daysLeft": "en {{n}} días",
+    "level": "Mínimo {{min}}",
+    "headers": {
+      "type": "Alerta",
+      "detail": "Detalle",
+      "available": "Hay"
+    },
+    "refill": "Reabastecer",
+    "buy": "Comprar",
+    "loadError": "No se pudieron cargar las alertas.",
+    "emptyFiltered": "Ninguna alerta de este tipo",
+    "empty": "Todo en orden: no hay lotes vencidos ni por vencer, ni productos bajo el mínimo.",
+    "type": {
+      "expired": "Vencidos",
+      "expiring": "Vencen pronto",
+      "below_min": "Bajo el mínimo",
+      "reorder": "Punto de reorden",
+      "attention": "En atención"
+    },
+    "allBranches": "Todas las sucursales",
+    "reorderAt": "Reorden {{reorder}}"
+  },
+  "locations": {
+    "included": "incluido en la sucursal",
+    "section": "Consultorios y ubicaciones",
+    "where": "Ubicación",
+    "kind": {
+      "consultorio": "Consultorio",
+      "bodega": "Bodega auxiliar",
+      "otro": "Otro"
+    },
+    "err": {
+      "required": "Indica la sucursal y el nombre"
+    },
+    "created": "«{{name}}» agregado",
+    "name": "Nombre",
+    "active": "Activo",
+    "inactive": "Inactivo",
+    "hint": "Cada consultorio tiene sus propias existencias, mínimos y alertas. Se reabastece desde la bodega de la sucursal en Inventario → Ajustes. Los consultorios de la agenda de Salud se agregaron solos.",
+    "namePlaceholder": "Consultorio 3",
+    "add": "Agregar",
+    "deactivate": "Desactivar",
+    "activate": "Activar",
+    "empty": "Sin consultorios: todo está en la bodega de cada sucursal.",
+    "warehouse": "Bodega de la sucursal"
+  },
+  "relocation": {
+    "err": {
+      "to": "Elige a dónde va",
+      "same": "El origen y el destino son la misma ubicación"
+    },
+    "done": "{{qty}} {{unit}} de {{product}} a {{to}}",
+    "from": "Desde",
+    "to": "Hacia",
+    "toPlaceholder": "Consultorio…",
+    "noLocations": "Esta sucursal no tiene consultorios: agrégalos en Configuración → Inventario",
+    "note": "Nota",
+    "notePlaceholder": "Quién lo llevó, para qué…",
+    "submit": "Mover existencias",
+    "title": "Reabastecer consultorio",
+    "hint": "Mueve existencias de la bodega de la sucursal a un consultorio (o de vuelta). Con lotes, viajan con su vencimiento."
+  },
+  "levels": {
+    "err": {
+      "branch": "Cada fila necesita su sucursal"
+    },
+    "saved": "Mínimos guardados",
+    "title": "Mínimos por ubicación",
+    "add": "Agregar",
+    "loadError": "No se pudieron cargar los mínimos.",
+    "empty": "Sin mínimos por ubicación: se usa el stock mínimo general ({{min}}) contra todas las sucursales.",
+    "min": "Mínimo",
+    "reorder": "Reorden",
+    "hint": "Debajo del punto de reorden avisa para pedir o reabastecer; debajo del mínimo, en rojo."
+  },
+  "supplies": {
+    "title": "Insumos usados",
+    "status": {
+      "pendiente": "Pendiente",
+      "registrados": "Registrados",
+      "sin_insumos": "Sin insumos"
+    },
+    "warehouse": "Bodega",
+    "autoLot": "Lote automático: el que vence primero",
+    "short": "Solo hay {{n}} ahí",
+    "shortHint": "Hay insumos sin existencia suficiente en su lugar",
+    "noneUsed": "En esta cita no se usaron insumos.",
+    "emptyEditable": "Agrega lo que se usó. Si no se usó nada, márcalo para poder facturar solo la consulta.",
+    "emptyPending": "El médico todavía no registra los insumos de esta cita.",
+    "loadError": "No se pudieron cargar los insumos de la cita.",
+    "total": "Total de insumos",
+    "product": "Insumo *",
+    "quantity": "Cantidad *",
+    "from": "Sale de",
+    "add": "Agregar",
+    "addItem": "Agregar insumo",
+    "added": "Insumo agregado",
+    "updated": "Insumo actualizado",
+    "removed": "Insumo quitado",
+    "removeTitle": "¿Quitar el insumo?",
+    "removeMsg": "Se quita {{name}} de la lista. No mueve existencias: la lista sigue abierta.",
+    "none": "No se usaron insumos",
+    "noneTitle": "¿No se usaron insumos?",
+    "noneMsg": "Queda constancia de que en esta cita no se usaron insumos. Así se puede facturar solo la consulta.",
+    "noneConfirm": "No se usaron",
+    "noneDone": "Registrado: sin insumos",
+    "close": "Cerrar lista",
+    "closeTitle": "¿Cerrar la lista de insumos?",
+    "closeMsg": "Sale la existencia de cada insumo de su consultorio o bodega y se registra su costo. Todos se cobran al facturar. Para corregir después hay que reabrir la lista.",
+    "closeConfirm": "Cerrar lista",
+    "closed": "Insumos registrados y descontados",
+    "closedBy": "Cerrada por {{name}} el {{date}} a las {{time}}",
+    "closedAt": "Cerrada el {{date}} a las {{time}}",
+    "chargedHint": "La cita ya está cobrada: para corregir, anula el cobro.",
+    "reopen": "Reabrir lista",
+    "reopenReason": "Motivo para reabrir *",
+    "reopenHint": "Lo que salió vuelve a su lote y lugar, y se reversa el costo.",
+    "reopened": "Lista reabierta: la existencia volvió a su lugar",
+    "err": {
+      "product": "Elige el insumo",
+      "quantity": "La cantidad debe ser mayor que cero",
+      "branch": "Elige de qué sucursal sale"
+    },
+    "kitApplied": "Kit aplicado: revisa las cantidades antes de cerrar la lista",
+    "kitHint": "Agrega lo del kit del tipo de cita que todavía no está en la lista",
+    "applyKit": "Aplicar kit ({{count}})",
+    "vaccineInCard": "Vacuna: anotada en el carnet del paciente",
+    "vaccineToCard": "Vacuna: al cerrar la lista se anota en el carnet del paciente"
+  },
+  "cajaClinica": {
+    "title": "Caja de la clínica",
+    "subtitle": "Cobra una o varias citas con una sola factura: consulta, insumos y servicios extra",
+    "from": "Desde",
+    "to": "Hasta",
+    "professional": "Profesional",
+    "allProfessionals": "Todos",
+    "search": "Paciente",
+    "searchPlaceholder": "Nombre, expediente o responsable…",
+    "queueHint": "Marca una o varias citas para cobrarlas juntas. Lo atrasado sale primero.",
+    "addFamily": "Juntar {{n}} del mismo paciente o responsable",
+    "queueError": "No se pudo cargar la cola.",
+    "queueEmpty": "No hay citas por cobrar en estas fechas.",
+    "when": "Cita",
+    "patient": "Paciente",
+    "payer": "Paga: {{name}}",
+    "type": "Tipo",
+    "price": "Precio",
+    "pick": "Elige una cita de la cola para ver su cuenta.",
+    "visit": "Consulta",
+    "chargeVisit": "Cobrar la consulta ({{price}})",
+    "chargeVisitNoPrice": "Cobrar la consulta",
+    "usePackage": "Paquete {{name}} · quedan {{n}}",
+    "covered": "Cubierta",
+    "discount": "Descuento",
+    "quantity": "Cantidad",
+    "unitPrice": "Precio",
+    "addExtra": "Agregar servicio extra…",
+    "extraEmpty": "Escribe para buscar servicios",
+    "subtotal": "Subtotal de la cita",
+    "suppliesPendingHint": "El médico todavía no registra los insumos de esta cita (o que no se usaron). Se registran en el detalle de la cita, en la agenda.",
+    "shiftClosed": "No tienes un turno de caja abierto. El dinero de este cobro cuenta en tu arqueo.",
+    "openShift": "Abrir turno",
+    "shiftOpened": "Turno de caja abierto",
+    "billTo": "Facturar a",
+    "otherClient": "Otro cliente…",
+    "client": "Cliente",
+    "clientPlaceholder": "Buscar por nombre o NIT…",
+    "kind": {
+      "responsable": "responsable de pago",
+      "paciente": "paciente",
+      "cf": "consumidor final"
+    },
+    "paymentMethod": "Forma de pago",
+    "received": "Recibido",
+    "change": "Vuelto",
+    "notes": "Notas",
+    "total": "Total",
+    "invoice": "Facturar {{total}}",
+    "register": "Registrar cobro",
+    "invoiced": "Factura {{number}} emitida",
+    "chargedNoInvoice": "Cobro registrado sin factura",
+    "resultInvoice": "Factura {{number}} por {{total}}",
+    "resultNoInvoice": "Cobro registrado sin factura",
+    "resultTo": "A nombre de {{name}} · {{n}} cita(s)",
+    "goBilling": "Ver en Facturación",
+    "next": "Cobrar otra",
+    "block": {
+      "suppliesPending": "Faltan los insumos de la cita de {{patient}}",
+      "noPrice": "«{{type}}» no tiene precio: indícalo",
+      "discountTooHigh": "El descuento de {{patient}} es mayor que el precio",
+      "chooseClient": "Elige el cliente al que se factura",
+      "cashClosed": "Abre tu turno de caja para facturar",
+      "paymentsShort": "Faltan {{amount}} por asignar a una forma de pago",
+      "paymentsOver": "Las formas de pago pasan el total por {{amount}} (el vuelto no es un pago)",
+      "paymentZero": "Cada forma de pago necesita un monto",
+      "creditTooHigh": "Del saldo a favor se pueden aplicar hasta {{amount}}: el de cada paciente paga solo sus citas",
+      "creditNegative": "El saldo a favor que se aplica no puede ser negativo"
+    },
+    "settings": {
+      "title": "Caja de la clínica",
+      "help": "Cómo se factura desde Salud → Caja de la clínica.",
+      "requireSupplies": "Facturar solo con la lista de insumos de la cita cerrada (con lo que se usó o «no se usaron insumos»)",
+      "billToDefault": "A quién se factura por defecto",
+      "billTo": {
+        "responsable": "Al responsable de pago, si el paciente lo tiene",
+        "paciente": "Al paciente"
+      },
+      "saved": "Ajustes de la caja guardados",
+      "applyCredit": "Si el paciente tiene saldo a favor (anticipo), proponer pagar con él"
+    },
+    "amount": "Monto",
+    "reference": "Autorización o referencia",
+    "splitPayment": "Dividir el pago",
+    "addPayment": "Otra forma de pago",
+    "paidWith": "Pagado: {{detail}}",
+    "resultCredit": "Saldo a favor aplicado: {{amount}}",
+    "useCredit": "Pagar con saldo a favor",
+    "creditOf": "{{patient}} tiene {{amount}} a favor",
+    "creditAmount": "Se aplica",
+    "creditMax": "hasta {{amount}}",
+    "creditLine": "Saldo a favor −{{credit}} · por facturar {{due}}",
+    "payWithCredit": "Cobrar con saldo a favor"
+  },
+  "kit": {
+    "title": "Kit de insumos",
+    "help": "Lo que suele usarse en este tipo de cita. En la cita se aplica con un botón para llenar la lista de insumos, y se ajusta. No se cobra solo: cada insumo registrado se cobra a su precio de venta.",
+    "empty": "Sin kit.",
+    "notStock": "No lleva existencias: no se aplicará",
+    "quantityOf": "Cantidad de {{name}}",
+    "add": "Agregar al kit",
+    "quantity": "Cantidad",
+    "count_one": "{{count}} insumo",
+    "count_other": "{{count}} insumos"
+  },
+  "invAlerts": {
+    "section": "Resumen de alertas por WhatsApp",
+    "enabled": "Enviar el resumen diario",
+    "enabledHint": "TINO lo manda por el WhatsApp de la empresa a los usuarios activos con el permiso elegido, su teléfono y «Recibir avisos de inventario por WhatsApp» activos (Configuración → Usuarios). Si no hay alertas, no se manda nada. El texto y la plantilla de Meta se configuran en la consola de Stackline.",
+    "off": "No enviar",
+    "on": "Enviar",
+    "hour": "Hora",
+    "hourHint": "Hora de Guatemala. Sale en el primer ciclo después de esa hora (cada 15 minutos).",
+    "permission": "Lo reciben quienes pueden ver",
+    "days": "Días",
+    "types": "Qué cuenta",
+    "test": "Enviarme una prueba",
+    "testHint": "Manda el resumen de hoy a tu WhatsApp, con lo guardado. Guarda antes si cambiaste algo.",
+    "weekday": {
+      "1": "Lunes",
+      "2": "Martes",
+      "3": "Miércoles",
+      "4": "Jueves",
+      "5": "Viernes",
+      "6": "Sábado",
+      "7": "Domingo"
+    },
+    "type": {
+      "expired": "Vencidos",
+      "expiring": "Vence pronto",
+      "attention": "Atención (vence con tiempo)",
+      "below_min": "Bajo el mínimo",
+      "reorder": "Punto de reorden"
+    }
+  },
+  "vaccineProduct": {
+    "label": "Es vacuna",
+    "yes": "Sí: pasa al carnet del paciente",
+    "hint": "Al cerrar los insumos de una cita se anota sola en el carnet del paciente, con su lote y vencimiento.",
+    "hintLots": "Al cerrar los insumos de una cita se anota sola en el carnet del paciente. Conviene manejarla con lote y vencimiento, para que el carnet diga cuál se aplicó."
   }
 }

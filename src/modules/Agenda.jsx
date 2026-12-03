@@ -28,6 +28,7 @@ import {
   listProfessionals, listResources, listAppointmentTypes, listAppointments, listBlocks, deleteBlock, openEncounter, getAppointment,
 } from '../api/salud.js';
 import { hasPerm } from '../lib/patients.js';
+import { supplyPerms } from '../lib/supplies.js';
 import {
   STATUS, WEEKDAYS, addDays, addMonths, colorFor, daysOf, gtDate, gtTime, isActive, minToHhmm, monthOf, rangeOf, todayGt,
   visibleHours, weekdayOf,
@@ -47,6 +48,8 @@ function usePerms() {
       cobroVer: hasPerm(perms, 'salud_billing', 'ver'),
       cobroCrear: hasPerm(perms, 'salud_billing', 'crear'),
       cobroEditar: hasPerm(perms, 'salud_billing', 'editar'),
+      // Insumos de la cita: los ve quien los registra y quien cobra.
+      insumosVer: supplyPerms(perms).ver,
     };
   }, []);
 }
@@ -335,7 +338,12 @@ export default function Agenda({ pushToast }) {
           <AppointmentDrawer key={`${selected.id}-${selected.status}-${selected.startsAt}`} appointment={selected}
             professionals={catalogs.professionals} perms={perms} canSeePatients={perms.pacientes}
             pushToast={pushToast} onClose={() => setSelected(null)} onChanged={actualizar}
-            onCharge={(cita) => setCobro(cita.id)}
+            onCharge={(cita) => {
+              // Cobrar va a la Caja de la clínica (consulta, insumos y extras);
+              // ver o anular un cobro hecho sigue en el diálogo.
+              if (cita.chargeId) setCobro(cita.id);
+              else navigate('/salud_billing', { state: { appointmentId: cita.id } });
+            }}
             onAttend={async (cita) => {
               if (cita.encounterId) { setSelected(null); setEncuentro({ id: cita.encounterId }); return; }
               try {
@@ -361,6 +369,7 @@ export default function Agenda({ pushToast }) {
 
       {encuentro && (
         <EncounterEditor encounterId={encuentro.id} initial={encuentro.initial} types={catalogs.types} pushToast={pushToast}
+          showSupplies={perms.insumosVer}
           onClose={() => { setEncuentro(null); cargar(); }} />
       )}
 

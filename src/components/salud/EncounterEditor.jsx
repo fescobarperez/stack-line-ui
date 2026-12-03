@@ -5,12 +5,18 @@
 //
 // Se abre sobre la agenda (desde la cita) o sobre el expediente (pestaña
 // Consultas). Todo lo valida también el backend.
+//
+// Con `showSupplies` (quien ve los insumos de la cita) muestra la misma
+// sección «Insumos usados» del detalle de la cita: el médico registra lo que
+// usó mientras escribe la nota (fase 2d). La lista es de la cita, no de la
+// nota: se cierra y se reabre aparte de la firma.
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../Button.jsx';
 import Icon from '../Icon.jsx';
 import Autocomplete from '../Autocomplete.jsx';
 import RowsEditor from './RowsEditor.jsx';
+import AppointmentSupplies from './AppointmentSupplies.jsx';
 import Cie10Picker from './Cie10Picker.jsx';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import {
@@ -74,7 +80,7 @@ function Segmented({ options, value, onChange, readOnly, label }) {
   );
 }
 
-export default function EncounterEditor({ encounterId, initial, types: typesProp, onClose, onChanged, pushToast }) {
+export default function EncounterEditor({ encounterId, initial, types: typesProp, onClose, onChanged, pushToast, showSupplies = false }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const [view, setView] = useState(initial || null);
@@ -356,6 +362,10 @@ export default function EncounterEditor({ encounterId, initial, types: typesProp
               <Area label={t('clinical.instructions', 'Indicaciones para el paciente (van en la receta)')} value={form.instructions}
                 readOnly={ro} onChange={(v) => set('instructions', v)} />
             </Section>
+
+            {showSupplies && view.appointmentId && (
+              <AppointmentSupplies appointmentId={view.appointmentId} pushToast={pushToast} />
+            )}
 
             {firmada && (
               <Section title={t('clinical.addenda.title', 'Adendas')} hint={t('clinical.addenda.hint', 'Correcciones posteriores a la firma')}>

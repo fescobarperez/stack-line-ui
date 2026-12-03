@@ -14,12 +14,15 @@ import { useTranslation } from 'react-i18next';
 import Button from './Button.jsx';
 import { getSaleTicket, getSaleTicketPdf, sendSaleTicket } from '../api/pos.js';
 import {
-  Q, abrirVentanaTicket, archivoTicket, cantidad, correoValido, descargarBlob, escribirTicket, imprimirTicket, nombreTipo,
+  Q, abrirVentanaTicket, archivoTicket, cantidad, correoValido, desglosePagos, descargarBlob, escribirTicket, huboEfectivo,
+  imprimirTicket, nombreTipo,
 } from '../lib/saleTicket.js';
+import { etiquetaMetodoPago } from '../lib/pagos.js';
 
 /**
  * El papel del ticket. `extras` trae lo que no se guarda en la venta pero sí
- * va impreso: con cuánto pagó en efectivo y el cambio.
+ * va impreso: con cuánto pagó en efectivo y el cambio. Con pago dividido
+ * (o una forma con autorización), cada forma va con su monto y referencia.
  */
 export function SaleTicketPaper({ ticket, extras = null }) {
   const { t } = useTranslation();
@@ -27,7 +30,8 @@ export function SaleTicketPaper({ ticket, extras = null }) {
   const contacto = [ticket.companyNit && `NIT ${ticket.companyNit}`, ticket.companyPhone && `Tel ${ticket.companyPhone}`]
     .filter(Boolean).join(' · ');
   const metodo = ticket.credit ? 'CRÉDITO' : String(ticket.paymentMethod || '—').toUpperCase();
-  const efectivo = !ticket.credit && String(ticket.paymentMethod || '').toLowerCase() === 'efectivo' && extras;
+  const desglose = desglosePagos(ticket);
+  const efectivo = Boolean(extras) && huboEfectivo(ticket);
   const fel = ticket.fel;
 
   return (
@@ -69,7 +73,9 @@ export function SaleTicketPaper({ ticket, extras = null }) {
           <div>{Q(l.total)}</div>
           <div className="meta">
             {cantidad(l.quantity)} {l.unit || 'u'} x {Q(l.unitPrice)}
-            {Number(l.discount) > 0 ? ` · ${t('saleTicket.discountShort', 'desc.')} ${Q(l.discount)}` : ''}
+            {Number(l.discount) > 0
+              ? ` · ${l.discountSource === 'anticipo' ? t('saleTicket.creditShort', 'anticipo') : t('saleTicket.discountShort', 'desc.')} ${Q(l.discount)}`
+              : ''}
           </div>
         </div>
       ))}
@@ -83,10 +89,23 @@ export function SaleTicketPaper({ ticket, extras = null }) {
       <div className="sep"></div>
       <div className="row ticket-total"><span>{t('saleTicket.total', 'TOTAL')}</span><span>{Q(ticket.total)}</span></div>
       <div className="sep"></div>
-      <div className="row">
-        <span>{t('saleTicket.payment', 'Pago')}: {metodo}</span>
-        <span>{Q(efectivo ? extras.cashGiven : ticket.total)}</span>
-      </div>
+      {desglose.length ? (
+        <>
+          <div className="row"><span>{t('saleTicket.payment', 'Pago')}: {metodo}</span><span>{Q(ticket.total)}</span></div>
+          {desglose.map((p, i) => (
+            <div key={i} className="row ticket-pay">
+              <span>{etiquetaMetodoPago(p.method, t)}{p.reference ? ` · ${t('saleTicket.ref', 'Ref.')} ${p.reference}` : ''}</span>
+              <span>{Q(p.amount)}</span>
+            </div>
+          ))}
+          {efectivo && <div className="row"><span>{t('saleTicket.cashReceived', 'Efectivo recibido')}</span><span>{Q(extras.cashGiven)}</span></div>}
+        </>
+      ) : (
+        <div className="row">
+          <span>{t('saleTicket.payment', 'Pago')}: {metodo}</span>
+          <span>{Q(efectivo ? extras.cashGiven : ticket.total)}</span>
+        </div>
+      )}
       {efectivo && <div className="row"><span>{t('pos.change', 'Cambio')}</span><span>{Q(extras.change)}</span></div>}
       <div className="sep"></div>
       <div className="center ticket-fel">

@@ -156,7 +156,7 @@ function PlanItem({ p, canEdit, canSchedule, onSchedule, onCancel }) {
   );
 }
 
-export default function ClinicalHistory({ patient, canEdit, canSchedule, pushToast }) {
+export default function ClinicalHistory({ patient, canEdit, canSchedule, canSeeSupplies = false, pushToast }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const confirm = useConfirm();
@@ -300,7 +300,7 @@ export default function ClinicalHistory({ patient, canEdit, canSchedule, pushToa
       })}
 
       {open && (
-        <EncounterEditor encounterId={open} pushToast={pushToast}
+        <EncounterEditor encounterId={open} pushToast={pushToast} showSupplies={canSeeSupplies}
           onClose={() => { setOpen(null); cargar(); }} onChanged={() => cargar()} />
       )}
     </div>

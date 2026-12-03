@@ -2,6 +2,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../components/Button.jsx';
+import Icon from '../components/Icon.jsx';
 import TinoMark from './TinoMark.jsx';
 import TinoCharacter from './TinoCharacter.jsx';
 
@@ -18,9 +19,29 @@ export default function MessageBubble({ mensaje, estadoAvatar }) {
   const { t } = useTranslation();
 
   if (mensaje.role === 'user') {
+    const imagenes = mensaje.images ?? [];
     return (
       <div className="assistant-msg user">
-        <div className="assistant-bubble body-medium">{mensaje.text}</div>
+        <div className="assistant-bubble body-medium">
+          {imagenes.length > 0 && (
+            <div className="assistant-msg-images">
+              {imagenes.map((im, i) => {
+                if (im.pdf) {
+                  return (
+                    <span key={i} className="assistant-msg-file">
+                      <Icon name="picture_as_pdf" size={20} />
+                      <span className="assistant-msg-file-name">{im.nombre || t('assistant.attachedPdf', 'PDF adjunto')}</span>
+                    </span>
+                  );
+                }
+                return im.miniatura
+                  ? <img key={i} src={im.miniatura} alt={im.nombre || t('assistant.attachedImage', 'Imagen adjunta')} />
+                  : <span key={i} className="assistant-code">{t('assistant.attachedImage', 'Imagen adjunta')}</span>;
+              })}
+            </div>
+          )}
+          {mensaje.text}
+        </div>
       </div>
     );
   }

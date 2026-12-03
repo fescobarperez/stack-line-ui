@@ -97,7 +97,7 @@ export function listAuditLog({ module, page = 0, size = 50 } = {}) {
 export const createAuditLog = (data) => api.post('/api/audit-log', data);
 
 // ── Configuración (clave-valor por empresa) ───────────────────────────
-export const listSettings = () => api.get('/api/settings');
+export const listSettings = (opts) => api.get('/api/settings', opts);
 export const getSetting = (key) => api.get(`/api/settings/${encodeURIComponent(key)}`);
 export const putSetting = (key, data) => api.put(`/api/settings/${encodeURIComponent(key)}`, data);
 

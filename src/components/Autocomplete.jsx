@@ -25,6 +25,12 @@ export default function Autocomplete({
    * control suele estar al final y hacia abajo la lista se recorta.
    */
   placement = 'auto',
+  /**
+   * Búsqueda en el servidor: recibe lo que se escribe ('' al cerrar) para que
+   * quien usa el control traiga las opciones que coinciden. Con ella no se
+   * filtra aquí: las opciones ya vienen filtradas.
+   */
+  onQueryChange,
   className = '',
   'aria-label': ariaLabel,
 }) {
@@ -43,9 +49,9 @@ export default function Autocomplete({
 
   const filtradas = useMemo(() => {
     const q = consulta.trim().toLowerCase();
-    if (!q) return options;
+    if (!q || onQueryChange) return options;
     return options.filter((o) => o.name.toLowerCase().includes(q));
-  }, [options, consulta]);
+  }, [options, consulta, onQueryChange]);
 
   // Cerrar al pulsar fuera. Sin esto la lista se queda abierta al pasar a
   // otro campo y tapa el contenido de abajo.
@@ -111,7 +117,7 @@ export default function Autocomplete({
     };
   }, [abierto, placement, filtradas.length]);
 
-  const cerrar = () => { setAbierto(false); setConsulta(''); setResaltado(0); };
+  const cerrar = () => { setAbierto(false); setConsulta(''); setResaltado(0); onQueryChange?.(''); };
 
   const elegir = (opcion) => { onChange(String(opcion.id)); cerrar(); };
 
@@ -148,7 +154,7 @@ export default function Autocomplete({
         placeholder={seleccionado && !abierto ? seleccionado.name : placeholder}
         value={textoVisible}
         onFocus={() => setAbierto(true)}
-        onChange={(e) => { setConsulta(e.target.value); setAbierto(true); setResaltado(0); }}
+        onChange={(e) => { setConsulta(e.target.value); setAbierto(true); setResaltado(0); onQueryChange?.(e.target.value); }}
         onKeyDown={alTeclear}
       />
 

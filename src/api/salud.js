@@ -90,6 +90,17 @@ export const getChargeOptions = (appointmentId) => api.get(`${S}/appointments/${
 export const chargeAppointment = (appointmentId, body) => api.post(`${S}/appointments/${appointmentId}/charge`, body);
 export const voidCharge = (id, reason) => api.post(`${S}/charges/${id}/void`, { reason });
 
+// Insumos usados en la cita (fase 2a). Cada llamada devuelve la lista completa.
+export const getSupplies = (appointmentId) => api.get(`${S}/appointments/${appointmentId}/supplies`);
+export const addSupply = (appointmentId, body) => api.post(`${S}/appointments/${appointmentId}/supplies`, body);
+export const updateSupply = (id, body) => api.put(`${S}/supplies/${id}`, body);
+export const removeSupply = (id) => api.del(`${S}/supplies/${id}`);
+export const closeSupplies = (appointmentId, none = false) => api.post(`${S}/appointments/${appointmentId}/supplies/close`, { none });
+export const reopenSupplies = (appointmentId, reason) => api.post(`${S}/appointments/${appointmentId}/supplies/reopen`, { reason });
+export const applySupplyKit = (appointmentId) => api.post(`${S}/appointments/${appointmentId}/supplies/kit`, {});
+export const getTypeKit = (typeId) => api.get(`${S}/appointment-types/${typeId}/kit`);
+export const saveTypeKit = (typeId, items) => api.put(`${S}/appointment-types/${typeId}/kit`, { items });
+
 export const listPlans = (patientId) => api.get(`${S}/patients/${patientId}/plans`);
 export const createPlan = (caseId, body) => api.post(`${S}/cases/${caseId}/plans`, body);
 export const cancelPlan = (id) => api.post(`${S}/plans/${id}/cancel`, {});
@@ -98,3 +109,15 @@ export const listFollowUps = ({ days = 30, professionalId = '' } = {}) => api.ge
 export const saveFeedback = (id, body) => api.post(`${S}/follow-ups/${id}/feedback`, body);
 
 export const getSaludReport = (from, to) => api.get(`${S}/reports?${qs({ from, to })}`);
+export const getSuppliesReport = (from, to) => api.get(`${S}/reports/supplies?${qs({ from, to })}`);
+
+// Caja de la clínica (fase 2b): cola por cobrar, cuenta de varias citas y cobro con una sola factura.
+export const getCajaQueue = ({ from, to, professionalId } = {}) => {
+  const q = new URLSearchParams();
+  if (from) q.set('from', from);
+  if (to) q.set('to', to);
+  if (professionalId) q.set('professionalId', String(professionalId));
+  return api.get(`${S}/caja/queue?${q}`);
+};
+export const previewCaja = (appointmentIds) => api.post(`${S}/caja/preview`, { appointmentIds });
+export const chargeCaja = (body) => api.post(`${S}/caja/charge`, body);

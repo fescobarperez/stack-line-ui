@@ -13,6 +13,7 @@ import { useSuppliers } from '../hooks/useMasters.js';
 import { useBranches } from '../hooks/useMasters.js';
 import { useProducts } from '../hooks/useCatalog.js';
 import { hoyISO } from '../lib/fechas.js';
+import DatePicker from '../components/DatePicker.jsx';
 
 const STATUS_LABEL = { pending: 'Pendiente', partial: 'Parcial', received: 'Recibida', cancelled: 'Cancelada', draft: 'Borrador' };
 const STATUS_CLASS  = { pending: 'warning', partial: 'info', received: 'success', cancelled: 'neutral', draft: 'neutral' };
@@ -39,8 +40,25 @@ function mapOrder(o) {
       qtyOrdered: Number(i.qtyOrdered || 0),
       qtyReceived: Number(i.qtyReceived || 0),
       unitCost: Number(i.unitCost || 0),
+      // none · lot · lot_expiry: con lote, la recepción pide de qué lote es lo que entra.
+      lotControl: i.lotControl || 'none',
     })),
   };
+}
+
+const usaLotes = (item) => item.lotControl && item.lotControl !== 'none';
+const nuevoLote = (cantidad = '') => ({ code: '', expiry: '', qty: cantidad });
+
+/** ¿Los lotes de un renglón están completos y suman lo que se recibe? → mensaje o null. */
+export function lotesInvalidos(item, cantidad, lotes = [], t = (k, d) => d) {
+  if (!usaLotes(item) || !(Number(cantidad) > 0)) return null;
+  if (!lotes.length) return t('purchases.lots.missing', 'Indica el lote de lo que recibes');
+  if (lotes.some((l) => !String(l.code || '').trim())) return t('purchases.lots.code', 'Cada lote necesita su código');
+  if (item.lotControl === 'lot_expiry' && lotes.some((l) => !l.expiry)) return t('purchases.lots.expiry', 'Cada lote necesita su vencimiento');
+  if (lotes.some((l) => !(Number(l.qty) > 0))) return t('purchases.lots.qty', 'Cada lote necesita una cantidad mayor a cero');
+  const suma = lotes.reduce((a, l) => a + Number(l.qty || 0), 0);
+  if (Math.abs(suma - Number(cantidad)) > 1e-9) return t('purchases.lots.sum', 'Los lotes suman {{sum}} y se reciben {{qty}}', { sum: suma, qty: Number(cantidad) });
+  return null;
 }
 
 // ── Modal: Recibir ítems ─────────────────────────────────────────────────────
@@ -48,19 +66,37 @@ function ReceiveModal({ po, onSave, onClose }) {
   const { t } = useTranslation();
   const pending = po.items.filter(i => i.qtyReceived < i.qtyOrdered);
   const [qtys, setQtys] = useState(() => Object.fromEntries(pending.map(i => [i.id, i.qtyOrdered - i.qtyReceived])));
+  // Lotes por renglón para los productos que los manejan: [{ code, expiry, qty }].
+  const [lotes, setLotes] = useState(() => Object.fromEntries(pending.filter(usaLotes)
+    .map(i => [i.id, [nuevoLote(i.qtyOrdered - i.qtyReceived)]])));
+  const [error, setError] = useState(null);
 
   const setQty = (id, val) => setQtys(prev => ({ ...prev, [id]: Math.max(0, Math.min(Number(val), po.items.find(i => i.id === id).qtyOrdered - po.items.find(i => i.id === id).qtyReceived)) }));
+  const setLote = (id, idx, campo, valor) => setLotes(prev => ({
+    ...prev, [id]: prev[id].map((l, i) => (i === idx ? { ...l, [campo]: valor } : l)),
+  }));
+  const agregarLote = (id) => setLotes(prev => ({ ...prev, [id]: [...(prev[id] || []), nuevoLote()] }));
+  const quitarLote = (id, idx) => setLotes(prev => ({ ...prev, [id]: prev[id].filter((_, i) => i !== idx) }));
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const received = pending.filter(i => qtys[i.id] > 0).map(i => ({ itemId: i.id, qty: qtys[i.id] }));
+    const conCantidad = pending.filter(i => qtys[i.id] > 0);
+    for (const i of conCantidad) {
+      const msg = lotesInvalidos(i, qtys[i.id], lotes[i.id], t);
+      if (msg) { setError(`${i.name}: ${msg}`); return; }
+    }
+    const received = conCantidad.map(i => ({
+      itemId: i.id, qty: qtys[i.id],
+      lots: usaLotes(i) ? lotes[i.id].map(l => ({ code: l.code.trim(), expiry: l.expiry || null, quantity: Number(l.qty) })) : null,
+    }));
     if (!received.length) return;
+    setError(null);
     onSave(received);
   };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
+      <div className="modal modal-md" onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <div>
             <h3>{t('purchases.receiveTitle', 'Recibir mercancía')}</h3>
@@ -81,24 +117,60 @@ function ReceiveModal({ po, onSave, onClose }) {
               </thead>
               <tbody>
                 {pending.map(item => (
-                  <tr key={item.id}>
-                    <td>
-                      <div className="nm">{item.name}</div>
-                      <div className="sku">{item.sku}</div>
-                    </td>
-                    <td className="right mono">{item.qtyOrdered}</td>
-                    <td className="right mono muted">{item.qtyReceived}</td>
-                    <td className="right">
-                      <input
-                        type="number" min="0" max={item.qtyOrdered - item.qtyReceived}
-                        className="field-input mono" style={{ width: 90, textAlign: 'right' }}
-                        value={qtys[item.id] ?? ''} onChange={e => setQty(item.id, e.target.value)}
-                      />
-                    </td>
-                  </tr>
+                  <React.Fragment key={item.id}>
+                    <tr>
+                      <td>
+                        <div className="nm">{item.name}</div>
+                        <div className="sku">{item.sku}</div>
+                      </td>
+                      <td className="right mono">{item.qtyOrdered}</td>
+                      <td className="right mono muted">{item.qtyReceived}</td>
+                      <td className="right">
+                        <input
+                          type="number" min="0" max={item.qtyOrdered - item.qtyReceived}
+                          className="field-input mono" style={{ width: 90, textAlign: 'right' }}
+                          value={qtys[item.id] ?? ''} onChange={e => setQty(item.id, e.target.value)}
+                        />
+                      </td>
+                    </tr>
+                    {usaLotes(item) && qtys[item.id] > 0 && (
+                      <tr>
+                        <td colSpan={4}>
+                          <div className="lots-receive-lots">
+                            {(lotes[item.id] || []).map((l, idx) => (
+                              <div className="lots-receive-row" key={idx}>
+                                <input className="field-input mono" maxLength={40} value={l.code}
+                                  placeholder={t('lots.lotPlaceholder', 'Código del lote')}
+                                  aria-label={t('lots.lot', 'Lote')}
+                                  onChange={e => setLote(item.id, idx, 'code', e.target.value)} />
+                                <DatePicker value={l.expiry} onChange={(v) => setLote(item.id, idx, 'expiry', v || '')}
+                                  placeholder={item.lotControl === 'lot_expiry' ? t('purchases.lots.expiresRequired', 'Vence *') : t('lots.expires', 'Vence')} />
+                                <input type="number" min="0" className="field-input mono" value={l.qty}
+                                  aria-label={t('inventory.headers.quantity', 'Cantidad')}
+                                  onChange={e => setLote(item.id, idx, 'qty', e.target.value)} />
+                                <button type="button" className="icon-btn" disabled={(lotes[item.id] || []).length < 2}
+                                  title={t('purchases.lots.remove', 'Quitar lote')} aria-label={t('purchases.lots.remove', 'Quitar lote')}
+                                  onClick={() => quitarLote(item.id, idx)}><Icon name="trash" size={16} /></button>
+                              </div>
+                            ))}
+                            <div className="row gap-8">
+                              <Button type="button" size="sm" variant="ghost" icon="plus" onClick={() => agregarLote(item.id)}>
+                                {t('purchases.lots.add', 'Otro lote')}
+                              </Button>
+                              {(() => {
+                                const msg = lotesInvalidos(item, qtys[item.id], lotes[item.id], t);
+                                return <span className={`lots-receive-sum${msg ? ' is-off' : ''}`}>{msg || t('purchases.lots.ok', 'Lotes completos')}</span>;
+                              })()}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>
+            {error && <div className="lots-receive-sum is-off lots-empty" role="alert">{error}</div>}
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
@@ -494,7 +566,7 @@ export default function Purchases({ pushToast }) {
     try {
       // El backend espera `quantity`; el modal trabaja con `qty`.
       const po = await receivePurchaseOrder(selected.poId, {
-        items: received.map((r) => ({ itemId: r.itemId, quantity: Number(r.qty) })),
+        items: received.map((r) => ({ itemId: r.itemId, quantity: Number(r.qty), lots: r.lots })),
       });
       await Promise.all([reloadOrders(), reloadProducts()]);
       setSelected(mapOrder(po));

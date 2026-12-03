@@ -18,3 +18,18 @@ export function stockPorSucursal(filas = [], sucursales = []) {
   }
   return [...porId.values()];
 }
+
+/**
+ * Lo que de una sucursal está en consultorios u otras ubicaciones (el resto
+ * está en su bodega): [{ locationId, locationName, quantity }], por nombre.
+ */
+export function stockEnUbicaciones(filas = [], branchId) {
+  const porId = new Map();
+  for (const f of filas) {
+    if (f.locationId == null || f.branchId !== branchId) continue;
+    const fila = porId.get(f.locationId) || { locationId: f.locationId, locationName: f.locationName || '—', quantity: 0 };
+    fila.quantity += Number(f.quantity ?? 0);
+    porId.set(f.locationId, fila);
+  }
+  return [...porId.values()].sort((a, b) => a.locationName.localeCompare(b.locationName));
+}

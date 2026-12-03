@@ -61,10 +61,15 @@ export const PERM_SECTIONS = [
     // Como `clinical_record`, no es opción del menú: abre la pestaña
     // Configuración de la Agenda (profesionales, horarios, recursos, tipos).
     { id: 'agenda_config',   label: 'Configuración de agenda' },
-    // Fase 7. `salud_billing` tampoco es opción del menú: cobrar citas,
-    // vender paquetes y recibir anticipos (botón «Cobrar» de la agenda y
-    // pestaña «Cuenta» del paciente). Caja lo tiene sin ver el expediente.
-    { id: 'salud_billing',   label: 'Cobros de salud' },
+    // Fase 7 y Caja de la clínica: cobrar citas (Salud → Caja de la
+    // clínica, que es su opción del menú), vender paquetes y recibir
+    // anticipos (pestaña «Cuenta» del paciente). Caja lo tiene sin ver el
+    // expediente.
+    { id: 'salud_billing',   label: 'Caja de la clínica' },
+    // Tampoco es opción del menú: los insumos usados en la cita (ver,
+    // registrar y cerrar la lista = crear, reabrirla = editar). Quien cobra
+    // los ve con `salud_billing`.
+    { id: 'salud_supplies',  label: 'Insumos de la cita' },
     { id: 'salud_followup',  label: 'Seguimiento de controles' },
     { id: 'salud_reports',   label: 'Reportes de salud' },
   ]},
@@ -215,7 +220,7 @@ export const PRESETS = [
   { id: 'recepcion_clinica', label: 'Recepción de clínica', module: 'salud',
     total: ['patients', 'agenda'], ver: ['clients'] },
   { id: 'profesional_salud', label: 'Profesional de salud', module: 'salud',
-    total: ['clinical_record', 'agenda'], ver: ['patients'] },
+    total: ['clinical_record', 'agenda', 'salud_supplies'], ver: ['patients'] },
 ];
 
 export const aplicarPreset = (preset) => {

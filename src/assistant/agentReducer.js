@@ -14,9 +14,11 @@ export const CARDS = {
   CLIENTE: 'customer',
   COTIZACION: 'quote_preview',
   ENVIADA: 'quote_sent',
+  /** Compra leída de la foto de una factura: en revisión, registrada o descartada. */
+  COMPRA: 'purchase_preview',
 };
 
-const panelVacio = () => ({ products: null, customer: null, quote: null, sent: null, pdfUrl: null });
+const panelVacio = () => ({ products: null, customer: null, quote: null, sent: null, pdfUrl: null, purchase: null });
 
 /**
  * @param {object} opts
@@ -82,6 +84,9 @@ function aplicarTarjeta(s, ev, avisar) {
       return { ...s, panel: { ...s.panel, quote: data, sent: null } };
     case CARDS.ENVIADA:
       return agregarMensaje({ ...s, panel: { ...s.panel, sent: data } }, { role: 'notice', data });
+    case CARDS.COMPRA:
+      // Descartada: sale del panel (el texto del turno ya lo dice).
+      return { ...s, panel: { ...s.panel, purchase: data.status === 'discarded' ? null : data } };
     default:
       avisar('tarjeta', ev.card);
       return s;
@@ -95,7 +100,7 @@ function avisoDesconocido(clase, nombre) {
 
 /**
  * Acciones:
- *   { type: 'enviar', request, textoUsuario? }
+ *   { type: 'enviar', request, textoUsuario?, imagenesUsuario? }
  *   { type: 'respuesta', response }
  *   { type: 'fallo', status }
  *   { type: 'pedirConfirmacion' } · { type: 'cancelarConfirmacion' }
@@ -107,7 +112,8 @@ export function agentReducer(state, action) {
     case 'enviar': {
       if (state.pending) return state; // nunca dos turnos a la vez
       let s = { ...state, pending: true, error: null, choices: [], confirmSend: false, lastRequest: action.request };
-      if (action.textoUsuario) s = agregarMensaje(s, { role: 'user', text: action.textoUsuario });
+      const imagenes = action.imagenesUsuario?.length ? { images: action.imagenesUsuario } : {};
+      if (action.textoUsuario || imagenes.images) s = agregarMensaje(s, { role: 'user', text: action.textoUsuario ?? '', ...imagenes });
       return s;
     }
     case 'respuesta': {
@@ -130,13 +136,21 @@ export function agentReducer(state, action) {
   }
 }
 
-/** Qué muestra el panel de trabajo, derivado del estado. */
+/**
+ * Qué muestra el panel de trabajo, derivado del estado. Una compra en
+ * revisión manda: es el trabajo abierto y sus botones son los que importan.
+ */
 export function vistaPanel(panel) {
+  if (panel.purchase?.status === 'draft') return 'compra';
   if (panel.quote) return 'cotizacion';
   if (panel.customer) return 'cliente';
   if (panel.products) return 'productos';
+  if (panel.purchase) return 'compra';
   return 'vacio';
 }
+
+/** Hay una compra leída de una factura que todavía no se registró. */
+export const hayCompraEnRevision = (state) => state.panel.purchase?.status === 'draft';
 
 /** Hay una cotización armada que todavía no se envió. */
 export const hayBorradorSinEnviar = (state) => Boolean(state.panel.quote && !state.panel.sent);

@@ -54,7 +54,7 @@ function mapRegister(r, user) {
 // ── Modal: Apertura de caja ──────────────────────────────────────────────────
 // Se elige la CAJA, no la sucursal: una sucursal tiene N cajas y cada una la
 // ocupa un cajero a la vez. Las tomadas (openSessionId) no se ofrecen.
-function OpenModal({ cashPoints, onSave, onClose }) {
+export function OpenModal({ cashPoints, onSave, onClose }) {
   const { t } = useTranslation();
   const [cashPointId, setCashPointId] = useState('');
   const [openingAmount, setOpening]   = useState('500.00');

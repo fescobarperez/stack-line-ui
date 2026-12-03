@@ -4,6 +4,7 @@ import { listClients, listSuppliers } from '../api/partners.js';
 import { listUsers, listRoles } from '../api/security.js';
 import { listBranches } from '../api/org.js';
 import { listCostCenters } from '../api/wave2.js';
+import { mapUser } from '../lib/users.js';
 
 function pageRows(page) {
   return Array.isArray(page) ? page : (page?.content ?? []);
@@ -26,22 +27,6 @@ function makeMasterHook(fetcher, map = (x) => x) {
     return { ...state, reload };
   };
 }
-
-function fmtLastSeen(iso) {
-  if (!iso) return 'Nunca';
-  try {
-    return new Date(iso).toLocaleString('es-GT', { dateStyle: 'short', timeStyle: 'short' });
-  } catch {
-    return 'Nunca';
-  }
-}
-
-const mapUser = (u) => ({
-  id: u.id, name: u.name, email: u.email || '',
-  role: u.roleName || '', roleId: u.roleId ?? null,
-  branch: u.branchName || '', branchId: u.branchId ?? null,
-  status: u.status || 'active', last: fmtLastSeen(u.lastSeenAt),
-});
 
 const mapRole = (r) => ({ id: r.id, name: r.name, desc: r.description || '', perms: r.permissions || [], users: 0 });
 

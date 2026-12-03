@@ -10,8 +10,10 @@ import Autocomplete from '../Autocomplete.jsx';
 import TimeSelect from './TimeSelect.jsx';
 import {
   saveProfessional, saveSchedule, createResource, updateResource, createAppointmentType, updateAppointmentType,
-  getSaludSettings, saveSaludSettings, listPackages, createPackage, updatePackage,
+  getSaludSettings, saveSaludSettings, listPackages, createPackage, updatePackage, getTypeKit, saveTypeKit,
 } from '../../api/salud.js';
+import { kitErrors, kitPayload, kitRows } from '../../lib/supplies.js';
+import TypeKitEditor from './TypeKitEditor.jsx';
 import { Q, parseAmount } from '../../lib/caja.js';
 import { RESOURCE_KINDS, WEEKDAYS, colorFor, normalizeSchedule, reminderHourOptions, scheduleErrors } from '../../lib/agenda.js';
 
@@ -200,22 +202,42 @@ function TypeDialog({ type, onSaved, onClose, pushToast }) {
     name: type?.name || '', durationMinutes: String(type?.durationMinutes ?? 30), price: type?.price != null ? String(type.price) : '',
     color: type?.color || colorFor(type?.id ?? 1), requiresResource: !!type?.requiresResource, active: type ? type.active : true,
   });
+  // Kit de insumos (fase 2d): se guarda junto con el tipo, solo si cambió.
+  const [kit, setKit] = useState(type ? null : []);
+  const [kitSaved, setKitSaved] = useState('[]');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!type) return undefined;
+    let vivo = true;
+    getTypeKit(type.id)
+      .then((items) => { if (vivo) { const rows = kitRows(items || []); setKit(rows); setKitSaved(JSON.stringify(kitPayload(rows))); } })
+      .catch((err) => { if (vivo) { setKit([]); pushToast?.(err.message, 'danger'); } });
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type?.id]);
   const dur = Number(f.durationMinutes);
-  const valido = f.name.trim() && dur >= 5 && dur <= 480 && (f.price === '' || Number(f.price) >= 0);
+  const valido = f.name.trim() && dur >= 5 && dur <= 480 && (f.price === '' || Number(f.price) >= 0)
+    && kit != null && kitErrors(kit).length === 0;
   const guardar = async () => {
+    setSaving(true);
     try {
       const body = { name: f.name.trim(), durationMinutes: dur, price: f.price === '' ? null : Number(f.price),
         color: f.color, requiresResource: f.requiresResource, active: f.active };
-      onSaved(type ? await updateAppointmentType(type.id, body) : await createAppointmentType(body));
+      const saved = type ? await updateAppointmentType(type.id, body) : await createAppointmentType(body);
+      const items = kitPayload(kit);
+      if (JSON.stringify(items) !== kitSaved) await saveTypeKit(saved.id, items);
+      onSaved(saved);
     } catch (err) {
       pushToast?.(err.message, 'danger');
+    } finally {
+      setSaving(false);
     }
   };
   return (
-    <Modal title={type ? type.name : t('agenda.config.newType', 'Nuevo tipo de cita')} onClose={onClose}
+    <Modal title={type ? type.name : t('agenda.config.newType', 'Nuevo tipo de cita')} onClose={onClose} size="modal-lg"
       foot={<>
         <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-        <Button type="button" variant="accent" icon="check" disabled={!valido} onClick={guardar}>{t('common.save', 'Guardar')}</Button>
+        <Button type="button" variant="accent" icon="check" disabled={!valido || saving} onClick={guardar}>{t('common.save', 'Guardar')}</Button>
       </>}>
       <div className="form-grid">
         <div className="field-group span-2">
@@ -247,6 +269,7 @@ function TypeDialog({ type, onSaved, onClose, pushToast }) {
             {t('agenda.config.active', 'Activo')}
           </label>
         </div>
+        <TypeKitEditor rows={kit ?? []} loading={kit == null} onChange={setKit} />
       </div>
     </Modal>
   );
@@ -273,24 +296,28 @@ export function RemindersCard({ canEdit, pushToast }) {
     getSaludSettings()
       .then((s) => {
         // Un backend anterior a la fase 7 no manda los del control: se completan con los de fábrica.
-        const n = { controlRemindersEnabled: true, controlReminderDays: 2, ...s };
+        const n = { controlRemindersEnabled: true, controlReminderDays: 2, requireSuppliesClosed: true, billToDefault: 'responsable', applyCreditDefault: true, ...s };
         if (vivo) { setActual(n); setF(n); }
       })
-      .catch(() => { if (vivo) { const d = { remindersEnabled: true, reminderHours: 24, controlRemindersEnabled: true, controlReminderDays: 2 }; setActual(d); setF(d); } });
+      .catch(() => { if (vivo) { const d = { remindersEnabled: true, reminderHours: 24, controlRemindersEnabled: true, controlReminderDays: 2, requireSuppliesClosed: true, billToDefault: 'responsable', applyCreditDefault: true }; setActual(d); setF(d); } });
     return () => { vivo = false; };
   }, []);
 
   if (!f) return null;
   const cambio = f.remindersEnabled !== actual.remindersEnabled || Number(f.reminderHours) !== Number(actual.reminderHours)
     || f.controlRemindersEnabled !== actual.controlRemindersEnabled || Number(f.controlReminderDays) !== Number(actual.controlReminderDays);
+  const cambioCaja = f.requireSuppliesClosed !== actual.requireSuppliesClosed || f.billToDefault !== actual.billToDefault
+    || f.applyCreditDefault !== actual.applyCreditDefault;
   const guardar = async () => {
     setSaving(true);
     try {
       const s = await saveSaludSettings({
         remindersEnabled: f.remindersEnabled, reminderHours: Number(f.reminderHours),
         controlRemindersEnabled: f.controlRemindersEnabled ?? true, controlReminderDays: Number(f.controlReminderDays ?? 2),
+        requireSuppliesClosed: f.requireSuppliesClosed ?? true, billToDefault: f.billToDefault || 'responsable',
+        applyCreditDefault: f.applyCreditDefault ?? true,
       });
-      const n = { controlRemindersEnabled: true, controlReminderDays: 2, ...s };
+      const n = { controlRemindersEnabled: true, controlReminderDays: 2, requireSuppliesClosed: true, billToDefault: 'responsable', applyCreditDefault: true, ...s };
       setActual(n); setF(n);
       pushToast?.(t('agenda.reminder.saved', 'Recordatorios guardados'), 'success');
     } catch (err) {
@@ -302,6 +329,7 @@ export function RemindersCard({ canEdit, pushToast }) {
   const horas = (h) => t('agenda.reminder.hoursBefore', '{{count}} h antes', { count: h });
 
   return (
+    <>
     <section className="ag-config-section">
       <div className="ag-config-head">
         <div>
@@ -343,6 +371,38 @@ export function RemindersCard({ canEdit, pushToast }) {
         </div>
       </div>
     </section>
+
+    <section className="ag-config-section">
+      <div className="ag-config-head">
+        <div>
+          <h3>{t('cajaClinica.settings.title', 'Caja de la clínica')}</h3>
+          <p className="muted">{t('cajaClinica.settings.help', 'Cómo se factura desde Salud → Caja de la clínica.')}</p>
+        </div>
+        {canEdit && cambioCaja && !cambio && (
+          <Button type="button" variant="accent" icon="check" disabled={saving} onClick={guardar}>{t('common.save', 'Guardar')}</Button>
+        )}
+      </div>
+      <div className="ag-config-box">
+        <label className="salud-check">
+          <input type="checkbox" checked={f.requireSuppliesClosed ?? true} disabled={!canEdit}
+            onChange={(e) => setF((x) => ({ ...x, requireSuppliesClosed: e.target.checked }))} />
+          {t('cajaClinica.settings.requireSupplies', 'Facturar solo con la lista de insumos de la cita cerrada (con lo que se usó o «no se usaron insumos»)')}
+        </label>
+        <div className="field-group ag-config-when">
+          <label className="field-label">{t('cajaClinica.settings.billToDefault', 'A quién se factura por defecto')}</label>
+          <Autocomplete value={f.billToDefault || 'responsable'} allowClear={false} disabled={!canEdit}
+            onChange={(id) => setF((x) => ({ ...x, billToDefault: id || 'responsable' }))}
+            options={['responsable', 'paciente'].map((k) => ({ id: k, name: t(`cajaClinica.settings.billTo.${k}`, k === 'responsable' ? 'Al responsable de pago, si el paciente lo tiene' : 'Al paciente') }))}
+            aria-label={t('cajaClinica.settings.billToDefault', 'A quién se factura por defecto')} />
+        </div>
+        <label className="salud-check">
+          <input type="checkbox" checked={f.applyCreditDefault ?? true} disabled={!canEdit}
+            onChange={(e) => setF((x) => ({ ...x, applyCreditDefault: e.target.checked }))} />
+          {t('cajaClinica.settings.applyCredit', 'Si el paciente tiene saldo a favor (anticipo), proponer pagar con él')}
+        </label>
+      </div>
+    </section>
+    </>
   );
 }
 
@@ -521,6 +581,8 @@ export default function AgendaConfig({ professionals, resources, types, canEdit,
               render: (x) => (x.price != null ? <span className="num">Q {Number(x.price).toFixed(2)}</span> : '—') },
             { key: 'requiresResource', header: t('agenda.config.resourceShort', 'Recurso'), hideOnTablet: true,
               render: (x) => (x.requiresResource ? t('agenda.config.required', 'Obligatorio') : '—') },
+            { key: 'kitSize', header: t('kit.title', 'Kit de insumos'), hideOnTablet: true,
+              render: (x) => (x.kitSize ? t('kit.count', '{{count}} insumos', { count: x.kitSize }) : '—') },
             { key: 'active', header: t('common.status', 'Estado'), card: 'badge', render: (x) => <Activo on={x.active} /> },
           ]}
           rows={types} rowKey={(x) => x.id} density="compact"

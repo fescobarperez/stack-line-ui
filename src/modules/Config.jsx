@@ -9,6 +9,11 @@ import Button from '../components/Button.jsx';
 import { useTranslation } from 'react-i18next';
 import DefaultChargesEditor from '../components/DefaultChargesEditor.jsx';
 import { parseDefaultCharges, serializeDefaultCharges, validateDefaultCharges, emptyProfit } from '../lib/defaultCharges.js';
+import StockLocationsManager from '../components/StockLocationsManager.jsx';
+import { testInventoryWhatsapp } from '../api/inventory.js';
+import { PERM_ITEMS } from '../lib/permissions.js';
+import { moduleEnabled } from '../lib/modules.js';
+import { ALERT_TYPES, DEFAULTS as ALERT_DEFAULTS, HOURS, WEEKDAYS, parseDays, parseTypes, permissionOptions, toggleDay, toggleType } from '../lib/inventoryAlerts.js';
 import { listSettings, putSetting, uploadCompanyLogo, getMailSettings, saveMailSettings, testMailSettings } from '../api/wave2.js';
 
 // Clave en company_settings de cada campo. Lo que no esté aquí no se persiste.
@@ -34,6 +39,20 @@ const SETTING_KEYS = {
   taxRegime: 'tax.regime', ivaRate: 'tax.iva_rate',
   ticketPrefix: 'seq.ticket_prefix', ocPrefix: 'seq.oc_prefix', transferPrefix: 'seq.transfer_prefix',
   valuationMethod: 'inventory.valuation_method', lowStockThreshold: 'inventory.low_stock_threshold',
+  // Lotes: qué pasa al elegir a mano un lote vencido (lo aplica StockService) y
+  // los días del semáforo de vencimientos de Inventario → Lotes.
+  expiredPolicy: 'inventory.expired_policy',
+  expiryCriticalDays: 'inventory.expiry_critical_days', expiryWarningDays: 'inventory.expiry_warning_days',
+  // Resumen diario de alertas por WhatsApp (lo envía InventoryAlertNotifier por TINO).
+  alertsWhatsapp: 'inventory.alerts.whatsapp.enabled', alertsHour: 'inventory.alerts.whatsapp.hour',
+  alertsDays: 'inventory.alerts.whatsapp.days', alertsPermission: 'inventory.alerts.whatsapp.permission',
+  alertsTypes: 'inventory.alerts.whatsapp.types',
+  // Micrófono del chat de Tino (lo lee ChatColumn). Sin guardar = activo.
+  voiceDictation: 'assistant.voice_dictation.enabled',
+  chatAttachments: 'assistant.attachments.enabled',
+  attachmentRetentionDays: 'assistant.attachments.retention_days',
+  purchaseCostIncludesTax: 'purchasing.cost_includes_tax',
+  purchaseRecoverableTaxes: 'purchasing.recoverable_taxes',
 };
 const CATEGORY_OF = (key) => key.split('.')[0];
 
@@ -77,6 +96,19 @@ const MOCK_CONFIG = {
   transferPrefix: 'TR',
   valuationMethod: 'average',
   lowStockThreshold: '0.20',
+  expiredPolicy: 'block',
+  expiryCriticalDays: '30',
+  expiryWarningDays: '90',
+  alertsWhatsapp: 'false',
+  alertsHour: ALERT_DEFAULTS.hour,
+  alertsDays: ALERT_DEFAULTS.days,
+  alertsPermission: ALERT_DEFAULTS.permission,
+  alertsTypes: ALERT_DEFAULTS.types,
+  voiceDictation: 'true',
+  chatAttachments: 'true',
+  attachmentRetentionDays: '7',
+  purchaseCostIncludesTax: 'false',
+  purchaseRecoverableTaxes: 'IVA',
 };
 
 function Section({ title, icon, children }) {
@@ -166,6 +198,19 @@ export default function Config({ pushToast }) {
   }, []);
 
   const set = (k, v) => setConfig((prev) => ({ ...prev, [k]: v }));
+  // «Enviarme una prueba» del resumen de alertas por WhatsApp.
+  const [probandoWa, setProbandoWa] = useState(false);
+  const probarWhatsapp = async () => {
+    setProbandoWa(true);
+    try {
+      const r = await testInventoryWhatsapp();
+      pushToast?.(r?.summary ? `${r.message} (${r.summary})` : r?.message, r?.sent ? 'success' : 'danger');
+    } catch (err) {
+      pushToast?.(err.message, 'danger');
+    } finally {
+      setProbandoWa(false);
+    }
+  };
 
   // Sube el archivo elegido a S3 (URL prefirmada) y guarda la URL pública.
   // No persiste el resto de la config; el usuario aún debe 'Guardar cambios'.
@@ -302,6 +347,8 @@ export default function Config({ pushToast }) {
     { id: 'impuestos',  label: t('config.tabs.taxes', 'Impuestos'),      icon: 'tag'      },
     { id: 'cotizaciones', label: t('config.tabs.quotes', 'Cotizaciones'), icon: 'receipt' },
     { id: 'inventario', label: t('config.tabs.inventory', 'Inventario'), icon: 'box'      },
+    // Solo con el módulo de IA del plan: sin él no hay asistente que configurar.
+    ...(moduleEnabled('ai') ? [{ id: 'asistente', label: t('config.tabs.assistant', 'Asistente'), icon: 'mic' }] : []),
     { id: 'smtp',       label: t('config.tabs.smtp', 'Correo SMTP'),     icon: 'bell'     },
   ];
 
@@ -682,6 +729,91 @@ export default function Config({ pushToast }) {
                 </Field>
               </Section>
 
+              <Section title={t('locations.section', 'Consultorios y ubicaciones')} icon="branch">
+                <div className="span-2">
+                  <StockLocationsManager pushToast={pushToast} />
+                </div>
+              </Section>
+
+              <Section title={t('lots.config.section', 'Lotes y vencimientos')} icon="calendar">
+                <Field label={t('lots.config.expiredPolicy', 'Lote vencido elegido a mano')} span={2}
+                  hint={t('lots.config.expiredPolicyHint', 'Las salidas automáticas nunca toman lotes vencidos. Esto decide si alguien puede sacar de uno eligiéndolo a mano. Para retirarlos usa la baja por vencimiento.')}>
+                  <Autocomplete value={config.expiredPolicy || 'block'}
+                    onChange={(id) => set('expiredPolicy', id == null ? 'block' : String(id))}
+                    options={[{ id: 'block', name: t('lots.config.block', 'Bloquear (recomendado)') }, { id: 'allow', name: t('lots.config.allow', 'Permitir') }]}
+                    allowClear={false}
+                    emptyText={t('common.noResults', 'Sin coincidencias')}
+                    aria-label={t('lots.config.expiredPolicy', 'Lote vencido elegido a mano')} />
+                </Field>
+                <Field label={t('lots.config.criticalDays', 'Vence pronto (días)')}
+                  hint={t('lots.config.criticalDaysHint', 'Con esta anticipación o menos, el lote se marca en rojo.')}>
+                  <input className="field-input mono" inputMode="numeric" value={config.expiryCriticalDays}
+                    onChange={e => set('expiryCriticalDays', e.target.value.replace(/\D/g, ''))} placeholder="30" />
+                </Field>
+                <Field label={t('lots.config.warningDays', 'Atención (días)')}
+                  hint={t('lots.config.warningDaysHint', 'Con esta anticipación o menos, el lote se marca en amarillo.')}>
+                  <input className="field-input mono" inputMode="numeric" value={config.expiryWarningDays}
+                    onChange={e => set('expiryWarningDays', e.target.value.replace(/\D/g, ''))} placeholder="90" />
+                </Field>
+              </Section>
+
+              <Section title={t('invAlerts.section', 'Resumen de alertas por WhatsApp')} icon="bell">
+                <Field label={t('invAlerts.enabled', 'Enviar el resumen diario')} span={2}
+                  hint={t('invAlerts.enabledHint', 'TINO lo manda por el WhatsApp de la empresa a los usuarios activos con el permiso elegido, su teléfono y «Recibir avisos de inventario por WhatsApp» activos (Configuración → Usuarios). Si no hay alertas, no se manda nada. El texto y la plantilla de Meta se configuran en la consola de Stackline.')}>
+                  <Autocomplete value={config.alertsWhatsapp === 'true' ? 'true' : 'false'} allowClear={false}
+                    onChange={(id) => set('alertsWhatsapp', id === 'true' ? 'true' : 'false')}
+                    options={[{ id: 'false', name: t('invAlerts.off', 'No enviar') }, { id: 'true', name: t('invAlerts.on', 'Enviar') }]}
+                    emptyText={t('common.noResults', 'Sin coincidencias')}
+                    aria-label={t('invAlerts.enabled', 'Enviar el resumen diario')} />
+                </Field>
+                <Field label={t('invAlerts.hour', 'Hora')} hint={t('invAlerts.hourHint', 'Hora de Guatemala. Sale en el primer ciclo después de esa hora (cada 15 minutos).')}>
+                  <Autocomplete value={config.alertsHour || ALERT_DEFAULTS.hour} allowClear={false}
+                    onChange={(id) => set('alertsHour', id == null ? ALERT_DEFAULTS.hour : String(id))}
+                    options={HOURS} emptyText={t('common.noResults', 'Sin coincidencias')}
+                    aria-label={t('invAlerts.hour', 'Hora')} />
+                </Field>
+                <Field label={t('invAlerts.permission', 'Lo reciben quienes pueden ver')}>
+                  <Autocomplete value={config.alertsPermission || ALERT_DEFAULTS.permission} allowClear={false}
+                    onChange={(id) => set('alertsPermission', id == null ? ALERT_DEFAULTS.permission : String(id))}
+                    options={permissionOptions(PERM_ITEMS)} emptyText={t('common.noResults', 'Sin coincidencias')}
+                    aria-label={t('invAlerts.permission', 'Lo reciben quienes pueden ver')} />
+                </Field>
+                <Field label={t('invAlerts.days', 'Días')} span={2}>
+                  <div className="inv-alert-chips" role="group" aria-label={t('invAlerts.days', 'Días')}>
+                    {WEEKDAYS.map((d) => {
+                      const on = parseDays(config.alertsDays).includes(d.id);
+                      return (
+                        <Button key={d.id} type="button" size="sm" variant={on ? 'accent' : 'outlined'}
+                          aria-pressed={on} title={t(`invAlerts.weekday.${d.id}`, d.label)}
+                          onClick={() => set('alertsDays', toggleDay(config.alertsDays, d.id))}>
+                          {t(`invAlerts.weekday.${d.id}`, d.label)}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </Field>
+                <Field label={t('invAlerts.types', 'Qué cuenta')} span={2}>
+                  <div className="inv-alert-chips" role="group" aria-label={t('invAlerts.types', 'Qué cuenta')}>
+                    {ALERT_TYPES.map((x) => {
+                      const on = parseTypes(config.alertsTypes).includes(x.id);
+                      return (
+                        <Button key={x.id} type="button" size="sm" variant={on ? 'accent' : 'outlined'} aria-pressed={on}
+                          icon={on ? 'check' : undefined}
+                          onClick={() => set('alertsTypes', toggleType(config.alertsTypes, x.id))}>
+                          {t(`invAlerts.type.${x.id}`, x.label)}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </Field>
+                <div className="span-2 inv-alert-test">
+                  <Button type="button" variant="tonal" icon="send" disabled={probandoWa} onClick={probarWhatsapp}>
+                    {t('invAlerts.test', 'Enviarme una prueba')}
+                  </Button>
+                  <span className="cfg-hint">{t('invAlerts.testHint', 'Manda el resumen de hoy a tu WhatsApp, con lo guardado. Guarda antes si cambiaste algo.')}</span>
+                </div>
+              </Section>
+
               <div className="cfg-preview">
                 <div className="cfg-preview-title">{t('config.inventory.methodDifference', 'Diferencia entre métodos')}</div>
                 <div className="cfg-readonly" style={{ fontFamily: 'var(--font-sans)', lineHeight: 1.7 }}>
@@ -689,6 +821,59 @@ export default function Config({ pushToast }) {
                   <strong>{t('config.inventory.fifo', 'PEPS')}:</strong> {t('config.inventory.fifoDesc', 'se vende primero el lote más antiguo. Refleja mejor el valor real en contextos inflacionarios. Requiere control de lotes.')}
                 </div>
               </div>
+            </div>
+          )}
+
+          {tab === 'asistente' && (
+            <div className="card cfg-card">
+              <Section title={t('config.assistant.section', 'Asistente comercial (Tino)')} icon="mic">
+                <Field label={t('config.assistant.voiceDictation', 'Dictado por voz')} span={2}
+                  hint={t('config.assistant.voiceDictationHint', 'Muestra un micrófono junto a «Enviar» en el chat de Tino: el usuario habla y el texto aparece en el campo para revisarlo y enviarlo. La voz la convierte en texto el navegador (Chrome y Safari usan el servicio de voz de Google o de Apple). Si la empresa no quiere que el audio salga a ese servicio, desactívelo.')}>
+                  <Autocomplete value={config.voiceDictation === 'false' ? 'false' : 'true'} allowClear={false}
+                    onChange={(id) => set('voiceDictation', id === 'false' ? 'false' : 'true')}
+                    options={[
+                      { id: 'true', name: t('config.assistant.voiceOn', 'Activo') },
+                      { id: 'false', name: t('config.assistant.voiceOff', 'Desactivado') },
+                    ]}
+                    emptyText={t('common.noResults', 'Sin coincidencias')}
+                    aria-label={t('config.assistant.voiceDictation', 'Dictado por voz')} />
+                </Field>
+                <Field label={t('config.assistant.attachments', 'Adjuntar imágenes y PDF')} span={2}
+                  hint={t('config.assistant.attachmentsHint', 'Muestra un clip en el chat de Tino (también se puede arrastrar el archivo al chat) para adjuntar una foto o un PDF, por ejemplo la factura de un proveedor para registrar la compra. El archivo se guarda en el ERP: si con él se registra una compra queda como respaldo de la factura; si no, se borra solo pasados los días indicados.')}>
+                  <Autocomplete value={config.chatAttachments === 'false' ? 'false' : 'true'} allowClear={false}
+                    onChange={(id) => set('chatAttachments', id === 'false' ? 'false' : 'true')}
+                    options={[
+                      { id: 'true', name: t('config.assistant.voiceOn', 'Activo') },
+                      { id: 'false', name: t('config.assistant.voiceOff', 'Desactivado') },
+                    ]}
+                    emptyText={t('common.noResults', 'Sin coincidencias')}
+                    aria-label={t('config.assistant.attachments', 'Adjuntar imágenes y PDF')} />
+                </Field>
+                <Field label={t('config.assistant.retentionDays', 'Días que se guarda un adjunto sin usar')}
+                  hint={t('config.assistant.retentionDaysHint', 'Entre 1 y 365. Los que respaldan una compra registrada no se borran.')}>
+                  <input className="field-input mono" type="number" min="1" max="365" step="1"
+                    value={config.attachmentRetentionDays}
+                    onChange={(e) => set('attachmentRetentionDays', e.target.value)} />
+                </Field>
+              </Section>
+              <Section title={t('config.assistant.purchasesSection', 'Compras desde la factura (foto o PDF)')} icon="receipt">
+                <Field label={t('config.assistant.costIncludesTax', 'Costo de inventario')} span={2}
+                  hint={t('config.assistant.costIncludesTaxHint', 'Con «Sin impuestos recuperables» el costo de cada producto excluye el IVA que se acredita (crédito fiscal). Si la empresa no acredita el IVA de sus compras, elija «Con impuestos».')}>
+                  <Autocomplete value={config.purchaseCostIncludesTax === 'true' ? 'true' : 'false'} allowClear={false}
+                    onChange={(id) => set('purchaseCostIncludesTax', id === 'true' ? 'true' : 'false')}
+                    options={[
+                      { id: 'false', name: t('config.assistant.costWithoutTax', 'Sin impuestos recuperables') },
+                      { id: 'true', name: t('config.assistant.costWithTax', 'Con impuestos') },
+                    ]}
+                    emptyText={t('common.noResults', 'Sin coincidencias')}
+                    aria-label={t('config.assistant.costIncludesTax', 'Costo de inventario')} />
+                </Field>
+                <Field label={t('config.assistant.recoverableTaxes', 'Impuestos que se acreditan')} span={2}
+                  hint={t('config.assistant.recoverableTaxesHint', 'Códigos separados por coma, como vienen en la factura (IVA, IDP, TIMBRE…). Los demás impuestos se suman al costo del producto.')}>
+                  <input className="field-input mono" value={config.purchaseRecoverableTaxes}
+                    onChange={(e) => set('purchaseRecoverableTaxes', e.target.value)} />
+                </Field>
+              </Section>
             </div>
           )}
 

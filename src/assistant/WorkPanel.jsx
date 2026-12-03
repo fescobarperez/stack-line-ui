@@ -1,7 +1,8 @@
 // Stackline — Asistente: panel de trabajo.
 //
 // Decide qué mostrar a partir de las tarjetas recibidas (vistaPanel): vacío,
-// resultados del catálogo, datos del cliente o cotización en construcción.
+// resultados del catálogo, datos del cliente, cotización en construcción o
+// la compra leída de la foto de una factura.
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../components/Button.jsx';
@@ -10,8 +11,9 @@ import TinoCharacter from './TinoCharacter.jsx';
 import ProductResults from './ProductResults.jsx';
 import CustomerCard from './CustomerCard.jsx';
 import QuotePreview from './QuotePreview.jsx';
+import PurchasePreview from './PurchasePreview.jsx';
 
-export default function WorkPanel({ conversacion, onColapsar }) {
+export default function WorkPanel({ conversacion, onColapsar, onAviso }) {
   const { t } = useTranslation();
   const { state, enviarAccion, pedirConfirmacion, cancelarConfirmacion } = conversacion;
   const { panel, pending } = state;
@@ -25,6 +27,12 @@ export default function WorkPanel({ conversacion, onColapsar }) {
     ],
     cliente: [t('assistant.panelCustomerTitle', 'Datos del cliente'), t('assistant.panelCustomerHint', 'Por confirmar')],
     cotizacion: [t('assistant.panelQuoteTitle', 'Cotización en construcción'), panel.quote?.number],
+    compra: [
+      panel.purchase?.status === 'registered'
+        ? t('assistant.purchase.registered', 'Compra registrada')
+        : t('assistant.purchase.title', 'Compra en revisión'),
+      panel.purchase?.doc_number,
+    ],
   }[vista];
 
   const enviar = () => {
@@ -63,6 +71,17 @@ export default function WorkPanel({ conversacion, onColapsar }) {
         )}
 
         {vista === 'cliente' && <CustomerCard cliente={panel.customer} />}
+
+        {vista === 'compra' && (
+          <PurchasePreview
+            compra={panel.purchase}
+            pendiente={pending}
+            onAviso={onAviso}
+            onEditar={(cambios) => enviarAccion('compra_editar', cambios)}
+            onRegistrar={(version) => enviarAccion('compra_registrar', { version })}
+            onDescartar={() => enviarAccion('compra_descartar', {})}
+          />
+        )}
 
         {vista === 'cotizacion' && (
           <>

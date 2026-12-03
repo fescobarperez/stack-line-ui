@@ -198,6 +198,23 @@ export function formFromDetail(d) {
   });
 }
 
+/**
+ * La vacuna que entró sola desde los insumos de una cita: nombre y fecha
+ * fijos, no se quita a mano (sale si se quita su insumo) y dice de qué lote.
+ */
+export function vaccineRowInfo(v, t, fechaCorta) {
+  if (!v?.fromSupplies) return null;
+  const lote = v.lotCode
+    ? t('patients.clinical.vaccineLot', 'Lote {{code}}', { code: v.lotCode })
+      + (v.lotExpiry ? ` · ${t('lots.expires', 'Vence')} ${fechaCorta(v.lotExpiry)}` : '')
+    : null;
+  return {
+    locked: ['vaccine', 'appliedOn'],
+    fixed: true,
+    note: [t('patients.clinical.vaccineFromSupplies', 'Desde los insumos de la cita'), lote].filter(Boolean).join(' · '),
+  };
+}
+
 /** Datos clínicos del backend → formulario. */
 export function clinicalToForm(c) {
   if (!c) return emptyClinical();
@@ -208,7 +225,11 @@ export function clinicalToForm(c) {
   base.allergies = (c.allergies || []).map((a) => ({ ...emptyAllergy(), ...mapVacio(a) }));
   base.history = (c.history || []).map((h) => ({ ...emptyHistory(), ...mapVacio(h) }));
   base.medications = (c.medications || []).map((m) => ({ ...emptyMedication(), ...mapVacio(m) }));
-  base.vaccines = (c.vaccines || []).map((v) => ({ ...emptyVaccine(), ...mapVacio(v) }));
+  base.vaccines = (c.vaccines || []).map((v) => ({
+    ...emptyVaccine(), ...mapVacio(v),
+    // La que entró desde los insumos de una cita conserva su id: de ella solo se guardan dosis y notas.
+    id: v.id ?? null, fromSupplies: Boolean(v.fromSupplies),
+  }));
   return base;
 }
 
@@ -271,6 +292,7 @@ export function clinicalPayload(c) {
     })),
     vaccines: filas(c.vaccines, 'vaccine', (v) => ({
       vaccine: v.vaccine.trim(), dose: texto(v.dose), appliedOn: texto(v.appliedOn), notes: texto(v.notes),
+      ...(v.fromSupplies ? { id: v.id, fromSupplies: true } : {}),
     })),
   };
 }
