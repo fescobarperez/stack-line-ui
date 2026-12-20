@@ -349,7 +349,20 @@
       "short": "{{amount}} still to assign to a payment method",
       "over": "Payments exceed the total by {{amount}} (change is not a payment)",
       "cashReceived": "Cash received ({{amount}} in cash)"
-    }
+    },
+    "newClient": "New client",
+    "newClientHint": "It is saved when the sale is issued.",
+    "newClientOpen": "Register a new client",
+    "newClientNit": "NIT or CUI",
+    "newClientName": "Name",
+    "newClientAddress": "Address",
+    "newClientAddressPh": "City",
+    "newClientUse": "Use in this sale",
+    "newClientNameRequired": "Enter the client's name.",
+    "newClientExists": "A client with that NIT already exists:",
+    "newClientUseExisting": "Use that client",
+    "newClientPending": "new, saved at checkout",
+    "newClientFailed": "Could not register the client: "
   },
   "billing": {
     "title": "Billing",
@@ -486,7 +499,8 @@
       "address": "Fiscal address",
       "regime": "Tax regime",
       "category": "SAT category",
-      "establishment": "Establishment"
+      "establishment": "Establishment",
+      "noProvider": "No certifier (simulated)"
     }
   },
   "inventory": {
@@ -954,6 +968,48 @@
       "suppliers": "Suppliers",
       "categories": "Categories",
       "taxes": "Taxes & SAT"
+    },
+    "iconPicker": {
+      "results": "Results",
+      "none": "No icon",
+      "hint": "This is how it will look at the point of sale.",
+      "clear": "Remove icon",
+      "color": "Background color",
+      "noColor": "No color",
+      "search": "Search icon: sofa, door, wood…",
+      "searchLabel": "Search icon",
+      "loading": "Loading icons…",
+      "noResults": "No icon matches. Try another word.",
+      "other": "Other: an emoji or the name of a Material Symbols icon",
+      "otherLabel": "Other icon"
+    },
+    "iconGroups": {
+      "muebles": "Furniture and home",
+      "cocina": "Kitchen and dining",
+      "construccion": "Materials and tools",
+      "exterior": "House and outdoors",
+      "ninos": "Kids and baby",
+      "ropa": "Clothing and accessories",
+      "oficina": "Office and technology",
+      "salud": "Health and care",
+      "tienda": "Food and store",
+      "general": "General"
+    },
+    "colors": {
+      "red": "Red",
+      "deepOrange": "Deep orange",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "lime": "Lime green",
+      "green": "Green",
+      "teal": "Teal",
+      "lightBlue": "Light blue",
+      "blue": "Blue",
+      "indigo": "Indigo",
+      "purple": "Purple",
+      "pink": "Pink",
+      "brown": "Brown",
+      "gray": "Gray"
     }
   },
   "users": {
@@ -972,7 +1028,9 @@
       "whatsappStaff": "Assist me on WhatsApp",
       "whatsappAlerts": "Receive inventory alerts on WhatsApp",
       "whatsappHint": "If they write to the company WhatsApp, TINO recognizes them by this number and helps them with their own permissions (if the company has a staff agent). Inventory alerts follow Settings → Inventory."
-    }
+    },
+    "assistantRole": "TINO",
+    "assistantRoleHint": "What TINO can do when it serves customers on WhatsApp or the website"
   },
   "payroll": {
     "title": "Payroll",
@@ -1096,20 +1154,12 @@
       "dcExample2": "Example: on {{base}} of products, charges {{total}} and profit {{profit}}."
     },
     "fel": {
-      "credentialsNote": "FEL credentials are stored encrypted. Contact your SAT certifier to get your API key.",
       "sectionTitle": "FEL certifier (SAT Guatemala)",
       "provider": "Certifier",
-      "noProvider": "— Not configured —",
       "environment": "Environment",
       "sandbox": "Testing (sandbox)",
       "production": "Production",
       "felUser": "FEL user",
-      "apiKey": "API key / Token",
-      "existingKeyHint": "A key is already saved. Leave it empty to keep it.",
-      "newKeyHint": "Enter the key provided by your certifier.",
-      "pasteKeyPlaceholder": "Paste API key here",
-      "endpoint": "API endpoint",
-      "endpointHint": "URL of the provider's certification service.",
       "series": "Active series",
       "resolution": "SAT resolution",
       "annulMaxHours": "Void deadline (hours)",
@@ -1118,7 +1168,18 @@
       "satCategory": "SAT category",
       "establishment": "Establishment",
       "issuerNote": "Tax identity",
-      "issuerHint": "NIT, legal name and fiscal address are edited in the Company tab; the tax regime, in Taxes."
+      "issuerHint": "NIT, legal name and fiscal address are edited in the Company tab; the tax regime, in Taxes.",
+      "credentialsNoteDigifact": "The certifier password is stored encrypted and is never shown again. Digifact issues one username and password for testing and another for production.",
+      "noCredentialsKey": "The server has no key to encrypt credentials (CREDENTIALS_KEY), so the password cannot be saved. Ask whoever runs the server to set it.",
+      "simulated": "No certifier (simulated)",
+      "userHint": "Signs in as GT.{{nit}}.{{usuario}}",
+      "noIssuerNit": "The company NIT is missing in the Company tab; Digifact needs it to sign in.",
+      "password": "Password",
+      "existingPasswordHint": "A password is already saved. Leave it empty to keep it.",
+      "newPasswordHint": "The one Digifact gave you for this environment.",
+      "test": "Test connection",
+      "testing": "Testing…",
+      "testUnsaved": "The saved settings are tested. Unsaved changes are not included."
     },
     "taxes": {
       "sectionTitle": "Tax settings (Guatemala)",
@@ -3056,5 +3117,14 @@
     "yes": "Yes: goes to the patient's immunization record",
     "hint": "When an appointment's supplies are closed, it is added to the patient's immunization record with its lot and expiry.",
     "hintLots": "When an appointment's supplies are closed, it is added to the patient's immunization record. Track it by lot and expiry so the record shows which one was given."
+  },
+  "nit": {
+    "checking": "Checking with SAT…",
+    "matches": "Name matches SAT",
+    "satName": "SAT:",
+    "useName": "Use this name",
+    "notFound": "SAT has no record of that NIT.",
+    "invalid": "Invalid NIT or CUI: check the verification digit.",
+    "error": "Could not check with SAT; type the name manually."
   }
 }

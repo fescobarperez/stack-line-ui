@@ -1,8 +1,9 @@
 // Stackline — Módulo de Clientes (CRM básico)
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import { useConsultaNit, NitHint } from '../components/NitLookup.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import { useTranslation } from 'react-i18next';
@@ -29,7 +30,7 @@ function initials(name) {
 }
 
 // ── Formulario Nuevo / Editar cliente ────────────────────────────────────────
-function ClientForm({ initial = {}, onSave, onCancel }) {
+export function ClientForm({ initial = {}, onSave, onCancel }) {
   const { t } = useTranslation();
   const [form, setForm] = useState({
     name: '',
@@ -46,6 +47,21 @@ function ClientForm({ initial = {}, onSave, onCancel }) {
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
+  // Al salir del NIT se consulta el nombre a la SAT. Solo se escribe solo si
+  // el nombre está vacío o es el que puso la consulta anterior: lo que el
+  // usuario tecleó a mano no se pisa, se le ofrece «Usar este nombre».
+  const { resultado: sat, consultar } = useConsultaNit();
+  const nombreAuto = useRef('');
+  const consultarNit = async () => {
+    const r = await consultar(form.nit);
+    if (r?.estado !== 'ENCONTRADO' || !r.nombre) return;
+    setForm((f) => {
+      if (f.name.trim() && f.name !== nombreAuto.current) return f;
+      nombreAuto.current = r.nombre;
+      return { ...f, name: r.nombre };
+    });
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.name.trim()) return;
@@ -61,7 +77,10 @@ function ClientForm({ initial = {}, onSave, onCancel }) {
         </div>
         <div className="field">
           <label className="field-label">{t('clients.form.nit', 'NIT')}</label>
-          <input className="field-input mono" placeholder={t('clients.form.nitPlaceholder', 'CF')} value={form.nit} onChange={e => set('nit', e.target.value)} />
+          <input className="field-input mono" placeholder={t('clients.form.nitPlaceholder', 'CF')} value={form.nit}
+            onChange={e => set('nit', e.target.value)} onBlur={consultarNit} />
+          <NitHint resultado={sat} nombreActual={form.name}
+            onUsar={(nombre) => { nombreAuto.current = nombre; set('name', nombre); }} />
         </div>
         <div className="field">
           <label className="field-label">{t('clients.form.type', 'Tipo de cliente')}</label>

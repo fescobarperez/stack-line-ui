@@ -21,7 +21,7 @@ import {
   SaleTicketActions, SaleTicketPaper, TicketPlaceholder, printSaleTicketById, useSaleTicket,
 } from '../components/SaleTicket.jsx';
 import { deliverSale, listSales, voidSale } from '../api/pos.js';
-import { certifyFel, listFelDocuments } from '../api/fel.js';
+import { certifyFel, getFelSettings, listFelDocuments } from '../api/fel.js';
 import { listSettings } from '../api/wave2.js';
 import { sessionCompany } from '../api/auth.js';
 import { screenEnabled } from '../lib/modules.js';
@@ -36,19 +36,22 @@ const fechaLarga = (iso) => (iso ? new Date(iso).toLocaleString('es-GT') : '—'
 
 /** Ventas, sus DTE y la configuración FEL. Sin el módulo FEL no pide /api/fel (respondería 403). */
 function useBillingData(felEnabled) {
-  const [state, setState] = useState({ sales: [], felDocs: [], settings: {}, loading: true, error: null });
+  const [state, setState] = useState({ sales: [], felDocs: [], settings: {}, certificador: null, loading: true, error: null });
   const reload = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
-      const [sales, felDocs, settings] = await Promise.all([
+      const [sales, felDocs, settings, certificador] = await Promise.all([
         listSales({ size: 200 }),
         felEnabled ? listFelDocuments({ size: 200 }) : Promise.resolve([]),
         listSettings().catch(() => []),
+        // El certificador tiene su propio endpoint (la contraseña no va en settings).
+        felEnabled ? getFelSettings().catch(() => null) : Promise.resolve(null),
       ]);
       setState({
         sales: filas(sales),
         felDocs: filas(felDocs),
         settings: Object.fromEntries(filas(settings).map((r) => [r.settingKey, r.settingValue])),
+        certificador,
         loading: false,
         error: null,
       });
@@ -525,10 +528,13 @@ function BillingModule({ pushToast }) {
               </div>
               <div className="fel-kv compact">
                 {[
-                  [t('billing.certifier.provider', 'Proveedor'), ajustes['fel.provider']],
-                  [t('billing.certifier.environment', 'Ambiente'), ajustes['fel.environment']],
-                  ['Endpoint', ajustes['fel.endpoint']],
-                  [t('billing.certifier.user', 'Usuario'), ajustes['fel.user']],
+                  [t('billing.certifier.provider', 'Proveedor'), datos.certificador?.provider === 'digifact'
+                    ? 'Digifact' : t('billing.certifier.noProvider', 'Sin certificador (simulado)')],
+                  [t('billing.certifier.environment', 'Ambiente'), datos.certificador?.provider === 'digifact'
+                    ? (datos.certificador.environment === 'produccion'
+                      ? t('config.fel.production', 'Producción') : t('config.fel.sandbox', 'Pruebas (sandbox)'))
+                    : null],
+                  [t('billing.certifier.user', 'Usuario'), datos.certificador?.provider === 'digifact' ? datos.certificador.username : null],
                   [t('billing.certifier.series', 'Serie activa'), ajustes['fel.series']],
                   [t('billing.certifier.resolution', 'Resolución SAT'), ajustes['fel.resolution']],
                   [t('billing.certifier.deadline', 'Plazo para anular'), plazo ? `${plazo} h` : t('billing.certifier.noDeadline', 'Sin plazo')],

@@ -11,7 +11,10 @@ vi.mock('../api/pos.js', () => ({
   listSales: vi.fn(), voidSale: vi.fn(), deliverSale: vi.fn(),
   getSaleTicket: vi.fn(), getSaleTicketPdf: vi.fn(), sendSaleTicket: vi.fn(),
 }));
-vi.mock('../api/fel.js', () => ({ listFelDocuments: vi.fn(), certifyFel: vi.fn() }));
+vi.mock('../api/fel.js', () => ({
+  listFelDocuments: vi.fn(), certifyFel: vi.fn(),
+  getFelSettings: vi.fn(() => Promise.resolve({ provider: 'digifact', environment: 'pruebas', username: 'USER_TEST' })),
+}));
 vi.mock('../api/wave2.js', () => ({ listSettings: vi.fn(() => Promise.resolve([])) }));
 vi.mock('../lib/modules.js', () => ({ screenEnabled: () => true }));
 

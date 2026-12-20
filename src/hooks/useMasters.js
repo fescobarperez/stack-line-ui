@@ -28,7 +28,8 @@ function makeMasterHook(fetcher, map = (x) => x) {
   };
 }
 
-const mapRole = (r) => ({ id: r.id, name: r.name, desc: r.description || '', perms: r.permissions || [], users: 0 });
+// assistant: el rol de TINO con clientes (el ERP lo crea y no deja borrarlo).
+const mapRole = (r) => ({ id: r.id, name: r.name, desc: r.description || '', perms: r.permissions || [], users: 0, assistant: !!r.assistant });
 
 const mapCostCenter = (c) => ({
   id: c.id, code: c.code, name: c.name,

@@ -8,6 +8,8 @@
 // mantenimiento donde usa el dato, no en una lista plana que crece sin criterio.
 // El patrón menú + contenedor es el mismo de /config.
 import Icon from '../components/Icon.jsx';
+import CategoryIcon from '../components/CategoryIcon.jsx';
+import CategoryIconPicker from '../components/CategoryIconPicker.jsx';
 import SideMenu from '../components/SideMenu.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Button from '../components/Button.jsx';
@@ -126,13 +128,17 @@ const FORMS = {
   },
   categoria: {
     title: 'Categoría',
+    width: 540,
     fields: [
       { key: 'name', label: 'Nombre', required: true },
-      { key: 'icon', label: 'Ícono (emoji)', placeholder: '📦' },
+      { key: 'icon', label: 'Ícono y color', type: 'categoryIcon' },
     ],
-    empty: { name: '', icon: '' },
-    toForm: (c) => ({ name: c.name || '', icon: c.icon || '' }),
-    toPayload: (f) => ({ name: f.name.trim(), icon: f.icon || null }),
+    // La carpeta padre no se edita aquí (se mueve desde el árbol del Catálogo),
+    // pero viaja intacta: el backend reemplaza el padre con lo que reciba, y sin
+    // ella una subcategoría quedaría en la raíz al cambiarle el nombre.
+    empty: { name: '', icon: '', color: '', parentId: null },
+    toForm: (c) => ({ name: c.name || '', icon: c.icon || '', color: c.color || '', parentId: c.parentId ?? null }),
+    toPayload: (f) => ({ name: f.name.trim(), icon: f.icon.trim() || null, color: f.color || null, parentId: f.parentId ?? null }),
   },
 };
 
@@ -230,7 +236,7 @@ function MaintenanceModule({ pushToast }) {
       : <span className="badge-m3 warning">{t('maintenance.branchPaused', 'Pausada')}</span> },
   ];
   const categoryColumns = [
-    { key: 'icon', header: '', width: 44, render: (c) => <span className="maint-cat-icon">{c.icon || '📦'}</span> },
+    { key: 'icon', header: '', width: 56, render: (c) => <CategoryIcon value={c.icon} color={c.color} fallback="📦" size={32} /> },
     { key: 'name', header: t('common.name', 'Nombre'), sortable: true, render: (c) => <span className="nm">{c.name}</span> },
     { key: 'id', header: t('common.code', 'Código'), render: (c) => <span className="sku">{String(c.id).toUpperCase()}</span> },
   ];
@@ -507,7 +513,7 @@ function CatalogModal({ spec, initial, isEdit, branches, onClose, onSave }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" style={{ width: 460 }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal" style={{ width: spec.width || 460 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h3>{isEdit ? `${t('common.edit', 'Editar')} ${spec.title.toLowerCase()}` : `${t('common.new', 'Nuevo')} ${spec.title.toLowerCase()}`}</h3>
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
@@ -525,6 +531,9 @@ function CatalogModal({ spec, initial, isEdit, branches, onClose, onSave }) {
                   <Autocomplete value={form[f.key]} onChange={(id) => set(f.key, id == null ? '' : String(id))}
                     options={f.options.map(([v, l]) => ({ id: v, name: l }))}
                     allowClear={false} emptyText="Sin opciones" aria-label={f.label} />
+                ) : f.type === 'categoryIcon' ? (
+                  <CategoryIconPicker icon={form.icon} color={form.color}
+                    onChange={(cambio) => setForm((actual) => ({ ...actual, ...cambio }))} />
                 ) : (
                   <input className="field-input" placeholder={f.placeholder || ''} value={form[f.key]} onChange={(e) => set(f.key, e.target.value)} />
                 )}

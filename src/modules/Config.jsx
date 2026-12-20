@@ -15,6 +15,7 @@ import { PERM_ITEMS } from '../lib/permissions.js';
 import { moduleEnabled } from '../lib/modules.js';
 import { ALERT_TYPES, DEFAULTS as ALERT_DEFAULTS, HOURS, WEEKDAYS, parseDays, parseTypes, permissionOptions, toggleDay, toggleType } from '../lib/inventoryAlerts.js';
 import { listSettings, putSetting, uploadCompanyLogo, getMailSettings, saveMailSettings, testMailSettings } from '../api/wave2.js';
+import { getFelSettings, saveFelSettings, testFelSettings } from '../api/fel.js';
 
 // Clave en company_settings de cada campo. Lo que no esté aquí no se persiste.
 // `tax.iva_rate` es la que consume TaxService en el backend.
@@ -31,8 +32,9 @@ const SETTING_KEYS = {
   roundingStep: 'quotes.rounding_step', roundingMode: 'quotes.rounding_mode',
   sizeFixedPct: 'quotes.size_fixed_pct', sizeTolerancePct: 'quotes.size_tolerance_pct',
   signatureEnabled: 'quotes.signature.enabled', signatureName: 'quotes.signature.name', signatureLabel: 'quotes.signature.label',
-  felProvider: 'fel.provider', felUser: 'fel.user', felEnvironment: 'fel.environment',
-  felEndpoint: 'fel.endpoint', felSeries: 'fel.series', felResolution: 'fel.resolution',
+  // El certificador (proveedor, ambiente, usuario y contraseña) vive en su
+  // propio endpoint, /api/company/fel-settings: la contraseña no puede ir aquí.
+  felSeries: 'fel.series', felResolution: 'fel.resolution',
   // Plazo para anular una venta (horas desde su emisión); vacío = sin plazo. Lo aplica SaleVoidService.
   annulMaxHours: 'fel.annul_max_hours',
   satCategory: 'fel.sat_category', establishment: 'fel.establishment',
@@ -79,11 +81,6 @@ const MOCK_CONFIG = {
   signatureEnabled: 'false',
   signatureName: '',
   signatureLabel: '',
-  felProvider: 'infile',
-  felUser: 'feluser@stackline.gt',
-  hasFelKey: true,
-  felEnvironment: 'sandbox',
-  felEndpoint: 'https://fel.infile.com.gt/api/v2',
   felSeries: 'A',
   felResolution: '2026-43-XX-0042',
   annulMaxHours: '',
@@ -110,6 +107,27 @@ const MOCK_CONFIG = {
   purchaseCostIncludesTax: 'false',
   purchaseRecoverableTaxes: 'IVA',
 };
+
+// Certificador FEL tal como lo devuelve /api/company/fel-settings, repartido
+// en lo editable, la copia de lo guardado y lo informativo.
+const FEL_VACIO = { provider: 'simulado', environment: 'pruebas', username: '' };
+function felDesdeRespuesta(d) {
+  const guardado = {
+    provider: d?.provider || FEL_VACIO.provider,
+    environment: d?.environment || FEL_VACIO.environment,
+    username: d?.username || '',
+  };
+  return {
+    form: { ...guardado, password: '' },
+    guardado,
+    info: {
+      hasPassword: !!d?.hasPassword,
+      issuerNit: d?.issuerNit || null,
+      credentialsKeyReady: d?.credentialsKeyReady !== false,
+    },
+  };
+}
+const rellenar12 = (nit) => (nit && nit.length <= 12 ? '0'.repeat(12 - nit.length) + nit : nit);
 
 function Section({ title, icon, children }) {
   return (
@@ -255,6 +273,50 @@ export default function Config({ pushToast }) {
   const [prueba, setPrueba] = useState(null);   // { ok, message }
   const setM = (k, v) => setMail((m) => ({ ...m, [k]: v }));
 
+  // Certificador FEL: tabla y endpoint propios, igual que el correo, porque la
+  // contraseña no puede salir en el GET de company_settings.
+  const [fel, setFel] = useState({ ...FEL_VACIO, password: '' });
+  const [felGuardado, setFelGuardado] = useState(null);
+  const [felInfo, setFelInfo] = useState({ hasPassword: false, issuerNit: null, credentialsKeyReady: true });
+  const [probandoFel, setProbandoFel] = useState(false);
+  const [pruebaFel, setPruebaFel] = useState(null);   // { ok, message }
+  const setF = (k, v) => setFel((f) => ({ ...f, [k]: v }));
+  const aplicarFel = (d) => {
+    const r = felDesdeRespuesta(d);
+    setFel(r.form);
+    setFelGuardado(r.guardado);
+    setFelInfo(r.info);
+  };
+
+  useEffect(() => {
+    let vigente = true;
+    getFelSettings()
+      .then((d) => {
+        if (!vigente || !d) return;
+        const r = felDesdeRespuesta(d);
+        setFel(r.form);
+        setFelGuardado(r.guardado);
+        setFelInfo(r.info);
+      })
+      .catch(() => { /* sin configurar: queda el modo simulado */ });
+    return () => { vigente = false; };
+  }, []);
+
+  const felSinGuardar = !felGuardado
+    || !!fel.password
+    || ['provider', 'environment', 'username'].some((k) => String(fel[k] ?? '') !== String(felGuardado[k] ?? ''));
+
+  // Igual que el correo: prueba lo GUARDADO y avisa si en pantalla hay otra cosa.
+  const probarFel = async () => {
+    setProbandoFel(true);
+    setPruebaFel(null);
+    try {
+      setPruebaFel(await testFelSettings());
+    } catch (err) {
+      setPruebaFel({ ok: false, message: err.message });
+    } finally { setProbandoFel(false); }
+  };
+
   useEffect(() => {
     let vigente = true;
     getMailSettings()
@@ -333,6 +395,15 @@ export default function Config({ pushToast }) {
         fromName: guardado?.fromName || '', security: guardado?.security || 'starttls',
         enabled: !!guardado?.enabled,
       });
+      // Igual que el correo: la contraseña en blanco conserva la guardada.
+      // Solo si se llegó a cargar y cambió algo: si el GET falló, mandar lo de
+      // pantalla pisaría un Digifact configurado con «simulado».
+      if (felGuardado && felSinGuardar) {
+        aplicarFel(await saveFelSettings({
+          provider: fel.provider, environment: fel.environment,
+          username: fel.username || null, password: fel.password || null,
+        }));
+      }
       pushToast?.(t('config.saved', 'Configuración guardada correctamente'), 'success');
     } catch (err) {
       pushToast?.(t('config.saveFailed', 'No se pudo guardar: ') + err.message, 'danger');
@@ -600,39 +671,59 @@ export default function Config({ pushToast }) {
 
           {tab === 'fel' && (
             <div className="card cfg-card">
-              <div className="cfg-note warn">
-                <Icon name="alert" size={18} />
-                {t('config.fel.credentialsNote', 'Las credenciales FEL se almacenan cifradas. Contacta a tu certificador SAT para obtener tu clave de API.')}
+              <div className="cfg-note info">
+                <Icon name="info" size={18} />
+                {t('config.fel.credentialsNoteDigifact', 'La contraseña del certificador se guarda cifrada y nunca se vuelve a mostrar. Digifact entrega un usuario y una contraseña para pruebas y otros para producción.')}
               </div>
+              {fel.provider === 'digifact' && !felInfo.credentialsKeyReady && (
+                <div className="cfg-note warn">
+                  <Icon name="alert" size={18} />
+                  {t('config.fel.noCredentialsKey', 'El servidor no tiene la clave para cifrar credenciales (CREDENTIALS_KEY): no se podrá guardar la contraseña. Pídesela a quien administra el servidor.')}
+                </div>
+              )}
               <Section title={t('config.fel.sectionTitle', 'Certificador FEL (SAT Guatemala)')} icon="receipt">
                 <Field label={t('config.fel.provider', 'Certificador')}>
-                  <Autocomplete value={config.felProvider}
-                    onChange={(id) => set('felProvider', id == null ? '' : String(id))}
-                    options={[{ id: 'infile', name: 'Infile' }, { id: 'g4s', name: 'G4S' }, { id: 'ecofactura', name: 'Ecofactura' }, { id: 'digifact', name: 'Digifact' }]}
-                    placeholder={t('config.fel.noProvider', '— Sin configurar —')}
-                    emptyText="Sin coincidencias"
-                    aria-label="Proveedor FEL" />
-                </Field>
-                <Field label={t('config.fel.environment', 'Ambiente')}>
-                  <Autocomplete value={config.felEnvironment}
-                    onChange={(id) => set('felEnvironment', id == null ? '' : String(id))}
-                    options={[{ id: 'sandbox', name: t('config.fel.sandbox', 'Pruebas (sandbox)') }, { id: 'produccion', name: t('config.fel.production', 'Producción') }]}
+                  <Autocomplete value={fel.provider}
+                    onChange={(id) => setF('provider', id == null ? 'simulado' : String(id))}
+                    options={[
+                      { id: 'simulado', name: t('config.fel.simulated', 'Sin certificador (simulado)') },
+                      { id: 'digifact', name: 'Digifact' },
+                    ]}
                     allowClear={false}
-                    emptyText="Sin coincidencias"
-                    aria-label="Ambiente" />
+                    emptyText={t('common.noMatches', 'Sin coincidencias')}
+                    aria-label={t('config.fel.provider', 'Certificador')} />
                 </Field>
-                <Field label={t('config.fel.felUser', 'Usuario FEL')} span={2}>
-                  <input className="field-input" type="email" value={config.felUser} onChange={e => set('felUser', e.target.value)} />
-                </Field>
-                <Field label={t('config.fel.apiKey', 'Clave API / Token')} span={2} hint={config.hasFelKey ? t('config.fel.existingKeyHint', 'Ya hay una clave guardada. Déjalo vacío para no cambiarla.') : t('config.fel.newKeyHint', 'Ingresa la clave proporcionada por tu certificador.')}>
-                  <SecretInput mono
-                    value={config.felKey ?? ''}
-                    onChange={(e) => set('felKey', e.target.value)}
-                    placeholder={config.hasFelKey ? '••••••••••••••••' : t('config.fel.pasteKeyPlaceholder', 'Pegar clave API aquí')} />
-                </Field>
-                <Field label={t('config.fel.endpoint', 'Endpoint API')} span={2} hint={t('config.fel.endpointHint', 'URL del servicio de certificación del proveedor.')}>
-                  <input className="field-input mono" value={config.felEndpoint} onChange={e => set('felEndpoint', e.target.value)} />
-                </Field>
+                {fel.provider === 'digifact' && (
+                  <>
+                    <Field label={t('config.fel.environment', 'Ambiente')}>
+                      <Autocomplete value={fel.environment}
+                        onChange={(id) => setF('environment', id == null ? 'pruebas' : String(id))}
+                        options={[
+                          { id: 'pruebas', name: t('config.fel.sandbox', 'Pruebas (sandbox)') },
+                          { id: 'produccion', name: t('config.fel.production', 'Producción') },
+                        ]}
+                        allowClear={false}
+                        emptyText={t('common.noMatches', 'Sin coincidencias')}
+                        aria-label={t('config.fel.environment', 'Ambiente')} />
+                    </Field>
+                    <Field label={t('config.fel.felUser', 'Usuario FEL')}
+                      hint={felInfo.issuerNit
+                        ? t('config.fel.userHint', 'Se autentica como GT.{{nit}}.{{usuario}}', { nit: rellenar12(felInfo.issuerNit), usuario: fel.username || 'USUARIO' })
+                        : t('config.fel.noIssuerNit', 'Falta el NIT de la empresa en la pestaña Empresa: Digifact lo pide para autenticar.')}>
+                      <input className="field-input mono" autoComplete="username" placeholder="USER_TEST"
+                        value={fel.username} onChange={(e) => setF('username', e.target.value)} />
+                    </Field>
+                    <Field label={t('config.fel.password', 'Contraseña')}
+                      hint={felInfo.hasPassword
+                        ? t('config.fel.existingPasswordHint', 'Ya hay una contraseña guardada. Déjalo vacío para no cambiarla.')
+                        : t('config.fel.newPasswordHint', 'La que te entregó Digifact para este ambiente.')}>
+                      <SecretInput mono
+                        value={fel.password}
+                        onChange={(e) => setF('password', e.target.value)}
+                        placeholder={felInfo.hasPassword ? '••••••••••••' : ''} />
+                    </Field>
+                  </>
+                )}
                 <Field label={t('config.fel.series', 'Serie activa')}>
                   <input className="field-input mono" value={config.felSeries} onChange={e => set('felSeries', e.target.value)} maxLength={5} />
                 </Field>
@@ -645,6 +736,29 @@ export default function Config({ pushToast }) {
                     onChange={e => set('annulMaxHours', e.target.value.replace(/[^0-9]/g, ''))} maxLength={4} />
                 </Field>
               </Section>
+
+              {/* Autentica contra Digifact con lo guardado, sin certificar nada.
+                  Sin esto, la primera noticia de una contraseña mala sería una
+                  consulta de NIT que no responde. */}
+              {fel.provider === 'digifact' && (
+                <div className="mail-test">
+                  <Button type="button" icon="bolt" onClick={probarFel} disabled={probandoFel}>
+                    {probandoFel ? t('config.fel.testing', 'Probando…') : t('config.fel.test', 'Probar conexión')}
+                  </Button>
+                  {felSinGuardar && (
+                    <span className="mail-test-result is-warn">
+                      <Icon name="info" size={15} />
+                      {t('config.fel.testUnsaved', 'Se prueba la configuración guardada. Hay cambios sin guardar que no entran en la prueba.')}
+                    </span>
+                  )}
+                  {pruebaFel && (
+                    <span className={`mail-test-result ${pruebaFel.ok ? 'is-ok' : 'is-fail'}`}>
+                      <Icon name={pruebaFel.ok ? 'check' : 'alert'} size={15} />
+                      {pruebaFel.message}
+                    </span>
+                  )}
+                </div>
+              )}
 
               <Section title={t('config.fel.issuerTitle', 'Datos del emisor (SAT)')} icon="shield">
                 <Field label={t('config.fel.satCategory', 'Categoría SAT')}>

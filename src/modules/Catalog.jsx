@@ -255,7 +255,7 @@ function CategoryModal({ category, initialParentId, categories, onClose, onSave 
   const submit = async () => {
     if (!name.trim()) return;
     setSaving(true);
-    await onSave({ name: name.trim(), icon: category?.icon || null, parentId: parentId === '' ? null : Number(parentId) });
+    await onSave({ name: name.trim(), icon: category?.icon || null, color: category?.color || null, parentId: parentId === '' ? null : Number(parentId) });
     setSaving(false);
   };
   return <div className="modal-overlay" onClick={onClose}><div className="modal catalog-category-modal" onClick={(event) => event.stopPropagation()}><div className="modal-head"><div><h3>{category ? 'Renombrar carpeta' : 'Nueva carpeta'}</h3><div className="body-small muted">Las carpetas pueden anidarse y moverse con drag-and-drop.</div></div><Button type="button" variant="ghost" iconOnly icon="x" onClick={onClose} /></div><div className="modal-body"><div className="field"><label>Nombre *</label><input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej. Herrajes" /></div><div className="field" style={{ marginTop: 12 }}><label>Carpeta padre</label><Autocomplete value={parentId} onChange={setParentId} options={categories.filter((item) => !blocked.has(String(item.id))).map((item) => ({ id: item.id, name: categoryPath(categories, item.id) }))} placeholder="Sin padre · Raíz" emptyText="Ninguna carpeta disponible" aria-label="Carpeta padre" /></div></div><div className="modal-foot"><Button type="button" onClick={onClose}>Cancelar</Button><Button type="button" variant="accent" icon="check" onClick={submit} disabled={!name.trim() || saving}>{saving ? 'Guardando…' : 'Guardar carpeta'}</Button></div></div></div>;
@@ -463,7 +463,7 @@ export default function CatalogModule({ pushToast }) {
     if (currentId === targetId) return false;
     setBusy(true);
     try {
-      await updateCategory(category.id, { name: category.name, icon: category.icon || null, parentId: targetId });
+      await updateCategory(category.id, { name: category.name, icon: category.icon || null, color: category.color || null, parentId: targetId });
       await reloadCategories();
       setSelectedCategoryId(category.id);
       pushToast?.('Carpeta movida', 'success');

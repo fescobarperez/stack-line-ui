@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { sectionsInPlan, screenEnabled, moduleEnabled } from '../lib/modules.js';
 import Icon from './Icon.jsx';
 import {
-  PERM_SECTIONS, ACTIONS, PRESETS, aplicarPreset, PERM_IDS,
+  PERM_SECTIONS, ACTIONS, PRESETS, aplicarPreset, idsOf,
 } from '../lib/permissions.js';
 
 /** Casilla de tres estados: marcada, indeterminada o vacía. */
@@ -29,12 +29,14 @@ function Casilla({ estado, onChange, title }) {
   );
 }
 
-export default function PermissionMatrix({ matriz, onChange, readOnly = false }) {
+// `sections`: el catálogo del ERP (usePermissionCatalog); sin él, PERM_SECTIONS.
+export default function PermissionMatrix({ matriz, onChange, readOnly = false, sections = PERM_SECTIONS }) {
   const { t } = useTranslation();
   const [abiertas, setAbiertas] = useState(() => new Set());
+  const ids = idsOf(sections);
 
   // Solo las opciones del plan de la empresa: lo que no contrató no se asigna.
-  const idsPlan = PERM_IDS.filter((id) => screenEnabled(id));
+  const idsPlan = ids.filter((id) => screenEnabled(id));
   const visibles = idsPlan.filter((id) => matriz[id]?.ver).length;
 
   const estadoSeccion = (items, accion) => {
@@ -83,7 +85,7 @@ export default function PermissionMatrix({ matriz, onChange, readOnly = false })
             <span className="perm-presets-label">{t('users.startFrom', 'Partir de')}</span>
             {PRESETS.filter((p) => !p.module || moduleEnabled(p.module)).map((p) => (
               <button key={p.id} type="button" className="perm-preset"
-                onClick={() => onChange(aplicarPreset(p))}>
+                onClick={() => onChange(aplicarPreset(p, ids))}>
                 {p.label}
               </button>
             ))}
@@ -96,7 +98,7 @@ export default function PermissionMatrix({ matriz, onChange, readOnly = false })
         {ACTIONS.map((a) => <span key={a} className="perm-col">{a}</span>)}
       </div>
 
-      {sectionsInPlan(PERM_SECTIONS).map(({ section, items }) => {
+      {sectionsInPlan(sections).map(({ section, items }) => {
         const abierta = abiertas.has(section);
         const ids = items.filter((i) => !i.exento).map((i) => i.id);
         const conVer = ids.filter((id) => matriz[id]?.ver).length;

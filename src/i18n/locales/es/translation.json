@@ -349,7 +349,20 @@
       "short": "Faltan {{amount}} por asignar a una forma de pago",
       "over": "Las formas de pago pasan el total por {{amount}} (el vuelto no es un pago)",
       "cashReceived": "Efectivo recibido ({{amount}} en efectivo)"
-    }
+    },
+    "newClient": "Cliente nuevo",
+    "newClientHint": "Se registra al emitir la venta.",
+    "newClientOpen": "Registrar cliente nuevo",
+    "newClientNit": "NIT o CUI",
+    "newClientName": "Nombre",
+    "newClientAddress": "Dirección",
+    "newClientAddressPh": "Ciudad",
+    "newClientUse": "Usar en la venta",
+    "newClientNameRequired": "Escribe el nombre del cliente.",
+    "newClientExists": "Ya hay un cliente con ese NIT:",
+    "newClientUseExisting": "Usar ese cliente",
+    "newClientPending": "nuevo, se registra al cobrar",
+    "newClientFailed": "No se pudo registrar el cliente: "
   },
   "billing": {
     "title": "Facturación",
@@ -486,7 +499,8 @@
       "address": "Dirección fiscal",
       "regime": "Régimen fiscal",
       "category": "Categoría SAT",
-      "establishment": "Establecimiento"
+      "establishment": "Establecimiento",
+      "noProvider": "Sin certificador (simulado)"
     }
   },
   "inventory": {
@@ -954,6 +968,48 @@
       "suppliers": "Proveedores",
       "categories": "Categorías",
       "taxes": "Impuestos & SAT"
+    },
+    "iconPicker": {
+      "results": "Resultados",
+      "none": "Sin ícono",
+      "hint": "Así se verá en el punto de venta.",
+      "clear": "Quitar ícono",
+      "color": "Color de fondo",
+      "noColor": "Sin color",
+      "search": "Buscar ícono: sofá, puerta, madera…",
+      "searchLabel": "Buscar ícono",
+      "loading": "Cargando íconos…",
+      "noResults": "Ningún ícono coincide. Prueba otra palabra.",
+      "other": "Otro: un emoji o el nombre de un ícono de Material Symbols",
+      "otherLabel": "Otro ícono"
+    },
+    "iconGroups": {
+      "muebles": "Muebles y hogar",
+      "cocina": "Cocina y comedor",
+      "construccion": "Materiales y herramientas",
+      "exterior": "Casa y exterior",
+      "ninos": "Niños y bebé",
+      "ropa": "Ropa y accesorios",
+      "oficina": "Oficina y tecnología",
+      "salud": "Salud y cuidado",
+      "tienda": "Comida y tienda",
+      "general": "General"
+    },
+    "colors": {
+      "red": "Rojo",
+      "deepOrange": "Naranja oscuro",
+      "orange": "Naranja",
+      "yellow": "Amarillo",
+      "lime": "Verde lima",
+      "green": "Verde",
+      "teal": "Turquesa",
+      "lightBlue": "Celeste",
+      "blue": "Azul",
+      "indigo": "Índigo",
+      "purple": "Morado",
+      "pink": "Rosa",
+      "brown": "Café",
+      "gray": "Gris"
     }
   },
   "users": {
@@ -972,7 +1028,9 @@
       "whatsappStaff": "Atenderme por WhatsApp",
       "whatsappAlerts": "Recibir avisos de inventario por WhatsApp",
       "whatsappHint": "Si escribe al WhatsApp de la empresa, TINO lo reconoce por este número y lo atiende con sus propios permisos (si la empresa tiene un agente del personal). Los avisos de inventario salen según Configuración → Inventario."
-    }
+    },
+    "assistantRole": "TINO",
+    "assistantRoleHint": "Lo que TINO puede hacer cuando atiende a clientes por WhatsApp o la web"
   },
   "payroll": {
     "title": "Planilla",
@@ -1096,20 +1154,12 @@
       "dcExample2": "Ejemplo: sobre {{base}} en productos, cargos {{total}} y ganancia {{profit}}."
     },
     "fel": {
-      "credentialsNote": "Las credenciales FEL se almacenan cifradas. Contacta a tu certificador SAT para obtener tu clave de API.",
       "sectionTitle": "Certificador FEL (SAT Guatemala)",
       "provider": "Certificador",
-      "noProvider": "— Sin configurar —",
       "environment": "Ambiente",
       "sandbox": "Pruebas (sandbox)",
       "production": "Producción",
       "felUser": "Usuario FEL",
-      "apiKey": "Clave API / Token",
-      "existingKeyHint": "Ya hay una clave guardada. Déjalo vacío para no cambiarla.",
-      "newKeyHint": "Ingresa la clave proporcionada por tu certificador.",
-      "pasteKeyPlaceholder": "Pegar clave API aquí",
-      "endpoint": "Endpoint API",
-      "endpointHint": "URL del servicio de certificación del proveedor.",
       "series": "Serie activa",
       "resolution": "Resolución SAT",
       "annulMaxHours": "Plazo para anular (horas)",
@@ -1118,7 +1168,18 @@
       "satCategory": "Categoría SAT",
       "establishment": "Establecimiento",
       "issuerNote": "Identidad fiscal",
-      "issuerHint": "El NIT, la razón social y la dirección fiscal se editan en la pestaña Empresa; el régimen fiscal, en Impuestos."
+      "issuerHint": "El NIT, la razón social y la dirección fiscal se editan en la pestaña Empresa; el régimen fiscal, en Impuestos.",
+      "credentialsNoteDigifact": "La contraseña del certificador se guarda cifrada y nunca se vuelve a mostrar. Digifact entrega un usuario y una contraseña para pruebas y otros para producción.",
+      "noCredentialsKey": "El servidor no tiene la clave para cifrar credenciales (CREDENTIALS_KEY): no se podrá guardar la contraseña. Pídesela a quien administra el servidor.",
+      "simulated": "Sin certificador (simulado)",
+      "userHint": "Se autentica como GT.{{nit}}.{{usuario}}",
+      "noIssuerNit": "Falta el NIT de la empresa en la pestaña Empresa: Digifact lo pide para autenticar.",
+      "password": "Contraseña",
+      "existingPasswordHint": "Ya hay una contraseña guardada. Déjalo vacío para no cambiarla.",
+      "newPasswordHint": "La que te entregó Digifact para este ambiente.",
+      "test": "Probar conexión",
+      "testing": "Probando…",
+      "testUnsaved": "Se prueba la configuración guardada. Hay cambios sin guardar que no entran en la prueba."
     },
     "taxes": {
       "sectionTitle": "Configuración de impuestos (Guatemala)",
@@ -3056,5 +3117,14 @@
     "yes": "Sí: pasa al carnet del paciente",
     "hint": "Al cerrar los insumos de una cita se anota sola en el carnet del paciente, con su lote y vencimiento.",
     "hintLots": "Al cerrar los insumos de una cita se anota sola en el carnet del paciente. Conviene manejarla con lote y vencimiento, para que el carnet diga cuál se aplicó."
+  },
+  "nit": {
+    "checking": "Consultando la SAT…",
+    "matches": "Nombre según la SAT",
+    "satName": "SAT:",
+    "useName": "Usar este nombre",
+    "notFound": "La SAT no tiene registrado ese NIT.",
+    "invalid": "NIT o CUI inválido: revisa el dígito verificador.",
+    "error": "No se pudo consultar la SAT; escribe el nombre a mano."
   }
 }

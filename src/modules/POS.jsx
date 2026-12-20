@@ -2,6 +2,7 @@
 // Data-driven: productos/categorías reales; el cobro crea una venta real
 // (POST /api/sales) contra la caja abierta y descuenta stock en el backend.
 import Icon from '../components/Icon.jsx';
+import CategoryIcon from '../components/CategoryIcon.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Button from '../components/Button.jsx';
 import { applyPromotions } from '../api/marketing.js';
@@ -13,7 +14,9 @@ import useAuthorization from '../hooks/useAuthorization.js';
 import AuthorizationDialog from '../components/AuthorizationDialog.jsx';
 import SaleReceiptDialog from '../components/SaleTicket.jsx';
 import { createSale } from '../api/pos.js';
-import { listClients } from '../api/partners.js';
+import { listClients, createClient } from '../api/partners.js';
+import { useConsultaNit, NitHint } from '../components/NitLookup.jsx';
+import { esConsumidorFinal, identificacionValida, normalizarNit, pareceNumero } from '../lib/nit.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import React, { useState as useStatePOS, useMemo as useMemoPOS, useEffect as useEffectPOS, useRef as useRefPOS } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -219,6 +222,19 @@ function POSModule({ pushToast }) {
       pushToast && pushToast('Algún producto no existe en el catálogo real', 'danger');
       return;
     }
+    // El cliente capturado en el POS se registra ahora, al emitir: si la
+    // venta no se hace, no queda un cliente a medias. Ya con id, un reintento
+    // no lo duplica.
+    let clientId = client.id ?? null;
+    if (client.nuevo) {
+      try {
+        clientId = await registrarClienteNuevo(client, t);
+        setClient((c) => ({ ...c, id: clientId, nuevo: false }));
+      } catch (err) {
+        pushToast && pushToast(t('pos.newClientFailed', 'No se pudo registrar el cliente: ') + err.message, 'danger');
+        return;
+      }
+    }
     try {
       const sale = await createSale({
         branchId: openRegister.branchId,
@@ -226,7 +242,7 @@ function POSModule({ pushToast }) {
         // Una sola forma sin referencia va como siempre; dividida o con
         // autorización, en `payments` (el backend valida que sumen el total).
         ...pagoDeVenta(pagos, total),
-        clientId: client.id ?? null,
+        clientId,
         discountTotal: descManual,
         authorizationId: authId,
         items,
@@ -385,6 +401,7 @@ function POSModule({ pushToast }) {
         <div className="pos-cats">
           {CATEGORIES.map(c => (
             <button key={c.id} className={`pos-cat ${cat === c.id ? 'active' : ''}`} onClick={() => setCat(c.id)}>
+              <CategoryIcon value={c.icon} color={c.color} size={24} />
               {c.name}
             </button>
           ))}
@@ -451,7 +468,8 @@ function POSModule({ pushToast }) {
           <span className="pos-client-av" aria-hidden="true"><Icon name="user" size={18} /></span>
           <span className="pos-client-txt">
             <span className="nm">{client.name}</span>
-            <span className="sub">NIT {client.nit} · {client.type}</span>
+            <span className="sub">NIT {client.nit} · {client.type}{client.nuevo
+              ? ` · ${t('pos.newClientPending', 'nuevo, se registra al cobrar')}` : ''}</span>
           </span>
           <span className="pos-link">{t('pos.changeClient', 'Cambiar')}</span>
         </button>
@@ -693,19 +711,96 @@ function clienteCF(t) {
   return { id: null, name: t('pos.clientTypes.cf', 'Consumidor final'), nit: 'CF', type: t('pos.clientTypes.cf', 'Consumidor final') };
 }
 
+/** Tipos de cliente: la etiqueta que se ve y el valor que guarda el catálogo, en el mismo orden. */
+function tiposCliente(t) {
+  return [
+    { etiqueta: t('pos.clientTypes.cf', 'Consumidor final'), codigo: 'CF' },
+    { etiqueta: t('pos.clientTypes.retail', 'Minorista'), codigo: 'minorista' },
+    { etiqueta: t('pos.clientTypes.wholesale', 'Mayorista'), codigo: 'mayorista' },
+    { etiqueta: t('pos.clientTypes.exempt', 'Exento'), codigo: 'exento' },
+  ];
+}
+
+/**
+ * Registra en el catálogo el cliente que se capturó en el POS. Se llama al
+ * emitir la venta, no al elegirlo: si la venta no se hace, no queda un
+ * cliente a medias. Devuelve su id.
+ */
+export async function registrarClienteNuevo(cliente, t) {
+  const tipo = tiposCliente(t).find((x) => x.etiqueta === cliente.type);
+  const creado = await createClient({
+    name: cliente.name.trim(),
+    nit: cliente.nit && cliente.nit !== 'CF' ? cliente.nit : null,
+    address: cliente.address?.trim() || null,
+    clientType: tipo?.codigo || 'CF',
+    creditLimit: 0, paymentTerms: 0, status: 'active',
+  });
+  return creado.id;
+}
+
+const formularioVacio = { name: '', nit: '', address: '' };
+/** Lo buscado pasa al campo que corresponde: un número al NIT, lo demás al nombre. */
+const formularioDesde = (texto) => (pareceNumero(texto)
+  ? { ...formularioVacio, nit: texto.trim() }
+  : { ...formularioVacio, name: texto.trim() });
+
 // ── Elegir cliente ───────────────────────────────────────────────────────────
-// Busca en el catálogo de clientes (por nombre o NIT) o vuelve a consumidor
-// final. El tipo de cliente decide qué promociones aplican.
-function ClientDialog({ current, touchMode, onClose, onSelect }) {
+// Primero busca en los clientes registrados (por nombre o NIT). Si no está,
+// abre un formulario corto (nombre, NIT, dirección) y el cliente se registra
+// al emitir la venta. El tipo de cliente decide qué promociones aplican.
+export function ClientDialog({ current, touchMode, onClose, onSelect }) {
   const { t } = useTranslation();
   const [q, setQ] = useStatePOS('');
   const [rows, setRows] = useStatePOS([]);
   const [loading, setLoading] = useStatePOS(false);
+  // Texto cuya respuesta ya llegó: «sin coincidencias» se dice solo entonces,
+  // no mientras la búsqueda todavía no sale (el aviso parpadeaba).
+  const [buscado, setBuscado] = useStatePOS('');
   const [tipo, setTipo] = useStatePOS(current.type);
-  const tipos = [
-    t('pos.clientTypes.cf', 'Consumidor final'), t('pos.clientTypes.retail', 'Minorista'),
-    t('pos.clientTypes.wholesale', 'Mayorista'), t('pos.clientTypes.exempt', 'Exento'),
-  ];
+  const tipos = tiposCliente(t).map((x) => x.etiqueta);
+
+  // Cliente nuevo: se abre solo cuando la búsqueda no encuentra a nadie, o a
+  // mano con «Registrar cliente nuevo». Si ya se había capturado uno, vuelve.
+  const [abrirNuevo, setAbrirNuevo] = useStatePOS(!!current.nuevo);
+  const [nuevo, setNuevo] = useStatePOS(() => (current.nuevo
+    ? { name: current.name, nit: current.nit === 'CF' ? '' : current.nit, address: current.address || '' }
+    : formularioVacio));
+  const tocado = useRefPOS(!!current.nuevo);
+  const nombreAuto = useRefPOS('');
+  const [errorNuevo, setErrorNuevo] = useStatePOS('');
+  const [existente, setExistente] = useStatePOS(null);
+  const [validando, setValidando] = useStatePOS(false);
+  const { resultado: sat, consultar: consultarSat } = useConsultaNit();
+
+  const sinCoincidencias = !loading && q.trim().length >= 2 && buscado === q.trim() && rows.length === 0;
+  const verNuevo = abrirNuevo || sinCoincidencias;
+
+  const setN = (k, v) => {
+    tocado.current = true;
+    setErrorNuevo('');
+    setExistente(null);
+    setNuevo((f) => ({ ...f, [k]: v }));
+  };
+
+  // Lo que dice la SAT llena el nombre solo si está vacío o lo había puesto
+  // ella misma: lo que el cajero escribió no se pisa.
+  const consultarNitNuevo = async (nit) => {
+    const r = await consultarSat(nit);
+    if (r?.estado !== 'ENCONTRADO' || !r.nombre) return;
+    setNuevo((f) => {
+      if (f.name.trim() && f.name !== nombreAuto.current) return f;
+      nombreAuto.current = r.nombre;
+      return { ...f, name: r.nombre };
+    });
+  };
+
+  // Mientras el cajero no toque el formulario, sigue a lo que va buscando.
+  useEffectPOS(() => {
+    if (!sinCoincidencias || tocado.current) return;
+    const f = formularioDesde(q);
+    setNuevo(f);
+    if (f.nit) consultarNitNuevo(f.nit);
+  }, [sinCoincidencias, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffectPOS(() => {
     const texto = q.trim();
@@ -716,10 +811,38 @@ function ClientDialog({ current, touchMode, onClose, onSelect }) {
       listClients({ search: texto, size: 8 })
         .then((r) => { if (vivo) setRows(Array.isArray(r) ? r : (r?.content ?? [])); })
         .catch(() => { if (vivo) setRows([]); })
-        .finally(() => { if (vivo) setLoading(false); });
+        .finally(() => { if (vivo) { setLoading(false); setBuscado(texto); } });
     }, 250);
     return () => { vivo = false; clearTimeout(h); };
   }, [q]);
+
+  const usarExistente = (c) => onSelect({ id: c.id, name: c.name, nit: c.nit || 'CF', type: tipo });
+
+  const usarNuevo = async () => {
+    const name = nuevo.name.trim();
+    const nit = normalizarNit(nuevo.nit);
+    if (!name) { setErrorNuevo(t('pos.newClientNameRequired', 'Escribe el nombre del cliente.')); return; }
+    if (nit && !identificacionValida(nit)) {
+      setErrorNuevo(t('nit.invalid', 'NIT o CUI inválido: revisa el dígito verificador.'));
+      return;
+    }
+    // Antes de capturarlo como nuevo, que no exista ya con ese NIT (la
+    // búsqueda pudo haber sido por nombre).
+    if (nit && !esConsumidorFinal(nit)) {
+      setValidando(true);
+      try {
+        const r = await listClients({ search: nit, size: 5 });
+        const lista = Array.isArray(r) ? r : (r?.content ?? []);
+        const igual = lista.find((c) => normalizarNit(c.nit) === nit);
+        if (igual) { setExistente(igual); return; }
+      } catch { /* sin red: que lo intente al cobrar */ } finally { setValidando(false); }
+    }
+    onSelect({
+      id: null, nuevo: true, name,
+      nit: nit && !esConsumidorFinal(nit) ? nit : 'CF',
+      address: nuevo.address.trim(), type: tipo,
+    });
+  };
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -729,7 +852,7 @@ function ClientDialog({ current, touchMode, onClose, onSelect }) {
           <button className="icon-btn" onClick={onClose} aria-label={t('common.close', 'Cerrar')}><Icon name="x" /></button>
         </div>
         <div className="modal-body">
-          <button type="button" className={`pos-client-opt${current.id == null ? ' on' : ''}`} onClick={() => onSelect({ ...clienteCF(t), type: tipo })}>
+          <button type="button" className={`pos-client-opt${current.id == null && !current.nuevo ? ' on' : ''}`} onClick={() => onSelect({ ...clienteCF(t), type: tipo })}>
             <Icon name="user" size={18} />
             <span><strong>{t('pos.clientTypes.cf', 'Consumidor final')}</strong><span className="sub">NIT CF</span></span>
           </button>
@@ -740,17 +863,62 @@ function ClientDialog({ current, touchMode, onClose, onSelect }) {
           </div>
           <div className="pos-client-list">
             {loading && <div className="muted pos-client-hint">{t('common.loading', 'Cargando…')}</div>}
-            {!loading && q.trim().length >= 2 && rows.length === 0 && (
+            {sinCoincidencias && (
               <div className="muted pos-client-hint">{t('pos.clientNone', 'Sin clientes con ese nombre o NIT')}</div>
             )}
             {rows.map((c) => (
               <button key={c.id} type="button" className={`pos-client-opt${current.id === c.id ? ' on' : ''}`}
-                onClick={() => onSelect({ id: c.id, name: c.name, nit: c.nit || 'CF', type: tipo })}>
+                onClick={() => usarExistente(c)}>
                 <Icon name="user" size={18} />
                 <span><strong>{c.name}</strong><span className="sub">NIT {c.nit || 'CF'}</span></span>
               </button>
             ))}
+            {!verNuevo && rows.length > 0 && (
+              <button type="button" className="pos-link pos-client-new-open" onClick={() => { setAbrirNuevo(true); if (!tocado.current) setNuevo(formularioDesde(q)); }}>
+                <Icon name="plus" size={16} />{t('pos.newClientOpen', 'Registrar cliente nuevo')}
+              </button>
+            )}
           </div>
+
+          {verNuevo && (
+            <section className="pos-client-new" aria-label={t('pos.newClient', 'Cliente nuevo')}>
+              <div className="pos-client-new-head">
+                <strong>{t('pos.newClient', 'Cliente nuevo')}</strong>
+                <span className="muted">{t('pos.newClientHint', 'Se registra al emitir la venta.')}</span>
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="pos-nuevo-nit">{t('pos.newClientNit', 'NIT o CUI')}</label>
+                <input id="pos-nuevo-nit" className="field-input mono" placeholder="CF" value={nuevo.nit}
+                  onChange={(e) => setN('nit', e.target.value)} onBlur={() => consultarNitNuevo(nuevo.nit)} />
+                <NitHint resultado={sat} nombreActual={nuevo.name}
+                  onUsar={(nombre) => { nombreAuto.current = nombre; setN('name', nombre); }} />
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="pos-nuevo-nombre">{t('pos.newClientName', 'Nombre')}</label>
+                <input id="pos-nuevo-nombre" className="field-input" value={nuevo.name} onChange={(e) => setN('name', e.target.value)} />
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="pos-nuevo-dir">{t('pos.newClientAddress', 'Dirección')}</label>
+                <input id="pos-nuevo-dir" className="field-input" placeholder={t('pos.newClientAddressPh', 'Ciudad')}
+                  value={nuevo.address} onChange={(e) => setN('address', e.target.value)} />
+              </div>
+              {errorNuevo && <div className="nit-hint error" role="alert">{errorNuevo}</div>}
+              {existente && (
+                <div className="nit-hint info" role="status">
+                  <span>{t('pos.newClientExists', 'Ya hay un cliente con ese NIT:')} <strong>{existente.name}</strong></span>
+                  <button type="button" className="nit-hint-use" onClick={() => usarExistente(existente)}>
+                    {t('pos.newClientUseExisting', 'Usar ese cliente')}
+                  </button>
+                </div>
+              )}
+              <div className="pos-client-new-foot">
+                <Button variant="accent" icon="check" onClick={usarNuevo} disabled={validando}>
+                  {t('pos.newClientUse', 'Usar en la venta')}
+                </Button>
+              </div>
+            </section>
+          )}
+
           <div className="field pos-client-type">
             <label>{t('pos.clientType', 'Tipo de cliente (para promociones)')}</label>
             <div className="pos-seg wide">
@@ -762,7 +930,7 @@ function ClientDialog({ current, touchMode, onClose, onSelect }) {
         </div>
         <div className="modal-foot">
           <Button onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button variant="accent" onClick={() => onSelect({ ...current, type: tipo })}>{t('pos.keepClient', 'Usar este tipo')}</Button>
+          <Button onClick={() => onSelect({ ...current, type: tipo })}>{t('pos.keepClient', 'Usar este tipo')}</Button>
         </div>
       </div>
     </div>

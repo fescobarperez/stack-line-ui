@@ -8,6 +8,7 @@ import StatCard from '../components/StatCard.jsx';
 import { userInitials } from '../lib/userInitials.js';
 import { initPerms, permsToMatrix, matrixToPerms, normalizarMatriz } from '../lib/permissions.js';
 import PermissionMatrix from '../components/PermissionMatrix.jsx';
+import { usePermissionCatalog } from '../hooks/usePermissionCatalog.js';
 import { useUsers, useRoles, useBranches } from '../hooks/useMasters.js';
 import { createUser, updateUser, createRole, updateRole } from '../api/security.js';
 import { statusPayload } from '../lib/users.js';
@@ -55,6 +56,8 @@ export default function Users({ pushToast }) {
   const [editingRole, setEditingRole] = useState(null);
   const [roleForm, setRoleForm] = useState(initRoleForm());
   const [rolePerms, setRolePerms] = useState(initPerms);
+  // Las opciones de la matriz salen del catálogo del ERP.
+  const permCatalog = usePermissionCatalog();
 
   // ── Usuarios: filtrado ───────────────────────────────────────────────────
   const filteredUsers = useMemo(() => {
@@ -166,14 +169,14 @@ export default function Users({ pushToast }) {
   const openCreateRole = () => {
     setEditingRole(null);
     setRoleForm(initRoleForm());
-    setRolePerms(initPerms());
+    setRolePerms(initPerms(permCatalog.ids));
     setShowRoleModal(true);
   };
 
   const openEditRole = (r) => {
     setEditingRole(r);
     setRoleForm({ name: r.name, desc: r.desc });
-    setRolePerms(permsToMatrix(r.perms));
+    setRolePerms(permsToMatrix(r.perms, permCatalog.ids));
     setShowRoleModal(true);
   };
 
@@ -184,7 +187,7 @@ export default function Users({ pushToast }) {
       description: roleForm.desc,
       // Se normaliza antes de persistir: un rol con «crear» pero sin «ver»
       // no se puede cumplir y solo confunde a quien lo lea después.
-      permissions: matrixToPerms(normalizarMatriz(rolePerms)),
+      permissions: matrixToPerms(normalizarMatriz(rolePerms, permCatalog.ids), permCatalog.ids),
     };
     try {
       if (editingRole) await updateRole(editingRole.id, payload);
@@ -197,7 +200,7 @@ export default function Users({ pushToast }) {
     }
   };
 
-  const matrixForRole = selectedRole ? permsToMatrix(selectedRole.perms) : initPerms();
+  const matrixForRole = selectedRole ? permsToMatrix(selectedRole.perms, permCatalog.ids) : initPerms(permCatalog.ids);
 
   return (
     <div className="page">
@@ -374,6 +377,11 @@ export default function Users({ pushToast }) {
                           <div className="row gap-8">
                             <Icon name="shield" size={13} style={{ color: 'var(--accent)', flexShrink: 0 }} />
                             <span style={{ fontWeight: 500 }}>{r.name}</span>
+                            {r.assistant && (
+                              <span className="badge-m3 info" title={t('users.assistantRoleHint', 'Lo que TINO puede hacer cuando atiende a clientes por WhatsApp o la web')}>
+                                {t('users.assistantRole', 'TINO')}
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="muted">{r.desc}</td>
@@ -445,7 +453,7 @@ export default function Users({ pushToast }) {
             </div>
             {selectedRole ? (
               <div className="card-body">
-                <PermissionMatrix matriz={matrixForRole} onChange={() => {}} readOnly />
+                <PermissionMatrix matriz={matrixForRole} onChange={() => {}} readOnly sections={permCatalog.sections} />
               </div>
             ) : (
               <div className="empty card-body">{t('users.selectRoleToView', 'Selecciona un rol para ver sus permisos')}</div>
@@ -643,7 +651,7 @@ export default function Users({ pushToast }) {
               <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10, fontFamily: 'var(--font-mono)' }}>
                 {t('users.permissionsMatrix', 'Matriz de permisos')}
               </div>
-              <PermissionMatrix matriz={rolePerms} onChange={setRolePerms} />
+              <PermissionMatrix matriz={rolePerms} onChange={setRolePerms} sections={permCatalog.sections} />
             </div>
             <div className="modal-foot">
               <Button onClick={() => setShowRoleModal(false)}>{t('common.cancel', 'Cancelar')}</Button>

@@ -13,6 +13,12 @@ export const ACTIONS = ['ver', 'crear', 'editar', 'eliminar'];
 /**
  * Las opciones del menú agrupadas por sección, en el mismo orden.
  *
+ * La matriz de Usuarios y roles ya no se arma con esta lista sino con el
+ * catálogo del ERP (`GET /api/auth/permission-catalog`, ver
+ * `usePermissionCatalog`). Esta queda para el menú, `canView` y el árbol de
+ * Mantenimiento, y de respaldo si el ERP no responde: debe tener las mismas
+ * claves que el catálogo del ERP (PermissionCatalog.SECTIONS).
+ *
  * `exento: true` = visible siempre, sin permiso. Solo el Dashboard: sin él un
  * usuario entra a una pantalla vacía y no sabe qué hacer.
  *
@@ -100,8 +106,42 @@ export const PERM_IDS = PERM_ITEMS.map(i => i.id);
 export const labelOf = (id) =>
   PERM_SECTIONS.flatMap(s => s.items).find(i => i.id === id)?.label || id;
 
-export const initPerms = () =>
-  Object.fromEntries(PERM_IDS.map(id => [id, { ver: false, crear: false, editar: false, eliminar: false }]));
+/**
+ * El catálogo del ERP en la forma de PERM_SECTIONS: `{ section, code, items:
+ * [{ id, label, exento }] }`. Devuelve null si no trae nada usable, para que
+ * quien lo use se quede con PERM_SECTIONS.
+ */
+export const catalogToSections = (catalog) => {
+  const secciones = (Array.isArray(catalog?.sections) ? catalog.sections : [])
+    .map((s) => ({
+      section: s?.label || s?.code || '',
+      code: s?.code || '',
+      items: (Array.isArray(s?.items) ? s.items : [])
+        .filter((i) => i && typeof i.key === 'string' && i.key)
+        .map((i) => ({ id: i.key, label: i.label || i.key, ...(i.exempt ? { exento: true } : {}) })),
+    }))
+    .filter((s) => s.items.length > 0);
+  return secciones.length ? secciones : null;
+};
+
+/** Los ids que se controlan en unas secciones (sin los exentos). */
+export const idsOf = (sections) =>
+  sections.flatMap((s) => s.items.filter((i) => !i.exento).map((i) => i.id));
+
+/** Claves que están en el catálogo del ERP y no en el menú, y al revés. */
+export const diferenciasConMenu = (sections) => {
+  const erp = new Set(idsOf(sections));
+  const menu = new Set(PERM_IDS);
+  return {
+    soloErp: [...erp].filter((id) => !menu.has(id)),
+    soloMenu: [...menu].filter((id) => !erp.has(id)),
+  };
+};
+
+// Las funciones de la matriz reciben los ids del catálogo (`ids`); sin ellos
+// usan los de PERM_SECTIONS.
+export const initPerms = (ids = PERM_IDS) =>
+  Object.fromEntries(ids.map(id => [id, { ver: false, crear: false, editar: false, eliminar: false }]));
 
 /**
  * Nombres del esquema anterior y las opciones que cubría cada uno.
@@ -147,10 +187,10 @@ const CODIGOS_CORTOS = {
   'tkt:r':   [['billing', ['ver']]],
 };
 
-export const permsToMatrix = (perms = []) => {
-  const m = initPerms();
+export const permsToMatrix = (perms = [], ids = PERM_IDS) => {
+  const m = initPerms(ids);
   if (perms.includes('*')) {
-    PERM_IDS.forEach(id => ACTIONS.forEach(a => { m[id][a] = true; }));
+    ids.forEach(id => ACTIONS.forEach(a => { m[id][a] = true; }));
     return m;
   }
   perms.forEach(p => {
@@ -170,11 +210,11 @@ export const permsToMatrix = (perms = []) => {
   return m;
 };
 
-export const matrixToPerms = (matrix) => {
-  const todo = PERM_IDS.every(id => ACTIONS.every(a => matrix[id]?.[a]));
+export const matrixToPerms = (matrix, ids = PERM_IDS) => {
+  const todo = ids.every(id => ACTIONS.every(a => matrix[id]?.[a]));
   if (todo) return ['*'];
   const out = [];
-  PERM_IDS.forEach(id => ACTIONS.forEach(a => {
+  ids.forEach(id => ACTIONS.forEach(a => {
     if (matrix[id]?.[a]) out.push(`${id}|${a}`);
   }));
   return out;
@@ -185,9 +225,9 @@ export const matrixToPerms = (matrix) => {
  * Se limpian al guardar para no dejar roles con «crear factura pero no ver
  * Facturación», que no se puede cumplir y confunde a quien lo lea después.
  */
-export const normalizarMatriz = (matrix) => {
+export const normalizarMatriz = (matrix, ids = PERM_IDS) => {
   const out = {};
-  PERM_IDS.forEach(id => {
+  ids.forEach(id => {
     const p = matrix[id] || {};
     out[id] = p.ver
       ? { ver: true, crear: !!p.crear, editar: !!p.editar, eliminar: !!p.eliminar }
@@ -223,8 +263,8 @@ export const PRESETS = [
     total: ['clinical_record', 'agenda', 'salud_supplies'], ver: ['patients'] },
 ];
 
-export const aplicarPreset = (preset) => {
-  const m = initPerms();
+export const aplicarPreset = (preset, ids = PERM_IDS) => {
+  const m = initPerms(ids);
   preset.ver.forEach(id => { if (m[id]) m[id].ver = true; });
   preset.total.forEach(id => {
     if (m[id]) ACTIONS.forEach(a => { m[id][a] = true; });

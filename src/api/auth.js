@@ -42,6 +42,9 @@ function toSession({ token, user, enabledModules }, companyCode) {
   };
 }
 
+/** El catálogo de permisos del ERP: acciones y opciones del menú por sección. */
+export const getPermissionCatalog = () => api.get('/api/auth/permission-catalog');
+
 export async function login({ companyCode, email, password }) {
   const code = companyCode.trim().toUpperCase();
   const res = await api.post('/api/auth/login', { companyCode: code, email: email.trim(), password });

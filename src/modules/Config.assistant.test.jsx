@@ -20,6 +20,11 @@ vi.mock('../api/wave2.js', () => ({
   testMailSettings: vi.fn(),
 }));
 vi.mock('../api/inventory.js', () => ({ testInventoryWhatsapp: vi.fn() }));
+vi.mock('../api/fel.js', () => ({
+  getFelSettings: vi.fn(() => Promise.resolve(null)),
+  saveFelSettings: vi.fn(() => Promise.resolve({})),
+  testFelSettings: vi.fn(),
+}));
 vi.mock('../components/StockLocationsManager.jsx', () => ({ default: () => null }));
 
 import Config from './Config.jsx';
