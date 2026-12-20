@@ -16,6 +16,8 @@ export const CARDS = {
   ENVIADA: 'quote_sent',
   /** Compra leída de la foto de una factura: en revisión, registrada o descartada. */
   COMPRA: 'purchase_preview',
+  /** Operación que propuso TINO (cobro, ajuste, traslado…): se confirma con un botón en el chat. */
+  ESCRITURA: 'write_confirm',
 };
 
 const panelVacio = () => ({ products: null, customer: null, quote: null, sent: null, pdfUrl: null, purchase: null });
@@ -84,6 +86,8 @@ function aplicarTarjeta(s, ev, avisar) {
       return { ...s, panel: { ...s.panel, quote: data, sent: null } };
     case CARDS.ENVIADA:
       return agregarMensaje({ ...s, panel: { ...s.panel, sent: data } }, { role: 'notice', data });
+    case CARDS.ESCRITURA:
+      return aplicarEscritura(s, data);
     case CARDS.COMPRA:
       // Descartada: sale del panel (el texto del turno ya lo dice).
       return { ...s, panel: { ...s.panel, purchase: data.status === 'discarded' ? null : data } };
@@ -91,6 +95,27 @@ function aplicarTarjeta(s, ev, avisar) {
       avisar('tarjeta', ev.card);
       return s;
   }
+}
+
+/**
+ * La tarjeta de una operación propuesta vive en el chat, no en el panel: es
+ * una pregunta al usuario en el hilo. Una propuesta nueva deja «ya no
+ * vigente» a la que seguía esperando (el agente solo guarda una); las demás
+ * llegadas actualizan, por id, la tarjeta que ya está en el hilo.
+ */
+function aplicarEscritura(s, data) {
+  if (data.status === 'pending') {
+    const messages = s.messages.map((m) => (m.role === 'confirm' && m.data?.status === 'pending'
+      ? { ...m, data: { ...m.data, status: 'expired' } }
+      : m));
+    return agregarMensaje({ ...s, messages }, { role: 'confirm', data });
+  }
+  return {
+    ...s,
+    messages: s.messages.map((m) => (m.role === 'confirm' && m.data?.id === data.id
+      ? { ...m, data: { ...m.data, status: data.status, message: data.message ?? null, reference: data.reference ?? null } }
+      : m)),
+  };
 }
 
 function avisoDesconocido(clase, nombre) {

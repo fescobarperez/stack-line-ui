@@ -5368,6 +5368,22 @@ table.tbl tfoot td {
   color: var(--md-sys-color-on-error-container);
 }
 
+/* Operación propuesta por TINO: se confirma aquí, en el hilo. */
+.assistant-write { margin-left: 32px; }
+.assistant-write-card { flex: 1; min-width: 0; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.assistant-write-fields { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.assistant-write-fields dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.assistant-write-label { color: var(--md-sys-color-on-surface-variant); }
+.assistant-write-lines {
+  list-style: none; margin: 0; padding: 8px 0 0;
+  display: flex; flex-direction: column; gap: 4px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+.assistant-write-total { padding-top: 8px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.assistant-write-note { margin: 0; color: var(--md-sys-color-on-surface-variant); }
+.assistant-write-error { margin: 0; color: var(--md-sys-color-error); }
+.assistant-write-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
 /* ── Pie: sugerencias y campo ── */
 .assistant-foot {
   display: flex; flex-direction: column; gap: 12px;

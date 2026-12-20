@@ -1042,7 +1042,14 @@
   },
   "audit": {
     "title": "Audit log",
-    "searchPlaceholder": "User, action, module…"
+    "searchPlaceholder": "User, action, module…",
+    "viaTino": "Via TINO",
+    "origin": "Source",
+    "allOrigins": "All sources",
+    "onlyTino": "TINO only",
+    "manual": "On screen",
+    "tinoConversation": "TINO conversation",
+    "tinoTool": "TINO tool"
   },
   "config": {
     "menuTitle": "Sections",
@@ -1381,6 +1388,18 @@
       "createdProducts": "New products",
       "taxes": "Taxes",
       "createdHint": "New products have no sale price yet and are pending review in Inventory."
+    },
+    "write": {
+      "pending": "Pending",
+      "done": "Recorded",
+      "cancelled": "Cancelled",
+      "failed": "Not recorded",
+      "expired": "No longer valid",
+      "products": "Products",
+      "total": "Total",
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "reference": "Document"
     }
   },
   "changeRequests": {

@@ -77,7 +77,7 @@ export default function ChatColumn({
   subirImagen = subirAdjunto, prepararArchivo = prepararAdjunto,
 }) {
   const { t, i18n } = useTranslation();
-  const { state, enviarTexto, reintentar } = conversacion;
+  const { state, enviarTexto, enviarAccion, reintentar } = conversacion;
   const [texto, setTexto] = useState('');
   const lista = useRef(null);
   const campo = useRef(null);
@@ -273,7 +273,8 @@ export default function ChatColumn({
 
       <div className="assistant-messages" ref={lista} role="log" aria-live="polite">
         {state.messages.map((m) => (
-          <MessageBubble key={m.id} mensaje={m} estadoAvatar={m.id === ultimoBot && !state.pending ? tino : 'idle'} />
+          <MessageBubble key={m.id} mensaje={m} estadoAvatar={m.id === ultimoBot && !state.pending ? tino : 'idle'}
+            onAccion={enviarAccion} deshabilitado={state.pending} />
         ))}
         {state.pending && <TypingBubble />}
         {state.error && <ErrorBubble tipo={state.error} onReintentar={reintentar} />}

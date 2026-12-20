@@ -17,6 +17,7 @@ const MODULE_LABEL = {
   purchases: 'Compras', cash: 'Caja', clients: 'Clientes',
   users: 'Usuarios', config: 'Configuración', accounting: 'Contabilidad',
   transfers: 'Transferencias', cxc: 'CxC', cxp: 'CxP', auth: 'Sistema',
+  quotes: 'Cotizaciones', patients: 'Pacientes', agenda: 'Agenda', projects: 'Proyectos', salud: 'Salud',
 };
 const MODULE_ICON = {
   pos: 'pos', billing: 'receipt', inventory: 'box', purchases: 'truck',
@@ -33,6 +34,8 @@ const ACTION_LABEL = {
   user_updated: 'Usuario modificado', config_changed: 'Configuración modificada',
   transfer_created: 'Traslado creado', journal_created: 'Partida contable',
   cxc_payment: 'Cobro CxC', cxp_payment: 'Pago CxP',
+  // Lo que anota el ERP de las escrituras de TINO: la acción del permiso.
+  crear: 'Creación', editar: 'Modificación', eliminar: 'Eliminación',
 };
 const SEVERITY_CLASS = { info: 'info', success: 'success', warning: 'warning', danger: 'danger' };
 const SEVERITY_LABEL = { info: 'Info', success: 'OK', warning: 'Aviso', danger: 'Crítico' };
@@ -47,6 +50,8 @@ function mapEntry(r) {
     module: r.module, action: r.action, severity: r.severity || 'info',
     description: r.description, entity: r.entityRef,
     branch: r.branchId ? `#${r.branchId}` : '—', ip: r.ipAddress || '—',
+    // Lo hizo TINO (con el token de la persona) y en qué conversación.
+    viaAgent: Boolean(r.viaAgent), conversation: r.agentConversation || null, tool: r.agentTool || null,
   };
 }
 
@@ -56,6 +61,7 @@ export default function Audit() {
   const [filterModule,  setFilterModule]  = useState('all');
   const [filterUser,    setFilterUser]    = useState('all');
   const [filterSeverity,setFilterSeverity]= useState('all');
+  const [filterOrigin,  setFilterOrigin]  = useState('all');
   const [selected,      setSelected]      = useState(null);
   const [log, setLog] = useState([]);
   const [source, setSource] = useState('');
@@ -90,12 +96,14 @@ export default function Audit() {
     if (filterModule   !== 'all' && e.module   !== filterModule)   return false;
     if (filterUser     !== 'all' && e.userId    !== filterUser)     return false;
     if (filterSeverity !== 'all' && e.severity  !== filterSeverity) return false;
+    if (filterOrigin === 'tino' && !e.viaAgent) return false;
+    if (filterOrigin === 'manual' && e.viaAgent) return false;
     if (search) {
       const q = search.toLowerCase();
       if (!e.user.toLowerCase().includes(q) && !e.description.toLowerCase().includes(q) && !(e.entity || '').toLowerCase().includes(q)) return false;
     }
     return true;
-  }), [log, search, filterModule, filterUser, filterSeverity]);
+  }), [log, search, filterModule, filterUser, filterSeverity, filterOrigin]);
 
   const uniqueUsers   = useMemo(() => [...new Set(log.filter(e => e.userId).map(e => ({ id: e.userId, name: e.user })).map(JSON.stringify))].map(JSON.parse), [log]);
   const uniqueModules = useMemo(() => [...new Set(log.map(e => e.module))], [log]);
@@ -168,6 +176,13 @@ export default function Audit() {
           allowClear={false}
           emptyText="Sin coincidencias"
           aria-label="Severidad" />
+        <Autocomplete value={filterOrigin}
+          onChange={(id) => setFilterOrigin(id == null || id === '' ? 'all' : String(id))}
+          options={[{ id: 'all', name: t('audit.allOrigins', 'Todo origen') },
+            { id: 'tino', name: t('audit.onlyTino', 'Solo TINO') },
+            { id: 'manual', name: t('audit.manual', 'En pantalla') }]}
+          allowClear={false} emptyText={t('common.noResults', 'Sin coincidencias')}
+          aria-label={t('audit.origin', 'Origen')} />
       </div>
 
       {/* Tabla de log */}
@@ -199,7 +214,9 @@ export default function Audit() {
                 </td>
                 <td>
                   <div style={{ fontSize: 13, fontWeight: 500 }}>{entry.user}</div>
-                  <div className="muted" style={{ fontSize: 11 }}>{entry.role}</div>
+                  {entry.viaAgent
+                    ? <span className="pill info" title={t('audit.viaTino', 'Vía TINO')}>{t('audit.viaTino', 'Vía TINO')}</span>
+                    : <div className="muted" style={{ fontSize: 11 }}>{entry.role}</div>}
                 </td>
                 <td className="hide-tablet">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -235,7 +252,11 @@ export default function Audit() {
               <button className="icon-btn" aria-label={t('common.close', 'Cerrar')} onClick={() => setSelected(null)}><Icon name="close" /></button>
             </div>
             <div className="drawer-body detail-grid">
-              <DetailRow label={t('common.user', 'Usuario')}    value={`${selected.user} · ${selected.role}`} />
+              <DetailRow label={t('common.user', 'Usuario')}    value={selected.role ? `${selected.user} · ${selected.role}` : selected.user} />
+              <DetailRow label={t('audit.origin', 'Origen')}
+                value={selected.viaAgent ? t('audit.viaTino', 'Vía TINO') : t('audit.manual', 'En pantalla')} />
+              {selected.conversation && <DetailRow label={t('audit.tinoConversation', 'Conversación de TINO')} value={`#${selected.conversation}`} mono />}
+              {selected.tool && <DetailRow label={t('audit.tinoTool', 'Herramienta de TINO')} value={selected.tool} mono />}
               <DetailRow label={t('audit.module', 'Módulo')}     value={MODULE_LABEL[selected.module] || selected.module} />
               <DetailRow label={t('audit.action', 'Acción')}     value={ACTION_LABEL[selected.action] || selected.action} />
               <DetailRow label={t('common.description', 'Descripción')} value={selected.description} />

@@ -5,6 +5,7 @@ import Button from '../components/Button.jsx';
 import Icon from '../components/Icon.jsx';
 import TinoMark from './TinoMark.jsx';
 import TinoCharacter from './TinoCharacter.jsx';
+import WriteConfirmCard from './WriteConfirmCard.jsx';
 
 /**
  * Avatar de 24 px. Muestra la expresión que le toca pero NO se anima: el gesto
@@ -14,9 +15,24 @@ function Avatar({ estado = 'idle' }) {
   return <TinoMark state={estado} size={24} container animated={false} className="assistant-mini-avatar" />;
 }
 
-/** Mensaje del usuario, del asistente o confirmación de una acción. */
-export default function MessageBubble({ mensaje, estadoAvatar }) {
+/**
+ * Mensaje del usuario, del asistente, confirmación de una acción u operación
+ * propuesta por TINO (con sus botones; `onAccion` los envía como acción).
+ */
+export default function MessageBubble({ mensaje, estadoAvatar, onAccion, deshabilitado }) {
   const { t } = useTranslation();
+
+  if (mensaje.role === 'confirm') {
+    const id = mensaje.data?.id;
+    return (
+      <WriteConfirmCard
+        tarjeta={mensaje.data}
+        deshabilitado={deshabilitado || !onAccion}
+        onConfirmar={() => onAccion?.('escritura_confirmar', { id })}
+        onCancelar={() => onAccion?.('escritura_cancelar', { id })}
+      />
+    );
+  }
 
   if (mensaje.role === 'user') {
     const imagenes = mensaje.images ?? [];
