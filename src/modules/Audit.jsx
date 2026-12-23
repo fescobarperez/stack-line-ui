@@ -5,7 +5,7 @@ import Icon from '../components/Icon.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { listAuditLog } from '../api/wave2.js';
 import { useTranslation } from 'react-i18next';
-import { hoyISO } from '../lib/fechas.js';
+import { fechaHoraISO, hoyISO } from '../lib/fechas.js';
 
 const Q = v => `Q ${v.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -18,11 +18,13 @@ const MODULE_LABEL = {
   users: 'Usuarios', config: 'Configuración', accounting: 'Contabilidad',
   transfers: 'Transferencias', cxc: 'CxC', cxp: 'CxP', auth: 'Sistema',
   quotes: 'Cotizaciones', patients: 'Pacientes', agenda: 'Agenda', projects: 'Proyectos', salud: 'Salud',
+  authorizations: 'Autorizaciones',
 };
 const MODULE_ICON = {
   pos: 'pos', billing: 'receipt', inventory: 'box', purchases: 'truck',
   cash: 'cash', clients: 'user', users: 'users', config: 'bolt',
   accounting: 'receipt', transfers: 'transfer', cxc: 'card', cxp: 'card', auth: 'lock',
+  authorizations: 'shield',
 };
 const ACTION_LABEL = {
   login: 'Inicio de sesión', logout: 'Cierre de sesión', login_failed: 'Acceso fallido',
@@ -36,15 +38,14 @@ const ACTION_LABEL = {
   cxc_payment: 'Cobro CxC', cxp_payment: 'Pago CxP',
   // Lo que anota el ERP de las escrituras de TINO: la acción del permiso.
   crear: 'Creación', editar: 'Modificación', eliminar: 'Eliminación',
+  solicitar: 'Solicitud de autorización', retirar: 'Solicitud retirada',
 };
 const SEVERITY_CLASS = { info: 'info', success: 'success', warning: 'warning', danger: 'danger' };
 const SEVERITY_LABEL = { info: 'Info', success: 'OK', warning: 'Aviso', danger: 'Crítico' };
 
-const TODAY_DATE = hoyISO();
-
 // Backend AuditLog → forma que usa el componente.
 function mapEntry(r) {
-  const ts = r.occurredAt ? new Date(r.occurredAt).toISOString().replace('T', ' ').slice(0, 19) : '';
+  const ts = r.occurredAt ? fechaHoraISO(r.occurredAt) : '';
   return {
     id: r.id, ts, userId: r.userId, user: r.userName || 'Sistema', role: '',
     module: r.module, action: r.action, severity: r.severity || 'info',
@@ -80,7 +81,8 @@ export default function Audit() {
   }, []);
 
   // Stats
-  const todayEntries    = log.filter(e => e.ts.startsWith(TODAY_DATE));
+  const hoy             = hoyISO();
+  const todayEntries    = log.filter(e => e.ts.startsWith(hoy));
   const todayCount      = todayEntries.length;
   const activeUsers     = new Set(todayEntries.filter(e => e.userId).map(e => e.userId)).size;
   const alertCount      = log.filter(e => e.severity === 'danger').length;
@@ -215,7 +217,7 @@ export default function Audit() {
                 <td>
                   <div style={{ fontSize: 13, fontWeight: 500 }}>{entry.user}</div>
                   {entry.viaAgent
-                    ? <span className="pill info" title={t('audit.viaTino', 'Vía TINO')}>{t('audit.viaTino', 'Vía TINO')}</span>
+                    ? <span className="badge-m3 info" title={t('audit.viaTino', 'Vía TINO')}>{t('audit.viaTino', 'Vía TINO')}</span>
                     : <div className="muted" style={{ fontSize: 11 }}>{entry.role}</div>}
                 </td>
                 <td className="hide-tablet">

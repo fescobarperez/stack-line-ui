@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  estadoFel, filtrarVentas, indicadores, libroCsv, libroDeVentas, mesesConDte, unirVentasYFel,
+  certificadosEl, diaDte, estadoFel, filtrarVentas, indicadores, libroCsv, libroDeVentas, mesesConDte, unirVentasYFel,
 } from './billing.js';
 
 const SALES = [
@@ -61,6 +61,25 @@ describe('facturación unificada', () => {
     expect(libroDeVentas(docs, '2026-11').map((d) => d.id)).toEqual([9, 10]);
     expect(libroDeVentas(docs, '2026-10')).toEqual([]);
     expect(mesesConDte(docs)).toEqual(['2026-11']);
+  });
+
+  it('lo emitido de noche cuenta en el día y el mes de aquí, no en los de UTC', () => {
+    // 30 de noviembre a las 20:00 de aquí: en Guatemala ya es diciembre en UTC.
+    const noche = new Date(2026, 10, 30, 20, 0, 0).toISOString();
+    const manana = new Date(2026, 11, 1, 9, 0, 0).toISOString();
+    const docs = [
+      { id: 1, status: 'autorizado', issuedAt: noche, certifiedAt: noche, total: 10 },
+      { id: 2, status: 'autorizado', issuedAt: manana, certifiedAt: manana, total: 20 },
+      { id: 3, status: 'autorizado', certifiedAt: null },
+    ];
+    expect(diaDte(docs[0])).toBe('2026-11-30');
+    expect(libroDeVentas(docs, '2026-11').map((d) => d.id)).toEqual([1]);
+    expect(libroDeVentas(docs, '2026-12').map((d) => d.id)).toEqual([2]);
+    expect(mesesConDte(docs)).toEqual(['2026-12', '2026-11']);
+    expect(libroCsv(libroDeVentas(docs, '2026-11'))).toContain('1,2026-11-30,FACT');
+    expect(certificadosEl(docs, '2026-11-30')).toBe(1);
+    expect(certificadosEl(docs, '2026-12-01')).toBe(1);
+    expect(diaDte(docs[2])).toBe('');
   });
 
   it('el CSV del libro trae encabezado, filas y totales', () => {

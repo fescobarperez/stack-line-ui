@@ -1,5 +1,6 @@
 // Facturación unificada (ventas + FEL): formas de los datos y cálculos, sin
 // React, para probarlos solos.
+import { fechaISO, hoyISO } from './fechas.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -8,6 +9,20 @@ export const fechaCorta = (iso) => {
   const d = new Date(iso);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+
+/**
+ * El día (YYYY-MM-DD) en que se emitió un DTE, en hora local. El backend manda
+ * el instante en UTC: cortar el texto pasaba al día siguiente —y el último día
+ * del mes, al libro del mes siguiente— lo facturado después de las 18:00.
+ */
+export const diaDte = (d) => {
+  const iso = d?.issuedAt || d?.certifiedAt;
+  return iso ? fechaISO(iso) : '';
+};
+
+/** Cuántos DTE se certificaron hoy (día local). */
+export const certificadosEl = (felDocs = [], dia = hoyISO()) =>
+  felDocs.filter((d) => d.certifiedAt && fechaISO(d.certifiedAt) === dia).length;
 
 /** Estado FEL de una venta: none (sin DTE), certified, annulled u other. */
 export function estadoFel(fel) {
@@ -98,13 +113,13 @@ export function indicadores(rows) {
 export function libroDeVentas(felDocs = [], mes = null) {
   return felDocs
     .filter((d) => estadoFel(d) === 'certified' && String(d.dteType || 'FACT').toUpperCase() !== 'NCRE')
-    .filter((d) => !mes || String(d.issuedAt || d.certifiedAt || '').slice(0, 7) === mes)
+    .filter((d) => !mes || diaDte(d).slice(0, 7) === mes)
     .sort((a, b) => String(a.issuedAt || '').localeCompare(String(b.issuedAt || '')));
 }
 
 /** Meses con DTE, el más reciente primero. */
 export const mesesConDte = (felDocs = []) =>
-  [...new Set(felDocs.map((d) => String(d.issuedAt || d.certifiedAt || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+  [...new Set(felDocs.map((d) => diaDte(d).slice(0, 7)).filter(Boolean))].sort().reverse();
 
 /** El libro en CSV (separado por comas, UTF-8 con BOM para que Excel respete las tildes). */
 export function libroCsv(docs) {
@@ -115,7 +130,7 @@ export function libroCsv(docs) {
   const num = (n) => Number(n || 0).toFixed(2);
   const filas = [['No.', 'Fecha', 'Tipo', 'Serie', 'Número', 'UUID', 'NIT receptor', 'Receptor', 'Afecto', 'Exento', 'IVA', 'Total']];
   docs.forEach((d, i) => filas.push([
-    i + 1, String(d.issuedAt || '').slice(0, 10), d.dteType || 'FACT', d.series || '', d.number || '', d.uuid || '',
+    i + 1, diaDte(d), d.dteType || 'FACT', d.series || '', d.number || '', d.uuid || '',
     d.receptorNit || 'CF', d.receptorName || '', num(d.taxableAmount), num(d.exemptAmount), num(d.tax), num(d.total),
   ]));
   const tot = (k) => num(docs.reduce((a, d) => a + Number(d[k] || 0), 0));

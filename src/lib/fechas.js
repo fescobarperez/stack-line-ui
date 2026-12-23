@@ -18,6 +18,13 @@ export function fechaISO(d) {
   return `${f.getFullYear()}-${pad(f.getMonth() + 1)}-${pad(f.getDate())}`;
 }
 
+/** Un instante como YYYY-MM-DD HH:mm:ss en hora local. */
+export function fechaHoraISO(d) {
+  const f = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(f.getTime())) return '';
+  return `${fechaISO(f)} ${pad(f.getHours())}:${pad(f.getMinutes())}:${pad(f.getSeconds())}`;
+}
+
 /** Hoy como YYYY-MM-DD en hora local. */
 export function hoyISO() {
   return fechaISO(new Date());

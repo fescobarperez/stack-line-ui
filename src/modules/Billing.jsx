@@ -27,7 +27,7 @@ import { sessionCompany } from '../api/auth.js';
 import { screenEnabled } from '../lib/modules.js';
 import { descargarBlob, nombreTipo } from '../lib/saleTicket.js';
 import {
-  fechaCorta, filtrarVentas, indicadores, libroCsv, libroDeVentas, mesesConDte, unirVentasYFel,
+  certificadosEl, diaDte, fechaCorta, filtrarVentas, indicadores, libroCsv, libroDeVentas, mesesConDte, unirVentasYFel,
 } from '../lib/billing.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -344,7 +344,7 @@ function BillingModule({ pushToast }) {
 
   const libroColumns = [
     { key: 'no', header: 'No.', mono: true, width: 64, card: 'hide', hideOnTablet: true, render: (_d, i) => String(i + 1).padStart(3, '0') },
-    { key: 'issuedAt', header: t('common.date', 'Fecha'), mono: true, render: (d) => String(d.issuedAt || '').slice(0, 10) },
+    { key: 'issuedAt', header: t('common.date', 'Fecha'), mono: true, render: (d) => diaDte(d) },
     { key: 'number', header: t('billing.book.seriesNumber', 'Serie-Número'), mono: true, card: 'title', render: (d) => `${d.series}-${d.number}` },
     { key: 'uuid', header: 'UUID', mono: true, card: 'hide', hideOnTablet: true, render: (d) => (d.uuid ? `${d.uuid.slice(0, 8)}…` : '—') },
     { key: 'receptorNit', header: t('billing.book.nit', 'NIT receptor'), mono: true, hideOnTablet: true },
@@ -360,8 +360,7 @@ function BillingModule({ pushToast }) {
   };
 
   const ajustes = datos.settings;
-  const hoy = new Date().toISOString().slice(0, 10);
-  const certificadosHoy = datos.felDocs.filter((d) => String(d.certifiedAt || '').slice(0, 10) === hoy).length;
+  const certificadosHoy = certificadosEl(datos.felDocs);
   const plazo = ajustes['fel.annul_max_hours'];
 
   const tabs = [
