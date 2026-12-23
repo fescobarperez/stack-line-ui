@@ -113,6 +113,13 @@ export default function AssistantWidget({ cliente, pushToast, cargarAjustes, sub
         confirmLabel: t('assistant.discardConfirm', 'Descartar y empezar'),
       });
       if (!ok) return;
+    } else if (conversacion.hayEnEspera) {
+      const ok = await confirm({
+        title: t('assistant.discardTitle', '¿Empezar una nueva conversación?'),
+        message: t('assistant.discardAwaitingMessage', 'Hay operaciones esperando autorización y solo se registran desde esta conversación. Si ya no las necesita, cancele antes la solicitud en su tarjeta.'),
+        confirmLabel: t('assistant.discardAwaitingConfirm', 'Empezar de todos modos'),
+      });
+      if (!ok) return;
     }
     conversacion.nueva();
   };

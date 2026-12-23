@@ -30,6 +30,7 @@ export default function MessageBubble({ mensaje, estadoAvatar, onAccion, deshabi
         deshabilitado={deshabilitado || !onAccion}
         onConfirmar={() => onAccion?.('escritura_confirmar', { id })}
         onCancelar={() => onAccion?.('escritura_cancelar', { id })}
+        onSolicitar={() => onAccion?.('escritura_solicitar', { id })}
       />
     );
   }

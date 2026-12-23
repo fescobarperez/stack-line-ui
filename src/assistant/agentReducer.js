@@ -97,25 +97,39 @@ function aplicarTarjeta(s, ev, avisar) {
   }
 }
 
+/** Propuestas que todavía dependen de un botón; el agente solo guarda una. */
+const PROPUESTAS = ['pending', 'needs_auth'];
+
 /**
  * La tarjeta de una operación propuesta vive en el chat, no en el panel: es
- * una pregunta al usuario en el hilo. Una propuesta nueva deja «ya no
- * vigente» a la que seguía esperando (el agente solo guarda una); las demás
- * llegadas actualizan, por id, la tarjeta que ya está en el hilo.
+ * una pregunta al usuario en el hilo. El agente manda dos cosas:
+ *
+ *  - La tarjeta completa (trae `title`): entra al final del hilo. Si ya estaba,
+ *    porque se volvió a pedir una que espera autorización, se mueve ahí en vez
+ *    de duplicarse. Una propuesta nueva deja «ya no vigente» a la que seguía
+ *    sin resolver; las que esperan autorización no se tocan.
+ *  - Solo el estado: actualiza, por id, la tarjeta que ya está en el hilo.
  */
 function aplicarEscritura(s, data) {
-  if (data.status === 'pending') {
-    const messages = s.messages.map((m) => (m.role === 'confirm' && m.data?.status === 'pending'
+  const esEsta = (m) => m.role === 'confirm' && m.data?.id === data.id;
+  if (!data.title) {
+    return { ...s, messages: s.messages.map((m) => (esEsta(m) ? { ...m, data: fundir(m.data, data) } : m)) };
+  }
+  const anterior = s.messages.find(esEsta)?.data;
+  const esPropuesta = PROPUESTAS.includes(data.status);
+  const messages = s.messages.filter((m) => !esEsta(m)).map((m) => (
+    esPropuesta && m.role === 'confirm' && PROPUESTAS.includes(m.data?.status)
       ? { ...m, data: { ...m.data, status: 'expired' } }
       : m));
-    return agregarMensaje({ ...s, messages }, { role: 'confirm', data });
-  }
-  return {
-    ...s,
-    messages: s.messages.map((m) => (m.role === 'confirm' && m.data?.id === data.id
-      ? { ...m, data: { ...m.data, status: data.status, message: data.message ?? null, reference: data.reference ?? null } }
-      : m)),
-  };
+  return agregarMensaje({ ...s, messages }, { role: 'confirm', data: fundir(anterior, data) });
+}
+
+/** El estado nuevo manda; de la autorización se conserva lo que no repite (el tope). */
+function fundir(antes, data) {
+  const authorization = antes?.authorization || data.authorization
+    ? { authorization: { ...antes?.authorization, ...data.authorization } }
+    : {};
+  return { ...antes, message: null, reference: null, ...data, ...authorization };
 }
 
 function avisoDesconocido(clase, nombre) {
@@ -179,3 +193,7 @@ export const hayCompraEnRevision = (state) => state.panel.purchase?.status === '
 
 /** Hay una cotización armada que todavía no se envió. */
 export const hayBorradorSinEnviar = (state) => Boolean(state.panel.quote && !state.panel.sent);
+
+/** Hay operaciones de TINO esperando autorización: solo se registran desde esta conversación. */
+export const hayEsperandoAutorizacion = (state) =>
+  state.messages.some((m) => m.role === 'confirm' && m.data?.status === 'awaiting_auth');

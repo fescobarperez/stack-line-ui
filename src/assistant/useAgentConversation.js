@@ -8,7 +8,9 @@ import { useTranslation } from 'react-i18next';
 import { agentClient, armarTurno } from '../api/agent.js';
 import { uuid } from '../lib/uuid.js';
 import { MIME_PDF, imagenesDelTurno } from './adjuntos.js';
-import { agentReducer, estadoInicial, hayBorradorSinEnviar, hayCompraEnRevision } from './agentReducer.js';
+import {
+  agentReducer, estadoInicial, hayBorradorSinEnviar, hayCompraEnRevision, hayEsperandoAutorizacion,
+} from './agentReducer.js';
 
 export const CLAVE_CONVERSACION = 'maya_assistant_conversation';
 
@@ -120,5 +122,6 @@ export function useAgentConversation({ cliente = agentClient } = {}) {
     cancelarConfirmacion: () => dispatch({ type: 'cancelarConfirmacion' }),
     hayBorrador: hayBorradorSinEnviar(state),
     hayCompra: hayCompraEnRevision(state),
+    hayEnEspera: hayEsperandoAutorizacion(state),
   };
 }

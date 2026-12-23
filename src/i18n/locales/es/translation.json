@@ -1399,8 +1399,29 @@
       "total": "Total",
       "cancel": "Cancelar",
       "confirm": "Confirmar",
-      "reference": "Documento"
-    }
+      "reference": "Documento",
+      "needsAuth": "Necesita autorización",
+      "needsAuthHint": "TINO no puede registrarla solo. Nivel que la autoriza: {{level}}.",
+      "limitHint": "Tope de TINO: {{limit}}.",
+      "requestAuth": "Pedir autorización",
+      "awaitingAuth": "Esperando autorización",
+      "awaitingHint": "Solicitud #{{id}} en Autorizaciones. Nivel que la autoriza: {{level}}.",
+      "authUnknown": "No se pudo consultar la solicitud #{{id}}. Se intentará de nuevo.",
+      "withdraw": "Cancelar solicitud",
+      "register": "Registrar",
+      "authApproved": "Autorizada",
+      "authApprovedBy": "{{name}} autorizó la solicitud #{{id}}. Falta registrarla.",
+      "authApprovedHint": "La solicitud #{{id}} está autorizada. Falta registrarla.",
+      "authRejected": "Rechazada",
+      "authRejectedBy": "{{name}} rechazó la solicitud #{{id}}. No se registró nada.",
+      "authRejectedHint": "La solicitud #{{id}} fue rechazada. No se registró nada.",
+      "authReason": "Motivo",
+      "authCancelled": "Solicitud cancelada",
+      "authCancelledHint": "La solicitud #{{id}} se canceló. No se registró nada.",
+      "authClose": "Entendido"
+    },
+    "discardAwaitingMessage": "Hay operaciones esperando autorización y solo se registran desde esta conversación. Si ya no las necesita, cancele antes la solicitud en su tarjeta.",
+    "discardAwaitingConfirm": "Empezar de todos modos"
   },
   "changeRequests": {
     "missing": {

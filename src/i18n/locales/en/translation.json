@@ -1399,8 +1399,29 @@
       "total": "Total",
       "cancel": "Cancel",
       "confirm": "Confirm",
-      "reference": "Document"
-    }
+      "reference": "Document",
+      "needsAuth": "Needs authorization",
+      "needsAuthHint": "TINO cannot record it alone. Level that authorizes it: {{level}}.",
+      "limitHint": "TINO limit: {{limit}}.",
+      "requestAuth": "Request authorization",
+      "awaitingAuth": "Awaiting authorization",
+      "awaitingHint": "Request #{{id}} is in Authorizations. Level that authorizes it: {{level}}.",
+      "authUnknown": "Request #{{id}} could not be checked. It will be tried again.",
+      "withdraw": "Withdraw request",
+      "register": "Record",
+      "authApproved": "Authorized",
+      "authApprovedBy": "{{name}} authorized request #{{id}}. It still has to be recorded.",
+      "authApprovedHint": "Request #{{id}} is authorized. It still has to be recorded.",
+      "authRejected": "Rejected",
+      "authRejectedBy": "{{name}} rejected request #{{id}}. Nothing was recorded.",
+      "authRejectedHint": "Request #{{id}} was rejected. Nothing was recorded.",
+      "authReason": "Reason",
+      "authCancelled": "Request withdrawn",
+      "authCancelledHint": "Request #{{id}} was withdrawn. Nothing was recorded.",
+      "authClose": "Got it"
+    },
+    "discardAwaitingMessage": "There are operations awaiting authorization and they can only be recorded from this conversation. If you no longer need them, withdraw the request on its card first.",
+    "discardAwaitingConfirm": "Start anyway"
   },
   "changeRequests": {
     "missing": {
