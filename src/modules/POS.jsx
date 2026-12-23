@@ -166,7 +166,9 @@ function POSModule({ pushToast }) {
   const change      = parseFloat(cashGiven || 0) - efectivoACobrar;
   const totalItems  = cart.reduce((s, i) => s + i.qty, 0);
 
-  const { require: requireAuth, prompt: authPrompt } = useAuthorization();
+  const { require: requireAuth, prompt: authPrompt, conservar: conservarAuth, olvidar: olvidarAuth } = useAuthorization();
+  // Carrito vacío: esa venta terminó o se abandonó, y con ella su autorización.
+  useEffectPOS(() => { if (!cart.length) olvidarAuth(); }, [cart.length, olvidarAuth]);
 
   const handleCharge = async () => {
     if (!cart.length) return;
@@ -189,7 +191,10 @@ function POSModule({ pushToast }) {
           branchId: openRegister.branchId,
           amount: descManual,
           percent: Number(descManualPct.toFixed(3)),
-          payload: { items: cart.length, subtotal, descManual },
+          payload: {
+            items: cart.length, subtotal, descManual, cliente: client.name,
+            lineas: cart.map((i) => ({ producto: i.name, cantidad: i.qty, precio: i.price })),
+          },
           reference: openRegister.id ? `TURNO-${openRegister.id}` : null,
         });
         if (!auth.granted) {
@@ -199,6 +204,8 @@ function POSModule({ pushToast }) {
           return;
         }
         authId = auth.id;
+        // Si la venta falla, reintentarla no vuelve a pedir la contraseña.
+        conservarAuth(auth);
       } catch (err) {
         pushToast && pushToast(err.message, 'danger');
         return;
@@ -247,6 +254,7 @@ function POSModule({ pushToast }) {
         authorizationId: authId,
         items,
       });
+      olvidarAuth();
       // El ticket lo arma el backend con los datos reales de la venta; aquí solo
       // va lo que no se guarda: con cuánto pagó en efectivo y el cambio.
       setShowReceipt({ saleId: sale.id, extras: efectivoDelTicket(pagos, total, cashGiven) });

@@ -83,7 +83,8 @@ function CostModal({ project, onDone, onClose, pushToast }) {
     if (!(amount > 0)) { pushToast?.(t('projects.amountRequired', 'Indica un monto mayor a cero'), 'danger'); return; }
     setBusy(true);
     try {
-      const auth = await authorizeIfNeeded(requireAuth, project, amount);
+      const auth = await authorizeIfNeeded(requireAuth, project, amount,
+        form.description.trim() || SOURCES[form.source]?.label);
       if (!auth.granted) {
         pushToast?.(auth.pending
           ? t('projects.authPending', 'Cargo enviado a autorización')
@@ -158,14 +159,17 @@ function CostModal({ project, onDone, onClose, pushToast }) {
  * El porcentaje se calcula igual que en el backend (ejecutado + nuevo sobre
  * contratado); el motor decide si hace falta y de qué nivel.
  */
-async function authorizeIfNeeded(requireAuth, project, amount) {
+async function authorizeIfNeeded(requireAuth, project, amount, concepto) {
   const contracted = Number(project.contracted || 0);
   if (!(contracted > 0) || !(amount > 0)) return { granted: true, id: null };
   const pct = ((Number(project.executed || 0) + amount) / contracted) * 100;
   const auth = await requireAuth({
     type: 'project_overrun',
     amount, currency: project.currency, percent: Number(pct.toFixed(3)),
-    payload: { projectId: project.id, code: project.code, amount },
+    payload: {
+      projectId: project.id, code: project.code, name: project.name, amount, concepto,
+      contracted: Number(project.contracted), executed: Number(project.executed || 0),
+    },
     reference: project.code,
   });
   return auth;
@@ -195,7 +199,8 @@ function ConsumeModal({ project, onDone, onClose, pushToast }) {
     }
     setBusy(true);
     try {
-      const auth = await authorizeIfNeeded(requireAuth, project, estimate);
+      const auth = await authorizeIfNeeded(requireAuth, project, estimate,
+        `${chosen?.name ?? ''} × ${form.quantity}`);
       if (!auth.granted) {
         pushToast?.(auth.pending
           ? t('projects.authPending', 'Consumo enviado a autorización')

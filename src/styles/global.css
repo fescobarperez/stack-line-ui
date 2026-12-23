@@ -5384,6 +5384,78 @@ table.tbl tfoot td {
 .assistant-write-error { margin: 0; color: var(--md-sys-color-error); }
 .assistant-write-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
+/* ===== Autorizaciones =====
+   Tabla: la operación en una línea y debajo el dato que la identifica. */
+.authz-type { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
+.authz-type-name { display: inline-flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.authz-reason-cell {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; max-width: 320px; overflow-wrap: anywhere;
+}
+/* El encabezado de una cifra es texto: no hereda la monoespaciada de la celda. */
+table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); letter-spacing: 0.1px; }
+.authz-error { margin: 12px 0; }
+.authz-more { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+/* Detalle. Dos tratamientos para que no se confundan: lo general es una ficha
+   compacta sobre gris (etiqueta arriba, dato abajo); lo que se autoriza es una
+   tarjeta con borde, el monto destacado y los datos en renglones. */
+.drawer.authz-drawer { width: min(560px, 100vw); }
+.authz-drawer .drawer-head { align-items: flex-start; gap: 12px; }
+.authz-flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.authz-detail { display: flex; flex-direction: column; gap: 24px; }
+.authz-section-title { margin: 0 0 8px; font: 500 14px/20px var(--font-sans); letter-spacing: .1px; }
+
+.authz-decision { display: flex; gap: 12px; padding: 16px; border-radius: var(--shape-md); }
+.authz-decision.ok { background: var(--md-sys-color-success-container); color: var(--md-sys-color-on-success-container); }
+.authz-decision.no { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.authz-decision > div { min-width: 0; }
+.authz-reason { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.authz-reason.sin-motivo { font-style: italic; }
+
+.authz-general {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px;
+  margin: 0; padding: 16px; border-radius: var(--shape-md);
+  background: var(--md-sys-color-surface-container-low);
+}
+.authz-general dt { font: 500 12px/16px var(--font-sans); letter-spacing: .5px; color: var(--muted); }
+.authz-general dd { margin: 2px 0 0; font: 400 14px/20px var(--font-sans); letter-spacing: .25px; overflow-wrap: anywhere; }
+
+.authz-body { border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--shape-md); overflow: hidden; }
+.authz-body > p { margin: 0; padding: 16px; }
+.authz-amount {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 16px; border-left: 4px solid var(--md-sys-color-primary);
+}
+.authz-fields { margin: 0; padding: 0 16px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.authz-fields > div {
+  display: flex; justify-content: space-between; gap: 16px; padding: 10px 0;
+  font: 400 14px/20px var(--font-sans); letter-spacing: .25px;
+}
+.authz-fields > div + div { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.authz-fields dt { color: var(--muted); flex: none; max-width: 50%; }
+.authz-fields dd { margin: 0; text-align: right; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.authz-lines { padding: 12px 16px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.authz-lines .label-medium { color: var(--muted); }
+.authz-lines ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.authz-lines li {
+  display: flex; gap: 12px; padding: 6px 0;
+  font: 400 14px/20px var(--font-sans); letter-spacing: .25px; font-variant-numeric: tabular-nums;
+}
+.authz-line-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.authz-line-qty { flex: none; color: var(--muted); }
+.authz-line-amount { flex: none; min-width: 88px; text-align: right; }
+
+.drawer-foot.authz-resolve { flex-direction: column; align-items: stretch; gap: 12px; }
+.authz-resolve p { margin: 0; }
+/* Teléfono: las tres cuentas en una fila, para que la lista quede a la vista. */
+@media (max-width: 599px) {
+  .stat-grid.authz-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .authz-stats .kpi { padding: 12px; }
+  .authz-stats .kpi-top { margin-bottom: 4px; }
+  .authz-stats .kpi-ic, .authz-stats .kpi-foot { display: none; }
+}
+
 /* ── Pie: sugerencias y campo ── */
 .assistant-foot {
   display: flex; flex-direction: column; gap: 12px;

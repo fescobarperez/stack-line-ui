@@ -428,7 +428,7 @@ export default function App({ session, onLogout }) {
               <button
                 className="icon-btn"
                 title={pendingAuths.length
-                  ? t('authz.pendingTitle', `Autorizaciones · ${pendingAuths.length} pendientes`)
+                  ? t('authz.pendingTitle', 'Autorizaciones · {{total}} pendientes', { total: pendingAuths.length })
                   : t('authz.title', 'Autorizaciones')}
                 aria-label={t('authz.title', 'Autorizaciones')}
                 onClick={() => navigate('/authorizations')}

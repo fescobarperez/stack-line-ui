@@ -1,8 +1,9 @@
 // Stackline — Diálogo de autorización en sitio
 //
 // Lo usa cualquier módulo junto con useAuthorization(): un superior teclea su
-// correo y contraseña sin cerrar la sesión del cajero. El diálogo no sabe qué
-// se está autorizando; solo recoge la credencial y devuelve el resultado.
+// correo y contraseña sin cerrar la sesión del cajero, y si quiere deja el
+// motivo, que queda en el portal de Autorizaciones. El diálogo no sabe qué se
+// está autorizando; solo recoge eso y devuelve el resultado.
 //
 //   const { require: requireAuth, prompt } = useAuthorization();
 //   ...
@@ -16,19 +17,21 @@ export default function AuthorizationDialog({ prompt }) {
   const { t } = useTranslation();
   const [email, setEmail]     = useState('');
   const [password, setPass]   = useState('');
+  const [motivo, setMotivo]   = useState('');
   const [error, setError]     = useState('');
   const [busy, setBusy]       = useState(false);
 
   if (!prompt) return null;
 
-  const close = () => { setEmail(''); setPass(''); setError(''); prompt.onCancel(); };
+  const limpiar = () => { setEmail(''); setPass(''); setMotivo(''); setError(''); };
+  const close = () => { limpiar(); prompt.onCancel(); };
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setError('');
     try {
-      await prompt.onSubmit(email.trim(), password);
-      setEmail(''); setPass('');
+      await prompt.onSubmit(email.trim(), password, motivo.trim());
+      limpiar();
     } catch (err) {
       // El backend explica el motivo: credencial inválida, nivel insuficiente,
       // sin alcance sobre la sucursal, o autorizarse a uno mismo.
@@ -55,14 +58,19 @@ export default function AuthorizationDialog({ prompt }) {
               </span>
             </div>
             <div className="field" style={{ marginBottom: 12 }}>
-              <label className="field-label">{t('auth.approverEmail', 'Correo del autorizador')}</label>
-              <input className="field-input" type="email" autoFocus required
+              <label className="field-label" htmlFor="auth-email">{t('auth.approverEmail', 'Correo del autorizador')}</label>
+              <input id="auth-email" className="field-input" type="email" autoFocus required
                 value={email} onChange={e => setEmail(e.target.value)} />
             </div>
-            <div className="field">
-              <label className="field-label">{t('auth.approverPassword', 'Contraseña')}</label>
-              <input className="field-input" type="password" required
+            <div className="field" style={{ marginBottom: 12 }}>
+              <label className="field-label" htmlFor="auth-password">{t('auth.approverPassword', 'Contraseña')}</label>
+              <input id="auth-password" className="field-input" type="password" required
                 value={password} onChange={e => setPass(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="auth-reason">{t('auth.reason', 'Motivo (opcional)')}</label>
+              <textarea id="auth-reason" className="field-input" rows={2}
+                value={motivo} onChange={e => setMotivo(e.target.value)} />
             </div>
             {error && (
               <div className="alert" style={{ marginTop: 12, color: 'var(--danger)' }}>

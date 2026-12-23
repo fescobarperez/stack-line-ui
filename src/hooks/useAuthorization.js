@@ -15,13 +15,27 @@
 //   // ...continuar; auth.id es la autorización para adjuntar al documento
 //
 // `dialog` es el nodo del diálogo de PIN: se monta una vez en el módulo.
-import { useCallback, useState } from 'react';
+//
+// Si la operación puede fallar después de autorizada (una venta sin
+// existencias, por ejemplo), el módulo la guarda con `conservar(auth)` y
+// reintentar lo mismo no vuelve a pedir la contraseña. Al completarse, o al
+// abandonarla, `olvidar()`: una autorización vale para una sola operación.
+import { useCallback, useRef, useState } from 'react';
 import { evaluateAuthorization, createAuthorization } from '../api/authorizations.js';
 import { usePendingAuthorizations } from './useOperations.js';
+
+// Lo que vio el superior al autorizar. Si algo de esto cambia (el monto, los
+// productos, el cliente o el nivel que se exige), ya es otra autorización.
+const claveDe = (req, nivel) => JSON.stringify([
+  req.type, req.branchId ?? null, req.amount ?? null, req.currency ?? null,
+  req.percent ?? null, req.reference ?? null, req.payload ?? null, nivel ?? null,
+]);
 
 export function useAuthorization() {
   // Solicitud en curso pendiente de credencial, con su resolve() en espera.
   const [prompt, setPrompt] = useState(null);
+  // Concedida que todavía no respalda ninguna operación: { id, clave }.
+  const sinUsar = useRef(null);
 
   const require = useCallback(async (req) => {
     const { type, branchId, amount, currency, percent, payload, reference } = req;
@@ -29,6 +43,11 @@ export function useAuthorization() {
     // 1. El consumidor nunca decide si hace falta: pregunta al motor.
     const check = await evaluateAuthorization({ type, branchId, amount, currency, percent });
     if (!check.required) return { granted: true, id: null, skipped: true };
+
+    const clave = claveDe(req, check.levelName);
+    if (sinUsar.current?.clave === clave) {
+      return { granted: true, id: sinUsar.current.id, clave, reused: true };
+    }
 
     const body = {
       type, branchId, amount, currency, percent, reference,
@@ -47,19 +66,24 @@ export function useAuthorization() {
     return new Promise((resolve) => {
       setPrompt({
         level: check.levelName,
-        onSubmit: async (email, password) => {
+        onSubmit: async (email, password, motivo) => {
           const created = await createAuthorization({
-            ...body, approverEmail: email, approverPassword: password,
+            ...body, approverEmail: email, approverPassword: password, approverComment: motivo || null,
           });
           setPrompt(null);
-          resolve({ granted: created.status === 'approved', id: created.id, request: created });
+          resolve({ granted: created.status === 'approved', id: created.id, clave, request: created });
         },
         onCancel: () => { setPrompt(null); resolve({ granted: false, cancelled: true }); },
       });
     });
   }, []);
 
-  return { require, prompt };
+  const conservar = useCallback((auth) => {
+    if (auth?.granted && auth.id && auth.clave) sinUsar.current = { id: auth.id, clave: auth.clave };
+  }, []);
+  const olvidar = useCallback(() => { sinUsar.current = null; }, []);
+
+  return { require, prompt, conservar, olvidar };
 }
 
 export default useAuthorization;

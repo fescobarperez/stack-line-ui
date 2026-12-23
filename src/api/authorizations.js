@@ -12,6 +12,10 @@ export const resolveAuthorization = (id, data) => api.post(`/api/authorizations/
 export const getAuthorization = (id) => api.get(`/api/authorizations/${id}`);
 export const listPendingAuthorizations = () => api.get('/api/authorizations/pending');
 
+/** Las ya resueltas, la más reciente primero. `status`: approved | rejected | cancelled. */
+export const listAuthorizationHistory = ({ status, page = 0, size = 50 }) =>
+  api.get(`/api/authorizations/history?status=${status}&page=${page}&size=${size}`);
+
 // Catálogo (solo lectura por ahora)
 export const listAuthLevels = () => api.get('/api/authorization-config/levels');
 export const listAuthTypes  = () => api.get('/api/authorization-config/types');
