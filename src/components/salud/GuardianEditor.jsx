@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../Button.jsx';
+import Switch from '../Switch.jsx';
 import Icon from '../Icon.jsx';
 import { listClients, createClient } from '../../api/partners.js';
 import { emptyGuardian } from '../../lib/patients.js';
@@ -144,16 +145,14 @@ export default function GuardianEditor({ guardians = [], onChange, patientClient
                 onChange={(e) => set(i, { relationship: e.target.value })} />
             </div>
             <div className="salud-checks">
-              <label className="salud-check">
-                <input type="checkbox" checked={g.legalGuardian} onChange={(e) => set(i, { legalGuardian: e.target.checked })} />
+              <Switch checked={g.legalGuardian} onChange={(v) => set(i, { legalGuardian: v })}>
                 {t('patients.guardians.legal', 'Tutor legal')}
-              </label>
-              <label className="salud-check">
-                <input type="checkbox" checked={g.payer}
-                  onChange={(e) => onChange(guardians.map((x, j) => (
-                    j === i ? { ...x, payer: e.target.checked } : (e.target.checked ? { ...x, payer: false } : x))))} />
+              </Switch>
+              <Switch checked={g.payer}
+                onChange={(v) => onChange(guardians.map((x, j) => (
+                    j === i ? { ...x, payer: v } : (v ? { ...x, payer: false } : x))))}>
                 {t('patients.guardians.payer', 'Paga y recibe la factura')}
-              </label>
+              </Switch>
             </div>
           </div>
           <Button variant="icon" icon="trash" type="button" title={t('common.remove', 'Quitar')} onClick={() => remove(i)} />

@@ -1,6 +1,7 @@
 // Foto del producto: el navegador la reduce antes de subirla, así el ERP guarda
 // ~100 KB en vez de una foto de celular de 5 MB. Se mandan dos versiones: la
 // completa (detalle) y una miniatura cuadrada (POS y listados).
+import i18n from 'i18next';
 
 export const FULL_PX = 1000;
 export const THUMB_PX = 240;
@@ -88,7 +89,7 @@ export async function prepararImagen(file) {
   if (typeof fuente.close === 'function') fuente.close();
 
   const [fb, tb] = await Promise.all([codificar(full), codificar(mini)]);
-  if (!fb || !tb) throw new Error('No se pudo procesar la imagen');
+  if (!fb || !tb) throw new Error(i18n.t('productImage.err.process', 'No se pudo procesar la imagen'));
   const [imageBase64, thumbBase64] = await Promise.all([blobABase64(fb), blobABase64(tb)]);
   return {
     upload: { imageBase64, imageMime: fb.type, thumbBase64, thumbMime: tb.type },

@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from './Button.jsx';
+import Switch from './Switch.jsx';
 import Icon from './Icon.jsx';
 import {
   createQuoteCondition, deleteQuoteCondition, listQuoteConditions, updateQuoteCondition,
@@ -142,15 +143,14 @@ export default function QuoteConditionsEditor({ pushToast }) {
                     : t('quoteConditions.bodyPlaceholder', 'Texto que sale en el PDF')}
                   value={c.body} onChange={(e) => set(i, 'body', e.target.value)} />
                 <div className="quote-condition-foot">
-                  <label className="body-small" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <input type="checkbox" checked={c.active} onChange={(e) => set(i, 'active', e.target.checked)} />
+                  <Switch checked={c.active} onChange={(v) => set(i, 'active', v)}>
                     {t('quoteConditions.active', 'Activa (sale en el PDF)')}
-                  </label>
-                  <label className="body-small" style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                  </Switch>
+                  <Switch checked={c.perQuote}
+                    onChange={(v) => set(i, 'perQuote', v)}
                     title={t('quoteConditions.perQuoteHint', 'Cada cotización nace con este texto y el asesor lo cambia en «Editar borrador».')}>
-                    <input type="checkbox" checked={Boolean(c.perQuote)} onChange={(e) => set(i, 'perQuote', e.target.checked)} />
                     {t('quoteConditions.perQuote', 'La define el asesor en cada cotización')}
-                  </label>
+                  </Switch>
                   <Button type="button" size="sm" variant={c.dirty ? 'accent' : 'outlined'} disabled={busy || !c.dirty}
                     onClick={() => guardar(i)}>
                     {c.dirty ? t('quoteConditions.save', 'Guardar') : t('quoteConditions.savedShort', 'Guardada')}

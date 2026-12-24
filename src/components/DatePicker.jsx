@@ -15,12 +15,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
+import { mesesCortos, nombreMes } from '../i18n/meses.js';
+import { useTranslation } from 'react-i18next';
 
 /** Semana de domingo a sábado, como el calendario de pared (y la vista de mes de la agenda). */
-const DIAS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+const DIAS = [[7, 'Dom'], [1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie'], [6, 'Sáb']];
 /** Años por página en la vista de años (rejilla de 3 × 4). */
 const ANIOS = 12;
 
@@ -99,6 +98,7 @@ export default function DatePicker({
   className = '',
   'aria-label': ariaLabel,
 }) {
+  const { t } = useTranslation();
   const [abierto, setAbierto] = useState(false);
   const [vista, setVista] = useState('dias'); // 'dias' | 'meses' | 'anios'
   const [caja, setCaja] = useState(null);
@@ -214,7 +214,11 @@ export default function DatePicker({
 
   const dias = useMemo(() => celdas(ancla), [ancla]);
   const primerAnio = ancla.getFullYear() - (ancla.getFullYear() % ANIOS);
-  const etiquetaMover = vista === 'dias' ? 'mes' : vista === 'meses' ? 'año' : 'grupo de años';
+  const [anterior, siguiente] = {
+    dias: [t('dates.prevMonth', 'Anterior mes'), t('dates.nextMonth', 'Siguiente mes')],
+    meses: [t('dates.prevYear', 'Anterior año'), t('dates.nextYear', 'Siguiente año')],
+    anios: [t('dates.prevYears', 'Anterior grupo de años'), t('dates.nextYears', 'Siguiente grupo de años')],
+  }[vista];
 
   return (
     <div className={`datepicker ${className}`} ref={contenedor}>
@@ -234,7 +238,7 @@ export default function DatePicker({
       </button>
 
       {allowClear && value && !disabled && (
-        <button type="button" className="datepicker-clear" aria-label="Quitar fecha"
+        <button type="button" className="datepicker-clear" aria-label={t('dates.quitarFecha', 'Quitar fecha')}
           onClick={() => onChange?.('')}>
           <Icon name="close" size={13} />
         </button>
@@ -242,24 +246,24 @@ export default function DatePicker({
 
       {abierto && caja && createPortal(
         <div className="datepicker-panel" ref={panel} style={{ position: 'fixed', ...caja }} role="dialog"
-          aria-label={ariaLabel || 'Elegir fecha'}>
+          aria-label={ariaLabel || t('dates.elegirFecha', 'Elegir fecha')}>
           <input
             className={`datepicker-type${error ? ' is-error' : ''}`}
             value={escrito}
-            placeholder="Escribe la fecha: 15/11/2026, hoy…"
-            aria-label="Escribir fecha"
+            placeholder={t('dates.escribeLaFecha15112026', 'Escribe la fecha: 15/11/2026, hoy…')}
+            aria-label={t('dates.escribirFecha', 'Escribir fecha')}
             aria-invalid={error}
             onChange={(e) => { setEscrito(e.target.value); setError(false); }}
             onKeyDown={escribir}
           />
           {error && (
             <div className="datepicker-error" role="alert">
-              Fecha no válida{limiteMin || limiteMax ? ' o fuera del rango permitido' : ''}
+              {t('dates.fechaNoValida', 'Fecha no válida')}{limiteMin || limiteMax ? ` ${t('dates.oFueraDelRangoPermitido', 'o fuera del rango permitido')}` : ''}
             </div>
           )}
 
           <div className="datepicker-head">
-            <button type="button" className="icon-btn sm" aria-label={`Anterior ${etiquetaMover}`}
+            <button type="button" className="icon-btn sm" aria-label={anterior}
               onClick={() => mover(-1)}><Icon name="chevronLeft" size={18} /></button>
             <div className="datepicker-titles">
               {vista === 'anios' ? (
@@ -267,12 +271,12 @@ export default function DatePicker({
               ) : (
                 <>
                   {vista === 'dias' && (
-                    <button type="button" className="datepicker-title-btn" aria-label="Elegir mes"
+                    <button type="button" className="datepicker-title-btn" aria-label={t('dates.elegirMes', 'Elegir mes')}
                       onClick={() => setVista('meses')}>
-                      {MESES[ancla.getMonth()]}
+                      {nombreMes(ancla.getMonth())}
                     </button>
                   )}
-                  <button type="button" className="datepicker-title-btn" aria-label="Elegir año"
+                  <button type="button" className="datepicker-title-btn" aria-label={t('dates.elegirAno', 'Elegir año')}
                     onClick={() => setVista('anios')}>
                     {ancla.getFullYear()}
                     <Icon name="chevronDown" size={16} />
@@ -280,14 +284,16 @@ export default function DatePicker({
                 </>
               )}
             </div>
-            <button type="button" className="icon-btn sm" aria-label={`Siguiente ${etiquetaMover}`}
+            <button type="button" className="icon-btn sm" aria-label={siguiente}
               onClick={() => mover(1)}><Icon name="chevronRight" size={18} /></button>
           </div>
 
           {vista === 'dias' && (
             <>
               <div className="datepicker-grid datepicker-weekdays" aria-hidden="true">
-                {DIAS.map((d, i) => <span key={i} className={i === 0 || i === 6 ? 'is-weekend' : ''}>{d}</span>)}
+                {DIAS.map(([n, corto], i) => (
+                  <span key={n} className={i === 0 || i === 6 ? 'is-weekend' : ''}>{t(`agenda.weekdaysShort.${n}`, corto)[0]}</span>
+                ))}
               </div>
               <div className="datepicker-grid">
                 {dias.map((d) => {
@@ -302,7 +308,7 @@ export default function DatePicker({
                   return (
                     <button key={aIso(d)} type="button" className={clases}
                       disabled={fueraDeRango(d)} onClick={() => elegir(d)}
-                      aria-label={`${d.getDate()} de ${MESES[d.getMonth()].toLowerCase()} de ${d.getFullYear()}`}
+                      aria-label={t('dates.dayLabel', '{{dia}} de {{mes}} de {{anio}}', { dia: d.getDate(), mes: nombreMes(d.getMonth()).toLowerCase(), anio: d.getFullYear() })}
                       aria-pressed={elegido}>
                       {d.getDate()}
                     </button>
@@ -314,7 +320,7 @@ export default function DatePicker({
 
           {vista === 'meses' && (
             <div className="datepicker-cells">
-              {MESES_CORTOS.map((nombre, mes) => {
+              {mesesCortos().map((nombre, mes) => {
                 const anio = ancla.getFullYear();
                 const clases = [
                   'datepicker-cell',
@@ -323,7 +329,7 @@ export default function DatePicker({
                 ].filter(Boolean).join(' ');
                 return (
                   <button key={mes} type="button" className={clases} disabled={mesFuera(anio, mes)}
-                    aria-label={`${MESES[mes]} ${anio}`} onClick={() => irAMes(mes)}>
+                    aria-label={`${nombreMes(mes)} ${anio}`} onClick={() => irAMes(mes)}>
                     {nombre}
                   </button>
                 );
@@ -352,17 +358,17 @@ export default function DatePicker({
           <div className="datepicker-foot">
             {vista !== 'dias' && (
               <button type="button" className="datepicker-link" onClick={() => setVista('dias')}>
-                <Icon name="chevronLeft" size={14} /> Días
+                <Icon name="chevronLeft" size={14} /> {t('dates.dias', 'Días')}
               </button>
             )}
             <span className="datepicker-spacer" />
             <button type="button" className="datepicker-link" disabled={fueraDeRango(hoy)} onClick={() => elegir(new Date())}>
-              Hoy
+              {t('dates.hoy', 'Hoy')}
             </button>
             {allowClear && (
               <button type="button" className="datepicker-link"
                 onClick={() => { onChange?.(''); setAbierto(false); }}>
-                Limpiar
+                {t('common.clear', 'Limpiar')}
               </button>
             )}
           </div>

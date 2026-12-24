@@ -12,9 +12,11 @@ import { createSupplier } from '../api/partners.js';
 import { copyProjectMaterial, copyProjectMaterialGroup, createProjectMaterial, createProjectMaterialGroup, getProjectMaterials, moveProjectMaterial, moveProjectMaterialGroup, renameProjectMaterialGroup, updateProjectMaterialQuantity } from '../api/projectMaterials.js';
 import { useProducts } from '../hooks/useCatalog.js';
 import { useSuppliers } from '../hooks/useMasters.js';
+import { useTranslation } from 'react-i18next';
 
 
 function CreateProductInline({ suppliers, onCreate, onCreateSupplier, onCreated, onCancel, pushToast }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState({ name: '', sku: '', unit: 'unid', supplierId: '', cost: '' });
   const [availableSuppliers, setAvailableSuppliers] = useState(suppliers);
   const [creatingSupplier, setCreatingSupplier] = useState(false);
@@ -25,11 +27,11 @@ function CreateProductInline({ suppliers, onCreate, onCreateSupplier, onCreated,
   const submit = async (event) => {
     event.preventDefault();
     if (!form.name.trim() || !form.sku.trim()) {
-      pushToast?.('Indica el nombre y el SKU del producto', 'danger');
+      pushToast?.(t('projectMaterials.indicaElNombreYElSku', 'Indica el nombre y el SKU del producto'), 'danger');
       return;
     }
     if (!form.supplierId || !(Number(form.cost) > 0)) {
-      pushToast?.('Selecciona un proveedor e indica el costo para ese proveedor', 'danger');
+      pushToast?.(t('projectMaterials.seleccionaUnProveedorEIndicaEl', 'Selecciona un proveedor e indica el costo para ese proveedor'), 'danger');
       return;
     }
     setBusy(true);
@@ -41,10 +43,10 @@ function CreateProductInline({ suppliers, onCreate, onCreateSupplier, onCreated,
         supplierCost: Number(form.cost), price: 0, minStock: 0, status: 'ACTIVE',
       };
       const created = await onCreate(payload);
-      if (!created?.id) throw new Error('El producto fue creado, pero la respuesta no devolvió su identificador');
+      if (!created?.id) throw new Error(t('projectMaterials.elProductoFueCreadoPeroLa', 'El producto fue creado, pero la respuesta no devolvió su identificador'));
       onCreated({ ...payload, ...created, itemType: 'raw_material', avgCost: created.avgCost ?? payload.cost, cost: created.cost ?? payload.cost });
     } catch (error) {
-      pushToast?.(`No se pudo crear el producto: ${error.message}`, 'danger');
+      pushToast?.(t('projectMaterials.noSePudoCrearElProducto', 'No se pudo crear el producto: {{message}}', { message: error.message }), 'danger');
     } finally { setBusy(false); }
   };
 
@@ -52,23 +54,23 @@ function CreateProductInline({ suppliers, onCreate, onCreateSupplier, onCreated,
     setAvailableSuppliers((current) => [supplier, ...current.filter((item) => item.id !== supplier.id)]);
     set('supplierId', String(supplier.id));
     setCreatingSupplier(false);
-    pushToast?.('Proveedor creado y seleccionado', 'success');
+    pushToast?.(t('projectMaterials.proveedorCreadoYSeleccionado', 'Proveedor creado y seleccionado'), 'success');
   };
 
   return (
-    <InlineCreate title="Crear producto de materia prima" onSubmit={submit} onCancel={onCancel} busy={busy} submitLabel="Guardar producto">
+    <InlineCreate title={t('projectMaterials.crearProductoDeMateriaPrima', 'Crear producto de materia prima')} onSubmit={submit} onCancel={onCancel} busy={busy} submitLabel={t('projectMaterials.saveProduct', 'Guardar producto')}>
       <div className="field-row">
-        <div className="field"><label>Nombre *</label><input autoFocus value={form.name} onChange={(event) => set('name', event.target.value)} placeholder="Ej. Tablero MDF" /></div>
-        <div className="field"><label>SKU *</label><input className="mono" value={form.sku} onChange={(event) => set('sku', event.target.value)} placeholder="MDF-18" /></div>
+        <div className="field"><label>{t('projectMaterials.nombre', 'Nombre *')}</label><input autoFocus value={form.name} onChange={(event) => set('name', event.target.value)} placeholder={t('projectMaterials.ejTableroMdf', 'Ej. Tablero MDF')} /></div>
+        <div className="field"><label>{t('projectMaterials.sku', 'SKU *')}</label><input className="mono" value={form.sku} onChange={(event) => set('sku', event.target.value)} placeholder="MDF-18" /></div>
       </div>
       <div className="field-row" style={{ marginTop: 10 }}>
-        <div className="field"><label>Unidad</label><input value={form.unit} onChange={(event) => set('unit', event.target.value)} placeholder="unid" /></div>
-        <div className="field"><label>Costo para el proveedor *</label><input className="mono" type="number" min="0.01" step="0.01" value={form.cost} onChange={(event) => set('cost', event.target.value)} placeholder="0.00" /></div>
+        <div className="field"><label>{t('projectMaterials.unidad', 'Unidad')}</label><input value={form.unit} onChange={(event) => set('unit', event.target.value)} placeholder={t('projectMaterials.unid', 'unid')} /></div>
+        <div className="field"><label>{t('projectMaterials.costoParaElProveedor', 'Costo para el proveedor *')}</label><input className="mono" type="number" min="0.01" step="0.01" value={form.cost} onChange={(event) => set('cost', event.target.value)} placeholder="0.00" /></div>
       </div>
       <div className="field" style={{ marginTop: 10 }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-          <div className="field" style={{ flex: 1 }}><label>Proveedor *</label><Autocomplete value={form.supplierId} onChange={(id) => set('supplierId', id == null ? '' : String(id))} options={availableSuppliers.map((supplier) => ({ id: supplier.id, name: supplier.name }))} placeholder="Seleccionar proveedor…" emptyText="Sin proveedores" aria-label="Proveedor" /></div>
-          <Button type="button" size="sm" icon="plus" onClick={() => setCreatingSupplier((current) => !current)}>{creatingSupplier ? 'Cerrar' : 'Crear proveedor'}</Button>
+          <div className="field" style={{ flex: 1 }}><label>{t('projectMaterials.proveedor', 'Proveedor *')}</label><Autocomplete value={form.supplierId} onChange={(id) => set('supplierId', id == null ? '' : String(id))} options={availableSuppliers.map((supplier) => ({ id: supplier.id, name: supplier.name }))} placeholder={t('projectMaterials.seleccionarProveedor', 'Seleccionar proveedor…')} emptyText={t('projectMaterials.sinProveedores', 'Sin proveedores')} aria-label={t('common.supplier', 'Proveedor')} /></div>
+          <Button type="button" size="sm" icon="plus" onClick={() => setCreatingSupplier((current) => !current)}>{creatingSupplier ? t('common.close', 'Cerrar') : t('projectMaterials.crearProveedor', 'Crear proveedor')}</Button>
         </div>
         {creatingSupplier && <CreateSupplierInline onCreate={onCreateSupplier} onCreated={handleSupplierCreated} onCancel={() => setCreatingSupplier(false)} pushToast={pushToast} />}
       </div>
@@ -77,6 +79,7 @@ function CreateProductInline({ suppliers, onCreate, onCreateSupplier, onCreated,
 }
 
 function CreateSupplierInline({ onCreate, onCreated, onCancel, pushToast }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState({ name: '', nit: '', phone: '' });
   const [busy, setBusy] = useState(false);
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -84,7 +87,7 @@ function CreateSupplierInline({ onCreate, onCreated, onCancel, pushToast }) {
   const submit = async (event) => {
     event.preventDefault();
     if (!form.name.trim()) {
-      pushToast?.('Indica el nombre del proveedor', 'danger');
+      pushToast?.(t('projectMaterials.indicaElNombreDelProveedor', 'Indica el nombre del proveedor'), 'danger');
       return;
     }
     setBusy(true);
@@ -94,26 +97,27 @@ function CreateSupplierInline({ onCreate, onCreated, onCancel, pushToast }) {
         phone: form.phone.trim() || null, paymentTerms: null, balance: 0, status: 'active',
       };
       const created = await onCreate(payload);
-      if (!created?.id) throw new Error('El proveedor fue creado, pero la respuesta no devolvió su identificador');
+      if (!created?.id) throw new Error(t('projectMaterials.elProveedorFueCreadoPeroLa', 'El proveedor fue creado, pero la respuesta no devolvió su identificador'));
       onCreated({ ...payload, ...created });
     } catch (error) {
-      pushToast?.(`No se pudo crear el proveedor: ${error.message}`, 'danger');
+      pushToast?.(t('projectMaterials.noSePudoCrearElProveedor', 'No se pudo crear el proveedor: {{message}}', { message: error.message }), 'danger');
     } finally { setBusy(false); }
   };
 
   return (
-    <InlineCreate title="Crear proveedor" onSubmit={submit} onCancel={onCancel} busy={busy} submitLabel="Guardar proveedor">
+    <InlineCreate title={t('projectMaterials.crearProveedor', 'Crear proveedor')} onSubmit={submit} onCancel={onCancel} busy={busy} submitLabel={t('projectMaterials.saveSupplier', 'Guardar proveedor')}>
       <div className="field-row">
-        <div className="field"><label>Nombre *</label><input autoFocus value={form.name} onChange={(event) => set('name', event.target.value)} placeholder="Ej. Proveedor ABC" /></div>
+        <div className="field"><label>{t('projectMaterials.nombre', 'Nombre *')}</label><input autoFocus value={form.name} onChange={(event) => set('name', event.target.value)} placeholder={t('projectMaterials.ejProveedorAbc', 'Ej. Proveedor ABC')} /></div>
         <div className="field"><label>NIT</label><input className="mono" value={form.nit} onChange={(event) => set('nit', event.target.value)} /></div>
       </div>
-      <div className="field" style={{ marginTop: 10 }}><label>Teléfono</label><input value={form.phone} onChange={(event) => set('phone', event.target.value)} /></div>
+      <div className="field" style={{ marginTop: 10 }}><label>{t('common.phone', 'Teléfono')}</label><input value={form.phone} onChange={(event) => set('phone', event.target.value)} /></div>
     </InlineCreate>
   );
 }
 const Q = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function MaterialModal({ project, products, suppliers, onCreateProduct, onCreateSupplier, onRefresh, onClose, pushToast }) {
+  const { t } = useTranslation();
   const [selectedKeys, setSelectedKeys] = useState([]);
   const [supplierSelections, setSupplierSelections] = useState({});
   const [search, setSearch] = useState('');
@@ -140,7 +144,7 @@ function MaterialModal({ project, products, suppliers, onCreateProduct, onCreate
   const addSelectedToRoot = async () => {
     const amount = Number(quantity);
     if (!(amount > 0)) {
-      pushToast?.('Indica una cantidad mayor que cero antes de agregar materiales', 'danger');
+      pushToast?.(t('projectMaterials.indicaUnaCantidadMayorQueCero', 'Indica una cantidad mayor que cero antes de agregar materiales'), 'danger');
       return;
     }
     setBusy(true);
@@ -158,51 +162,52 @@ function MaterialModal({ project, products, suppliers, onCreateProduct, onCreate
           supplierId: Number(supplier.supplierId), uom: product.unit || 'unid', notes: null,
         });
       }
-      if (skipped.length) pushToast?.(`No se agregaron: ${skipped.join(', ')}. Asocia un proveedor primero.`, 'danger');
+      if (skipped.length) pushToast?.(t('projectMaterials.noSeAgregaronAsociaUnProveedor', 'No se agregaron: {{valor}}. Asocia un proveedor primero.', { valor: skipped.join(', ') }), 'danger');
       if (selectedKeys.length > skipped.length) {
-        pushToast?.(`${selectedKeys.length - skipped.length} material(es) agregado(s) a Raíz`, 'success');
+        pushToast?.(t('projectMaterials.materialEsAgregadoSARaiz', '{{valor}} material(es) agregado(s) a Raíz', { valor: selectedKeys.length - skipped.length }), 'success');
         await onRefresh();
       }
       setSelectedKeys([]);
     } catch (error) {
-      pushToast?.(`No se pudieron agregar los materiales: ${error.message}`, 'danger');
+      pushToast?.(t('projectMaterials.noSePudieronAgregarLosMateriales', 'No se pudieron agregar los materiales: {{message}}', { message: error.message }), 'danger');
     } finally { setBusy(false); }
   };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal material-picker-modal" onClick={(event) => event.stopPropagation()}>
-        <div className="modal-head"><div><h3>Agregar material al proyecto</h3><div className="body-small muted">Selecciona materias primas del catálogo. Después podrás organizarlas desde Materiales de proyecto.</div></div><Button variant="ghost" iconOnly icon="x" onClick={onClose} /></div>
-        <div className="material-picker-toolbar"><div className="material-picker-search"><Icon name="search" size={17} /><input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar materia prima por SKU o nombre…" /></div><div className="material-picker-actions"><label className="material-quantity">Cantidad <input className="mono" type="number" min="0.001" step="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label><Button type="button" size="sm" icon="plus" onClick={() => setInlineCreate((current) => !current)}>{inlineCreate ? 'Cerrar' : 'Crear producto'}</Button></div></div>
-        {inlineCreate && <div style={{ padding: '0 18px 12px' }}><CreateProductInline suppliers={suppliers} onCreate={onCreateProduct} onCreateSupplier={onCreateSupplier} onCreated={() => { setInlineCreate(false); pushToast?.('Producto creado; ya puedes seleccionarlo en el catálogo', 'success'); }} onCancel={() => setInlineCreate(false)} pushToast={pushToast} /></div>}
-        <div className="material-picker-hint"><Icon name="info" size={15} />{selectedKeys.length ? `${selectedKeys.length} seleccionado(s)` : 'Selecciona una o varias materias primas para agregarlas a Raíz.'}</div>
+        <div className="modal-head"><div><h3>{t('projectMaterials.agregarMaterialAlProyecto', 'Agregar material al proyecto')}</h3><div className="body-small muted">{t('projectMaterials.seleccionaMateriasPrimasDelCatalogoDespues', 'Selecciona materias primas del catálogo. Después podrás organizarlas desde Materiales de proyecto.')}</div></div><Button variant="ghost" iconOnly icon="x" onClick={onClose} /></div>
+        <div className="material-picker-toolbar"><div className="material-picker-search"><Icon name="search" size={17} /><input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('projectMaterials.buscarMateriaPrimaPorSkuO', 'Buscar materia prima por SKU o nombre…')} /></div><div className="material-picker-actions"><label className="material-quantity">{t('common.quantity', 'Cantidad')} <input className="mono" type="number" min="0.001" step="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label><Button type="button" size="sm" icon="plus" onClick={() => setInlineCreate((current) => !current)}>{inlineCreate ? t('common.close', 'Cerrar') : t('projectMaterials.crearProducto', 'Crear producto')}</Button></div></div>
+        {inlineCreate && <div style={{ padding: '0 18px 12px' }}><CreateProductInline suppliers={suppliers} onCreate={onCreateProduct} onCreateSupplier={onCreateSupplier} onCreated={() => { setInlineCreate(false); pushToast?.(t('projectMaterials.productoCreadoYaPuedesSeleccionarloEn', 'Producto creado; ya puedes seleccionarlo en el catálogo'), 'success'); }} onCancel={() => setInlineCreate(false)} pushToast={pushToast} /></div>}
+        <div className="material-picker-hint"><Icon name="info" size={15} />{selectedKeys.length ? t('projectMaterials.seleccionadoS', '{{n}} seleccionado(s)', { n: selectedKeys.length }) : t('projectMaterials.seleccionaUnaOVariasMateriasPrimas', 'Selecciona una o varias materias primas para agregarlas a Raíz.')}</div>
         <div className="modal-body material-picker-body">
           <div className="material-catalog-list">
-            {!catalogProducts.length && <div className="material-empty-row">No hay materias primas que coincidan con la búsqueda.</div>}
+            {!catalogProducts.length && <div className="material-empty-row">{t('projectMaterials.noHayMateriasPrimasQueCoincidan', 'No hay materias primas que coincidan con la búsqueda.')}</div>}
             {catalogProducts.map((product) => {
               const key = `product:${product.id}`;
               const options = [...(product.suppliers || [])].sort((left, right) => Number(left.unitCost) - Number(right.unitCost));
               const supplier = selectedSupplier(product);
               return <div className={`material-catalog-row${selectedKeys.includes(key) ? ' selected' : ''}`} key={key}>
-                <input type="checkbox" checked={selectedKeys.includes(key)} onChange={() => toggleSelected(key)} aria-label={`Seleccionar ${product.name}`} />
+                <input type="checkbox" checked={selectedKeys.includes(key)} onChange={() => toggleSelected(key)} aria-label={t('projectMaterials.seleccionar', 'Seleccionar {{name}}', { name: product.name })} />
                 <Icon name="box" size={17} />
-                <span className={treeStyles.label}><strong>{product.name}</strong><span className="muted">{product.sku || 'Sin SKU'} · {product.unit || 'unid'} · {supplier ? `Costo ${Q(supplier.unitCost)}` : 'Sin proveedor'}</span></span>
+                <span className={treeStyles.label}><strong>{product.name}</strong><span className="muted">{product.sku || t('projectMaterials.sinSku', 'Sin SKU')} · {product.unit || t('projectMaterials.unid', 'unid')} · {supplier ? t('projectMaterials.costo', 'Costo {{unitCost}}', { unitCost: Q(supplier.unitCost) }) : t('projectMaterials.sinProveedor', 'Sin proveedor')}</span></span>
                 <span className="material-catalog-supplier-slot">
-                  {options.length ? <select className="material-catalog-supplier" value={supplier?.supplierId || ''} onChange={(event) => { event.stopPropagation(); setSupplierSelections((current) => ({ ...current, [product.id]: event.target.value })); }} onClick={(event) => event.stopPropagation()} aria-label={`Proveedor para ${product.name}`}>
+                  {options.length ? <select className="material-catalog-supplier" value={supplier?.supplierId || ''} onChange={(event) => { event.stopPropagation(); setSupplierSelections((current) => ({ ...current, [product.id]: event.target.value })); }} onClick={(event) => event.stopPropagation()} aria-label={t('projectMaterials.proveedorPara', 'Proveedor para {{name}}', { name: product.name })}>
                     {options.map((option) => <option key={option.supplierId} value={option.supplierId}>{option.supplierName} · {Q(option.unitCost)}</option>)}
-                  </select> : <span className="material-source-label">SIN PROVEEDOR</span>}
+                  </select> : <span className="material-source-label">{t('projectMaterials.sinProveedor2', 'SIN PROVEEDOR')}</span>}
                 </span>
               </div>;
             })}
           </div>
         </div>
-        <div className="modal-foot material-picker-foot"><span className="muted">{selectedKeys.length ? `${selectedKeys.length} seleccionado(s)` : 'Selecciona materiales para agregarlos'}</span><div><Button type="button" onClick={onClose}>Cerrar</Button><Button type="button" variant="accent" icon="plus" onClick={addSelectedToRoot} disabled={!selectedKeys.length || busy}>Agregar a Raíz</Button></div></div>
+        <div className="modal-foot material-picker-foot"><span className="muted">{selectedKeys.length ? t('projectMaterials.seleccionadoS', '{{n}} seleccionado(s)', { n: selectedKeys.length }) : t('projectMaterials.seleccionaMaterialesParaAgregarlos', 'Selecciona materiales para agregarlos')}</span><div><Button type="button" onClick={onClose}>{t('common.close', 'Cerrar')}</Button><Button type="button" variant="accent" icon="plus" onClick={addSelectedToRoot} disabled={!selectedKeys.length || busy}>{t('projectMaterials.agregarARaiz', 'Agregar a Raíz')}</Button></div></div>
       </div>
     </div>
   );
 }
 
 function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMaterial, onRefresh, pushToast, canEdit }) {
+  const { t } = useTranslation();
   const [selectedKeys, setSelectedKeys] = useState([]);
   const [creatingFolderFor, setCreatingFolderFor] = useState(null);
   const [newFolderName, setNewFolderName] = useState('');
@@ -239,20 +244,20 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
   }, [groups, materialsByGroup]);
   const ungrouped = useMemo(() => plan.ungrouped || [], [plan.ungrouped]);
   const tree = useMemo(() => {
-    const rows = [{ id: 'project-root', parent: 0, text: 'Raíz del proyecto', droppable: true, data: { kind: 'root' } }];
+    const rows = [{ id: 'project-root', parent: 0, text: t('projectMaterials.raizDelProyecto', 'Raíz del proyecto'), droppable: true, data: { kind: 'root' } }];
     ungrouped.forEach((material) => rows.push({
-      id: `material:${material.id}`, parent: 'project-root', text: material.productName || material.sku || `Producto ${material.productId}`,
+      id: `material:${material.id}`, parent: 'project-root', text: material.productName || material.sku || t('projectMaterials.producto', 'Producto {{productId}}', { productId: material.productId }),
       data: { kind: 'material', materialId: material.id, material },
     }));
     groups.forEach((group) => {
       rows.push({ id: `group:${group.id}`, parent: group.parentGroupId == null ? 'project-root' : `group:${group.parentGroupId}`, text: group.name, droppable: true, data: { kind: 'group', groupId: group.id, group } });
       (materialsByGroup[group.id] || []).forEach((material) => rows.push({
-        id: `material:${material.id}`, parent: `group:${group.id}`, text: material.productName || material.sku || `Producto ${material.productId}`,
+        id: `material:${material.id}`, parent: `group:${group.id}`, text: material.productName || material.sku || t('projectMaterials.producto', 'Producto {{productId}}', { productId: material.productId }),
         data: { kind: 'material', materialId: material.id, material },
       }));
     });
     return rows;
-  }, [groups, materialsByGroup, ungrouped]);
+  }, [groups, materialsByGroup, ungrouped, t]);
   const materialNodes = useMemo(
     () => treeNodesInDisplayOrder(tree).filter((node) => node.data?.kind === 'material'),
     [tree],
@@ -298,11 +303,13 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
     setBusy(true);
     try {
       for (const materialId of changedIds) await moveProjectMaterial(project.id, materialId, targetId);
-      pushToast?.(`${changedIds.length} material(es) movido(s)${targetId ? ' al folder' : ' a Raíz'}`, 'success');
+      pushToast?.(targetId
+        ? t('projectMaterials.movedToFolder', '{{n}} material(es) movido(s) al folder', { n: changedIds.length })
+        : t('projectMaterials.movedToRoot', '{{n}} material(es) movido(s) a Raíz', { n: changedIds.length }), 'success');
       await onRefresh();
       setSelectedKeys([]);
     } catch (error) {
-      pushToast?.(`No se pudieron mover los materiales: ${error.message}`, 'danger');
+      pushToast?.(t('projectMaterials.noSePudieronMoverLosMateriales', 'No se pudieron mover los materiales: {{message}}', { message: error.message }), 'danger');
     } finally { setBusy(false); }
   };
   const moveGroupToParent = async (groupId, parentGroupId) => {
@@ -312,34 +319,36 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
     const currentParentId = sourceGroup?.parentGroupId == null ? null : Number(sourceGroup.parentGroupId);
     if (currentParentId === targetId) return;
     if (!Number.isFinite(sourceId) || (targetId != null && !Number.isFinite(targetId))) {
-      pushToast?.('No se pudo identificar el folder de origen o destino', 'danger');
+      pushToast?.(t('projectMaterials.noSePudoIdentificarElFolder', 'No se pudo identificar el folder de origen o destino'), 'danger');
       return;
     }
     if (targetId != null && wouldCreateCycle(sourceId, targetId)) {
-      pushToast?.('No puedes mover un folder dentro de sí mismo o de un subfolder propio', 'danger');
+      pushToast?.(t('projectMaterials.noPuedesMoverUnFolderDentro', 'No puedes mover un folder dentro de sí mismo o de un subfolder propio'), 'danger');
       return;
     }
     setBusy(true);
     try {
       await moveProjectMaterialGroup(project.id, groupId, targetId);
-      pushToast?.(`Folder movido${targetId ? ' al folder seleccionado' : ' a Raíz'}`, 'success');
+      pushToast?.(targetId
+        ? t('projectMaterials.folderMoved', 'Folder movido al folder seleccionado')
+        : t('projectMaterials.folderMovedToRoot', 'Folder movido a Raíz'), 'success');
       await onRefresh();
     } catch (error) {
       const message = error.status === 404
-        ? 'El backend activo no tiene publicada la ruta de movimiento de folders. Recompila y reinicia stack-line-services.'
+        ? t('projectMaterials.elBackendActivoNoTienePublicada', 'El backend activo no tiene publicada la ruta de movimiento de folders. Recompila y reinicia stack-line-services.')
         : error.message;
-      pushToast?.(`No se pudo mover el folder: ${message}`, 'danger');
+      pushToast?.(t('projectMaterials.noSePudoMoverElFolder', 'No se pudo mover el folder: {{message}}', { message }), 'danger');
     } finally { setBusy(false); }
   };
   const copyMaterial = async (materialId) => {
     setBusy(true);
     try {
       await copyProjectMaterial(project.id, materialId);
-      pushToast?.('Material copiado en la misma ubicación', 'success');
+      pushToast?.(t('projectMaterials.materialCopiadoEnLaMismaUbicacion', 'Material copiado en la misma ubicación'), 'success');
       await onRefresh();
       setSelectedKeys([]);
     } catch (error) {
-      pushToast?.(`No se pudo copiar el material: ${error.message}`, 'danger');
+      pushToast?.(t('projectMaterials.noSePudoCopiarElMaterial', 'No se pudo copiar el material: {{message}}', { message: error.message }), 'danger');
     } finally { setBusy(false); }
   };
   const saveMaterialQuantity = async (material) => {
@@ -347,7 +356,7 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
     if (draft == null || Number(draft) === Number(material.quantityPlanned)) return;
     const quantity = Number(draft);
     if (!(quantity > 0)) {
-      pushToast?.('La cantidad debe ser mayor que cero', 'danger');
+      pushToast?.(t('projectMaterials.laCantidadDebeSerMayorQue', 'La cantidad debe ser mayor que cero'), 'danger');
       setQuantityDrafts((current) => ({ ...current, [material.id]: String(material.quantityPlanned ?? 1) }));
       return;
     }
@@ -360,20 +369,20 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
         delete next[material.id];
         return next;
       });
-      pushToast?.('Cantidad actualizada', 'success');
+      pushToast?.(t('projectMaterials.cantidadActualizada', 'Cantidad actualizada'), 'success');
     } catch (error) {
       setQuantityDrafts((current) => ({ ...current, [material.id]: String(material.quantityPlanned ?? 1) }));
-      pushToast?.(`No se pudo actualizar la cantidad: ${error.message}`, 'danger');
+      pushToast?.(t('projectMaterials.noSePudoActualizarLaCantidad', 'No se pudo actualizar la cantidad: {{message}}', { message: error.message }), 'danger');
     } finally { setBusy(false); }
   };
   const copyGroup = async (groupId) => {
     setBusy(true);
     try {
       await copyProjectMaterialGroup(project.id, groupId);
-      pushToast?.('Folder y su contenido copiados en la misma ubicación', 'success');
+      pushToast?.(t('projectMaterials.folderYSuContenidoCopiadosEn', 'Folder y su contenido copiados en la misma ubicación'), 'success');
       await onRefresh();
     } catch (error) {
-      pushToast?.(`No se pudo copiar el folder: ${error.message}`, 'danger');
+      pushToast?.(t('projectMaterials.noSePudoCopiarElFolder', 'No se pudo copiar el folder: {{message}}', { message: error.message }), 'danger');
     } finally { setBusy(false); }
   };
   const startRename = (group) => {
@@ -384,7 +393,7 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
   const submitRename = async (groupId) => {
     const name = renameFolderName.trim();
     if (!name) {
-      pushToast?.('Indica el nombre del folder', 'danger');
+      pushToast?.(t('projectMaterials.indicaElNombreDelFolder', 'Indica el nombre del folder'), 'danger');
       return;
     }
     setBusy(true);
@@ -393,9 +402,9 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
       setRenamingFolderId(null);
       setRenameFolderName('');
       await onRefresh();
-      pushToast?.('Folder renombrado', 'success');
+      pushToast?.(t('projectMaterials.folderRenombrado', 'Folder renombrado'), 'success');
     } catch (error) {
-      pushToast?.(`No se pudo renombrar el folder: ${error.message}`, 'danger');
+      pushToast?.(t('projectMaterials.noSePudoRenombrarElFolder', 'No se pudo renombrar el folder: {{message}}', { message: error.message }), 'danger');
     } finally { setBusy(false); }
   };
   const handleTreeDrop = async (_nextTree, { dragSourceId, dropTargetId, dragSource, dropTarget }) => {
@@ -404,7 +413,7 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
     const sourceKind = source?.data?.kind;
     const groupId = getDropGroupId(dropTargetId, dropTarget);
     if (groupId === undefined) {
-      pushToast?.('Selecciona un folder o Raíz como destino', 'danger');
+      pushToast?.(t('projectMaterials.seleccionaUnFolderORaizComo', 'Selecciona un folder o Raíz como destino'), 'danger');
       return;
     }
     if (sourceKind === 'material') await moveMaterialsToGroup(selectedKeysFor(String(dragSourceId)).map((key) => Number(key.slice(9))), groupId);
@@ -429,8 +438,8 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
       setNewFolderName('');
       setCreatingFolderFor(null);
       await onRefresh();
-      pushToast?.('Folder creado', 'success');
-    } catch (error) { pushToast?.(`No se pudo crear el folder: ${error.message}`, 'danger'); }
+      pushToast?.(t('projectMaterials.folderCreado', 'Folder creado'), 'success');
+    } catch (error) { pushToast?.(t('projectMaterials.noSePudoCrearElFolder', 'No se pudo crear el folder: {{message}}', { message: error.message }), 'danger'); }
     finally { setBusy(false); }
   };
   const renderNode = (node, { depth, isOpen, onToggle, isDragging, isDropTarget, handleRef }) => {
@@ -447,9 +456,9 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
       isDropTarget && treeStyles.dropTarget,
       isDragging && treeStyles.dragging,
     ].filter(Boolean).join(' ');
-    const toggle = isFolder || isRoot ? <button type="button" className={treeStyles.toggle} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onToggle?.(); }} aria-label={isOpen ? 'Colapsar' : 'Expandir'}><Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={17} /></button> : <span className={treeStyles.toggleSpacer} />;
+    const toggle = isFolder || isRoot ? <button type="button" className={treeStyles.toggle} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onToggle?.(); }} aria-label={isOpen ? t('projectMaterials.colapsar', 'Colapsar') : t('projectMaterials.expandir', 'Expandir')}><Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={17} /></button> : <span className={treeStyles.toggleSpacer} />;
     const leading = isRoot ? <Icon name="home" size={18} /> : <Icon name={isFolder ? 'folder' : 'box'} size={17} fill={isFolder} />;
-    const label = isRoot ? <><strong>Raíz del proyecto</strong><span className="muted">Destino predeterminado · {plan.materialCount || 0} materiales</span></> : <><strong>{node.text}</strong><span className="muted">{isFolder ? `${(materialsByGroup[node.data.groupId] || []).length} materiales · ${Q(groupCosts.get(Number(node.data.groupId)) || 0)}` : `${material?.sku || ''} · ${material?.uom || 'unid'}`}</span></>;
+    const label = isRoot ? <><strong>{t('projectMaterials.raizDelProyecto', 'Raíz del proyecto')}</strong><span className="muted">{t('projectMaterials.destinoPredeterminado', 'Destino predeterminado ·')} {plan.materialCount || 0} {t('projectMaterials.materiales', 'materiales')}</span></> : <><strong>{node.text}</strong><span className="muted">{isFolder ? t('projectMaterials.materiales2', '{{n}} materiales · {{valor}}', { n: (materialsByGroup[node.data.groupId] || []).length, valor: Q(groupCosts.get(Number(node.data.groupId)) || 0) }) : `${material?.sku || ''} · ${material?.uom || t('projectMaterials.unid', 'unid')}`}</span></>;
     const handleKeyDown = (event) => {
       if (kind === 'material') extendMaterialSelection(node, event);
     };
@@ -460,14 +469,14 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
         {kind === 'material' && material?.quoteId != null && (
           <span
             className={projectTreeStyles.quoteRef}
-            title={quoteIsDraft ? 'Cotización en borrador: la cantidad todavía puede editarse' : `Cotización ${material.quoteStatus || 'enviada'}: la cantidad está bloqueada`}
+            title={quoteIsDraft ? t('projectMaterials.cotizacionEnBorradorLaCantidadTodavia', 'Cotización en borrador: la cantidad todavía puede editarse') : t('projectMaterials.quoteLocked', 'La cotización ya salió de borrador: la cantidad está bloqueada')}
           >
-            <strong>En cotización</strong>
-            <span>{material.quoteDocNumber || 'Número pendiente'}</span>
+            <strong>{t('projectMaterials.enCotizacion', 'En cotización')}</strong>
+            <span>{material.quoteDocNumber || t('projectMaterials.numeroPendiente', 'Número pendiente')}</span>
           </span>
         )}
         {kind === 'material' && <label className={projectTreeStyles.quantity} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-          <span>Cantidad</span>
+          <span>{t('common.quantity', 'Cantidad')}</span>
           <input
             className="mono"
             type="number"
@@ -485,39 +494,40 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
               }
             }}
             disabled={!canEdit || busy || quantityLocked}
-            title={quantityLocked ? `Cantidad bloqueada por ${material.quoteDocNumber || 'la cotización asociada'}` : 'Cantidad planificada editable'}
-            aria-label={`Cantidad planificada de ${node.text}`}
+            title={quantityLocked ? t('projectMaterials.quantityLockedBy', 'Cantidad bloqueada por {{doc}}', { doc: material.quoteDocNumber || t('projectMaterials.linkedQuote', 'la cotización asociada') }) : t('projectMaterials.cantidadPlanificadaEditable', 'Cantidad planificada editable')}
+            aria-label={t('projectMaterials.cantidadPlanificadaDe', 'Cantidad planificada de {{text}}', { text: node.text })}
           />
-          <span>{material?.uom || 'unid'}</span>
+          <span>{material?.uom || t('projectMaterials.unid', 'unid')}</span>
         </label>}
         {kind === 'material' && <span className={`mono ${projectTreeStyles.cost}`}>{Q(material?.estimatedAmount)}</span>}
         {isRoot && <span className={`mono ${projectTreeStyles.cost}`}>{Q(plan.estimatedCost)}</span>}
         {isRoot && <div className={`${treeStyles.actions} ${projectTreeStyles.actions}`} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-          <Button type="button" variant="ghost" size="sm" icon="plus" onClick={() => { setRenamingFolderId(null); setCreatingFolderFor('project-root'); }} disabled={!canEdit || busy}>Carpeta</Button>
-          <Button type="button" variant="accent" size="sm" icon="plus" onClick={onAddMaterial} disabled={!canEdit || busy}>Material</Button>
+          <Button type="button" variant="ghost" size="sm" icon="plus" onClick={() => { setRenamingFolderId(null); setCreatingFolderFor('project-root'); }} disabled={!canEdit || busy}>{t('projectMaterials.carpeta', 'Carpeta')}</Button>
+          <Button type="button" variant="accent" size="sm" icon="plus" onClick={onAddMaterial} disabled={!canEdit || busy}>{t('projectMaterials.material', 'Material')}</Button>
         </div>}
         {isFolder && <div className={`${treeStyles.actions} ${projectTreeStyles.actions}`} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-          <Button type="button" variant="ghost" size="sm" icon="copy" title="Copiar folder" aria-label="Copiar folder" onClick={() => copyGroup(node.data.groupId)} disabled={!canEdit || busy}>Copiar</Button>
-          <Button type="button" variant="ghost" size="sm" icon="edit" title="Renombrar folder" aria-label="Renombrar folder" onClick={() => startRename(node.data.group)} disabled={!canEdit || busy}>Renombrar</Button>
-          <Button type="button" variant="ghost" size="sm" icon="plus" onClick={() => setCreatingFolderFor(node.data.groupId)} disabled={!canEdit || busy}>Crear subfolder</Button>
+          <Button type="button" variant="ghost" size="sm" icon="copy" title={t('projectMaterials.copiarFolder', 'Copiar folder')} aria-label={t('projectMaterials.copiarFolder', 'Copiar folder')} onClick={() => copyGroup(node.data.groupId)} disabled={!canEdit || busy}>{t('projectMaterials.copiar', 'Copiar')}</Button>
+          <Button type="button" variant="ghost" size="sm" icon="edit" title={t('projectMaterials.renombrarFolder', 'Renombrar folder')} aria-label={t('projectMaterials.renombrarFolder', 'Renombrar folder')} onClick={() => startRename(node.data.group)} disabled={!canEdit || busy}>{t('projectMaterials.renombrar', 'Renombrar')}</Button>
+          <Button type="button" variant="ghost" size="sm" icon="plus" onClick={() => setCreatingFolderFor(node.data.groupId)} disabled={!canEdit || busy}>{t('projectMaterials.crearSubfolder', 'Crear subfolder')}</Button>
         </div>}
         {kind === 'material' && <div className={`${treeStyles.actions} ${projectTreeStyles.actions}`} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-          <Button type="button" variant="ghost" size="sm" icon="copy" title="Copiar material" aria-label="Copiar material" onClick={() => copyMaterial(node.data.materialId)} disabled={!canEdit || busy}>Copiar</Button>
+          <Button type="button" variant="ghost" size="sm" icon="copy" title={t('projectMaterials.copiarMaterial', 'Copiar material')} aria-label={t('projectMaterials.copiarMaterial', 'Copiar material')} onClick={() => copyMaterial(node.data.materialId)} disabled={!canEdit || busy}>{t('projectMaterials.copiar', 'Copiar')}</Button>
         </div>}
       </div>
-      {creatingFolderFor === 'project-root' && isRoot && <div className={projectTreeStyles.inlineFolder} style={{ marginLeft: 42 + depth * 22 }}><input autoFocus value={newFolderName} onChange={(event) => setNewFolderName(event.target.value)} placeholder="Nombre de la carpeta" onKeyDown={(event) => { if (event.key === 'Enter') submitFolder(null); }} /><Button type="button" size="sm" variant="accent" onClick={() => submitFolder(null)} disabled={busy}>Crear</Button><Button type="button" size="sm" variant="ghost" onClick={() => setCreatingFolderFor(null)}>Cancelar</Button></div>}
-      {creatingFolderFor === node.data?.groupId && isFolder && <div className={projectTreeStyles.inlineFolder} style={{ marginLeft: 42 + depth * 22 }}><input autoFocus value={newFolderName} onChange={(event) => setNewFolderName(event.target.value)} placeholder="Nombre del subfolder" onKeyDown={(event) => { if (event.key === 'Enter') submitFolder(node.data.groupId); }} /><Button type="button" size="sm" variant="accent" onClick={() => submitFolder(node.data.groupId)} disabled={busy}>Crear</Button><Button type="button" size="sm" variant="ghost" onClick={() => setCreatingFolderFor(null)}>Cancelar</Button></div>}
-      {renamingFolderId === node.data?.groupId && isFolder && <div className={projectTreeStyles.inlineFolder} style={{ marginLeft: 42 + depth * 22 }}><input autoFocus value={renameFolderName} onChange={(event) => setRenameFolderName(event.target.value)} placeholder="Nombre del folder" onKeyDown={(event) => { if (event.key === 'Enter') submitRename(node.data.groupId); }} /><Button type="button" size="sm" variant="accent" onClick={() => submitRename(node.data.groupId)} disabled={busy}>Guardar</Button><Button type="button" size="sm" variant="ghost" onClick={() => setRenamingFolderId(null)}>Cancelar</Button></div>}
+      {creatingFolderFor === 'project-root' && isRoot && <div className={projectTreeStyles.inlineFolder} style={{ marginLeft: 42 + depth * 22 }}><input autoFocus value={newFolderName} onChange={(event) => setNewFolderName(event.target.value)} placeholder={t('projectMaterials.nombreDeLaCarpeta', 'Nombre de la carpeta')} onKeyDown={(event) => { if (event.key === 'Enter') submitFolder(null); }} /><Button type="button" size="sm" variant="accent" onClick={() => submitFolder(null)} disabled={busy}>{t('common.create', 'Crear')}</Button><Button type="button" size="sm" variant="ghost" onClick={() => setCreatingFolderFor(null)}>{t('common.cancel', 'Cancelar')}</Button></div>}
+      {creatingFolderFor === node.data?.groupId && isFolder && <div className={projectTreeStyles.inlineFolder} style={{ marginLeft: 42 + depth * 22 }}><input autoFocus value={newFolderName} onChange={(event) => setNewFolderName(event.target.value)} placeholder={t('projectMaterials.nombreDelSubfolder', 'Nombre del subfolder')} onKeyDown={(event) => { if (event.key === 'Enter') submitFolder(node.data.groupId); }} /><Button type="button" size="sm" variant="accent" onClick={() => submitFolder(node.data.groupId)} disabled={busy}>{t('common.create', 'Crear')}</Button><Button type="button" size="sm" variant="ghost" onClick={() => setCreatingFolderFor(null)}>{t('common.cancel', 'Cancelar')}</Button></div>}
+      {renamingFolderId === node.data?.groupId && isFolder && <div className={projectTreeStyles.inlineFolder} style={{ marginLeft: 42 + depth * 22 }}><input autoFocus value={renameFolderName} onChange={(event) => setRenameFolderName(event.target.value)} placeholder={t('projectMaterials.nombreDelFolder', 'Nombre del folder')} onKeyDown={(event) => { if (event.key === 'Enter') submitRename(node.data.groupId); }} /><Button type="button" size="sm" variant="accent" onClick={() => submitRename(node.data.groupId)} disabled={busy}>{t('common.save', 'Guardar')}</Button><Button type="button" size="sm" variant="ghost" onClick={() => setRenamingFolderId(null)}>{t('common.cancel', 'Cancelar')}</Button></div>}
     </React.Fragment>;
   };
 
   return <div className="project-material-tree">
-    <div className={projectTreeStyles.sectionHead}><div className="body-small muted"><Icon name="info" size={15} /> Arrastra materiales a folders, folders a otros folders o cualquier elemento a Raíz.</div>{selectedKeys.length > 0 && <div className={projectTreeStyles.selectionStatus}><span className="badge accent">{selectedKeys.length} material{selectedKeys.length === 1 ? '' : 'es'} seleccionado{selectedKeys.length === 1 ? '' : 's'}</span><Button type="button" size="sm" variant="ghost" icon="arrowDown" onClick={() => moveMaterialsToGroup(selectedKeys.map((key) => Number(key.slice(9))), null)} disabled={busy}>Mover selección a Raíz</Button></div>}</div>
+    <div className={projectTreeStyles.sectionHead}><div className="body-small muted"><Icon name="info" size={15} /> {t('projectMaterials.arrastraMaterialesAFoldersFoldersA', 'Arrastra materiales a folders, folders a otros folders o cualquier elemento a Raíz.')}</div>{selectedKeys.length > 0 && <div className={projectTreeStyles.selectionStatus}><span className="badge accent">{t('projectMaterials.selectedCount', '{{count}} materiales seleccionados', { count: selectedKeys.length })}</span><Button type="button" size="sm" variant="ghost" icon="arrowDown" onClick={() => moveMaterialsToGroup(selectedKeys.map((key) => Number(key.slice(9))), null)} disabled={busy}>{t('projectMaterials.moverSeleccionARaiz', 'Mover selección a Raíz')}</Button></div>}</div>
     <TreeView className={projectTreeStyles.tree} tree={tree} rootId={0} initialOpen sort={false} insertDroppableFirst={false} dropTargetOffset={0} canDrag={(node) => canEdit && ['group', 'material'].includes(node?.data?.kind)} canDrop={canDrop} onDrop={handleTreeDrop} render={renderNode} />
   </div>;
 }
 
 export default function ProjectMaterialsPanel({ project, pushToast, onMaterialsTotalChange, onMaterialsLoadingChange }) {
+  const { t } = useTranslation();
   const [plan, setPlan] = useState({ groups: [], ungrouped: [], estimatedCost: 0, materialCount: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -549,12 +559,12 @@ export default function ProjectMaterialsPanel({ project, pushToast, onMaterialsT
 
   return (
     <section className="card project-materials-panel" style={{ marginBottom: 16 }}>
-      <div className="card-head"><div><h3>Materiales del proyecto</h3><div className="body-small muted">Agrega carpetas y materiales desde la Raíz del proyecto; luego organízalos arrastrando.</div></div></div>
+      <div className="card-head"><div><h3>{t('projectMaterials.materialesDelProyecto', 'Materiales del proyecto')}</h3><div className="body-small muted">{t('projectMaterials.agregaCarpetasYMaterialesDesdeLa', 'Agrega carpetas y materiales desde la Raíz del proyecto; luego organízalos arrastrando.')}</div></div></div>
       <div className="card-body">
-        {error && <div className="alert" style={{ marginBottom: 12 }}><Icon name="alert" size={16} />No se pudo cargar la planificación: {error.message}</div>}
-        {loading ? <div className="muted">Cargando materiales…</div> : (
+        {error && <div className="alert" style={{ marginBottom: 12 }}><Icon name="alert" size={16} />{t('projectMaterials.noSePudoCargarLaPlanificacion', 'No se pudo cargar la planificación:')} {error.message}</div>}
+        {loading ? <div className="muted">{t('projectMaterials.cargandoMateriales', 'Cargando materiales…')}</div> : (
           <>
-            <div className="stat-grid" style={{ marginBottom: 14 }}><StatCard icon="box" tone="pri" size="title" label="Materiales planificados" value={plan.materialCount || 0} /><StatCard icon="cash" tone="sec" size="title" label="Costo planificado" value={Q(plan.estimatedCost)} /><StatCard icon="folder" tone="ter" size="title" label="Grupos" value={groups.length} /></div>
+            <div className="stat-grid" style={{ marginBottom: 14 }}><StatCard icon="box" tone="pri" size="title" label={t('projectMaterials.materialesPlanificados', 'Materiales planificados')} value={plan.materialCount || 0} /><StatCard icon="cash" tone="sec" size="title" label={t('projectMaterials.costoPlanificado', 'Costo planificado')} value={Q(plan.estimatedCost)} /><StatCard icon="folder" tone="ter" size="title" label={t('projectMaterials.grupos', 'Grupos')} value={groups.length} /></div>
             <ProjectMaterialTree project={project} plan={plan} groups={groups} onCreateGroup={(payload) => createProjectMaterialGroup(project.id, payload)} onAddMaterial={openMaterialModal} onRefresh={reload} pushToast={pushToast} canEdit={canEdit} />
           </>
         )}

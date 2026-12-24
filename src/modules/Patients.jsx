@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -39,9 +40,11 @@ const fechaHora = (iso) => {
   if (!iso) return '—';
   try { return new Date(iso).toLocaleString('es-GT', { dateStyle: 'short', timeStyle: 'short' }); } catch { return iso; }
 };
+// Un día suelto (nacimiento, vencimiento) se muestra tal cual; un instante, con
+// el día de Guatemala: en UTC, después de las 18:00 ya es el siguiente.
 const fecha = (iso) => {
   if (!iso) return '—';
-  const [a, m, d] = String(iso).slice(0, 10).split('-');
+  const [a, m, d] = (String(iso).length > 10 ? gtDate(iso) : String(iso)).split('-');
   return `${d}/${m}/${a}`;
 };
 
@@ -564,6 +567,7 @@ function PatientDrawer({ patientId, perms, onClose, onChanged, pushToast }) {
             {x.label}{x.count != null && <span className="count">{x.count}</span>}
           </button>
         ))}
+        <SlideIndicator />
       </div>
 
       <div className="drawer-body">

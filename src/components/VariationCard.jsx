@@ -10,11 +10,13 @@
 // variación presupuestaria: lo pactado contra lo que costó.
 import React from 'react';
 import Icon from './Icon.jsx';
+import { useTranslation } from 'react-i18next';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const COEF = (pct) => (Number(pct || 0) / 100).toFixed(2);
 
 export default function VariationCard({ project, loading = false }) {
+  const { t } = useTranslation();
   const pactado = Number(project.contracted || 0);
   const ejecutado = Number(project.executed || 0);
   const real = Number(project.marginPct || 0) / 100;
@@ -30,13 +32,13 @@ export default function VariationCard({ project, loading = false }) {
     <div className={`card variation-card ${tono}`}>
       <div className="card-body">
         <div className="variation-head">
-          <span className="variation-label">Coeficiente de variación</span>
+          <span className="variation-label">{t('profitability.coeficienteDeVariacion', 'Coeficiente de variación')}</span>
           <Icon name={sinBase ? 'info' : real < 0 ? 'alert' : 'chart'} size={15} />
         </div>
 
         {sinBase ? (
           <div className="variation-empty">
-            Este proyecto no tiene monto pactado, así que no hay contra qué medir lo ejecutado.
+            {t('profitability.esteProyectoNoTieneMontoPactado', 'Este proyecto no tiene monto pactado, así que no hay contra qué medir lo ejecutado.')}
           </div>
         ) : (
           <>
@@ -46,11 +48,11 @@ export default function VariationCard({ project, loading = false }) {
             </div>
             {difiere && (
               <div className="variation-projected">
-                Proyectado <strong>{COEF(project.projectedMarginPct)}</strong>
+                {t('profitability.proyectado', 'Proyectado')} <strong>{COEF(project.projectedMarginPct)}</strong>
                 <small>
                   {proyectado < real
-                    ? 'con lo que falta por gastar'
-                    : 'con lo comprometido liberado'}
+                    ? t('profitability.conLoQueFaltaPorGastar', 'con lo que falta por gastar')
+                    : t('profitability.conLoComprometidoLiberado', 'con lo comprometido liberado')}
                 </small>
               </div>
             )}

@@ -1,23 +1,26 @@
 import styles from './CrawlerImportAnimation.module.css';
+import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 
 const STATUS_LABELS = {
-  queued: 'En cola',
-  discover_categories: 'Descubriendo categorías',
-  discovering_categories: 'Descubriendo categorías',
-  running: 'Extrayendo datos',
-  extracting: 'Extrayendo datos',
-  validating: 'Validando resultados',
+  get queued() { return i18n.t('catalogImport.enCola', 'En cola'); },
+  get discover_categories() { return i18n.t('catalogImport.descubriendoCategorias', 'Descubriendo categorías'); },
+  get discovering_categories() { return i18n.t('catalogImport.descubriendoCategorias', 'Descubriendo categorías'); },
+  get running() { return i18n.t('catalogImport.extrayendoDatos', 'Extrayendo datos'); },
+  get extracting() { return i18n.t('catalogImport.extrayendoDatos', 'Extrayendo datos'); },
+  get validating() { return i18n.t('catalogImport.validandoResultados', 'Validando resultados'); },
 };
 
-const labelForStatus = (status) => STATUS_LABELS[status] || 'Crawling activo';
+const labelForStatus = (status) => STATUS_LABELS[status] || i18n.t('catalogImport.crawlingActivo', 'Crawling activo');
 
 export default function CrawlerImportAnimation({ crawlResult }) {
+  const { t } = useTranslation();
   const status = crawlResult?.status;
   const label = labelForStatus(status);
 
   return (
     <div className={styles.root}>
-      <div className={styles.animation} role="img" aria-label="Nexo recoge datos de una página web y los deposita en una caja">
+      <div className={styles.animation} role="img" aria-label={t('catalogImport.nexoRecogeDatosDeUnaPagina', 'Nexo recoge datos de una página web y los deposita en una caja')}>
         <svg className={styles.scene} viewBox="0 0 760 285" aria-hidden="true" focusable="false">
           <g className={styles.sourcePage}>
             <rect className={styles.surface} x="22" y="43" width="198" height="145" rx="12" />
@@ -27,23 +30,23 @@ export default function CrawlerImportAnimation({ crawlResult }) {
             <circle className={styles.browserDot} cx="59" cy="57" r="3" />
             <rect className={styles.surface} x="78" y="50" width="125" height="13" rx="6" />
             <text x="86" y="59">stackline.com</text>
-            <text className={styles.strong} x="39" y="91">Catálogo del proveedor</text>
+            <text className={styles.strong} x="39" y="91">{t('catalogImport.catalogoDelProveedor', 'Catálogo del proveedor')}</text>
             <g className={styles.dataRow}>
               <rect x="39" y="101" width="164" height="21" rx="6" />
               <circle className={styles.dataMark} cx="51" cy="111.5" r="4" />
-              <text className={styles.strong} x="62" y="115">Cemento gris</text>
+              <text className={styles.strong} x="62" y="115">{t('catalogImport.cementoGris', 'Cemento gris')}</text>
               <text x="171" y="115">Q 82</text>
             </g>
             <g className={styles.dataRow}>
               <rect x="39" y="128" width="164" height="21" rx="6" />
               <circle className={styles.dataMark} cx="51" cy="138.5" r="4" />
-              <text className={styles.strong} x="62" y="142">Tornillo hex.</text>
+              <text className={styles.strong} x="62" y="142">{t('catalogImport.tornilloHex', 'Tornillo hex.')}</text>
               <text x="171" y="142">Q 3</text>
             </g>
             <g className={styles.dataRow}>
               <rect x="39" y="155" width="164" height="21" rx="6" />
               <circle className={styles.dataMark} cx="51" cy="165.5" r="4" />
-              <text className={styles.strong} x="62" y="169">Pintura interior</text>
+              <text className={styles.strong} x="62" y="169">{t('catalogImport.pinturaInterior', 'Pintura interior')}</text>
               <text x="171" y="169">Q 129</text>
             </g>
           </g>

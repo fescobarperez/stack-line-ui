@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { fechaHoraISO, fechaISO } from './fechas.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fechaHoraISO, fechaISO, mesActual, rangoDelMes, ultimosMeses } from './fechas.js';
 
 describe('fechas locales', () => {
   // Las 20:05 de aquí: en Guatemala ya es el día siguiente en UTC.
@@ -12,5 +12,22 @@ describe('fechas locales', () => {
 
   it('lo que no es una fecha queda vacío', () => {
     expect(fechaHoraISO('x')).toBe('');
+  });
+});
+
+describe('meses', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('el mes en curso es el de aquí, y los anteriores cruzan el año', () => {
+    // Un día 31: restar meses sin cuidado saltaría noviembre y febrero.
+    vi.useFakeTimers({ now: new Date(2026, 0, 31, 20, 0) });
+    expect(mesActual()).toBe('2026-01');
+    expect(ultimosMeses(4)).toEqual(['2026-01', '2025-12', '2025-11', '2025-10']);
+  });
+
+  it('el rango llega al último día del mes', () => {
+    expect(rangoDelMes('2026-02')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
+    expect(rangoDelMes('2028-02').to).toBe('2028-02-29');
+    expect(rangoDelMes('2026-12').to).toBe('2026-12-31');
   });
 });

@@ -6,6 +6,7 @@
 // genérica a propósito: qué significa cada solicitud lo sabe
 // lib/autorizaciones.js, y el detalle vive en AuthorizationDrawer.
 import React, { useCallback, useState } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -126,6 +127,7 @@ export default function Authorizations({ pushToast }) {
           <button key={id} type="button" role="tab" aria-selected={tab === id}
             className={`tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>{v.label}</button>
         ))}
+        <SlideIndicator />
       </div>
 
       {!autoriza && (

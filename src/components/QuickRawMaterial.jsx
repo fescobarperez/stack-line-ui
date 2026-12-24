@@ -61,7 +61,7 @@ export default function QuickRawMaterial({ initialName = '', pushToast, onClose,
               {error('name')}
             </div>
             <div className="field">
-              <label className="field-label">SKU *</label>
+              <label className="field-label">{t('rawMaterials.sku', 'SKU *')}</label>
               <input className={`field-input mono ${errores.sku ? 'is-invalid' : ''}`} value={f.sku}
                 onChange={(e) => setF((x) => ({ ...x, sku: e.target.value, skuTocado: true }))} />
               {error('sku')}

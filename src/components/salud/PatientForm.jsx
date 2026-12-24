@@ -4,7 +4,9 @@
 // transacción).
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import SlideIndicator from '../SlideIndicator.jsx';
 import Button from '../Button.jsx';
+import Switch from '../Switch.jsx';
 import Icon from '../Icon.jsx';
 import Autocomplete from '../Autocomplete.jsx';
 import DatePicker from '../DatePicker.jsx';
@@ -93,6 +95,7 @@ export default function PatientForm({ mode, initial, canClinical = false, onSubm
             {errores.some((e) => e.tab === x.id) && <Icon name="alert" size={14} className="salud-tab-alert" />}
           </button>
         ))}
+        <SlideIndicator />
       </div>
 
       <div className="modal-body salud-form-body">
@@ -140,11 +143,9 @@ export default function PatientForm({ mode, initial, canClinical = false, onSubm
             {input('client', 'address', t('patients.fields.address', 'Dirección'), { wide: true, disabled: clienteFijo })}
             {input('client', 'nit', t('patients.fields.nit', 'NIT para facturar'), { mono: true, disabled: clienteFijo, placeholder: 'CF' })}
             {select('reminderChannel', t('patients.fields.reminderChannel', 'Recordatorios por'), 'reminderChannel', { required: true })}
-            <label className="salud-check span-2">
-              <input type="checkbox" checked={!!form.patient.acceptsMessages}
-                onChange={(e) => setP('acceptsMessages', e.target.checked)} />
+            <Switch className="span-2" checked={form.patient.acceptsMessages} onChange={(v) => setP('acceptsMessages', v)}>
               {t('patients.fields.acceptsMessages', 'Acepta recibir recordatorios y mensajes')}
-            </label>
+            </Switch>
             <div className="field-group">
               <label className="field-label">{t('patients.fields.professional', 'Profesional de cabecera')}</label>
               <Autocomplete value={form.patient.primaryProfessionalId ?? ''}

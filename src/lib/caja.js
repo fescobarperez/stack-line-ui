@@ -4,6 +4,8 @@
 // muestre lo mismo antes de guardar.
 
 // Las formas de pago viven con el pago dividido (las comparten el POS y Salud).
+import i18n from 'i18next';
+
 export { PAYMENT_METHODS } from './pagoDividido.js';
 
 /** Métodos de cobro (salud_charges.method): etiqueta e insignia. */
@@ -61,23 +63,23 @@ export function split(price, discount, balance, useCredit) {
 export function chargeErrors(f, opts) {
   const errs = [];
   if (f.mode === 'paquete') {
-    if (!f.patientPackageId) errs.push('Elige el paquete.');
+    if (!f.patientPackageId) errs.push(i18n.t('caja.errors.package', 'Elige el paquete.'));
     return errs;
   }
   if (f.mode === 'cortesia') {
-    if (!String(f.notes || '').trim()) errs.push('Indica el motivo de la cortesía.');
+    if (!String(f.notes || '').trim()) errs.push(i18n.t('caja.errors.courtesy', 'Indica el motivo de la cortesía.'));
     return errs;
   }
   const price = parseAmount(f.price);
   const discount = parseAmount(f.discount) ?? 0;
-  if (price == null) errs.push('Indica el precio.');
-  else if (Number.isNaN(price) || price < 0) errs.push('El precio no es válido.');
-  if (Number.isNaN(discount) || discount < 0) errs.push('El descuento no es válido.');
-  else if (price != null && !Number.isNaN(price) && discount > price) errs.push('El descuento no puede ser mayor que el precio.');
+  if (price == null) errs.push(i18n.t('caja.errors.price', 'Indica el precio.'));
+  else if (Number.isNaN(price) || price < 0) errs.push(i18n.t('caja.errors.priceInvalid', 'El precio no es válido.'));
+  if (Number.isNaN(discount) || discount < 0) errs.push(i18n.t('caja.errors.discountInvalid', 'El descuento no es válido.'));
+  else if (price != null && !Number.isNaN(price) && discount > price) errs.push(i18n.t('caja.errors.discountTooHigh', 'El descuento no puede ser mayor que el precio.'));
   if (!errs.length) {
     const r = split(price, discount, opts?.creditBalance, f.useCredit);
-    if (r.total === 0) errs.push('El total es cero: si no se cobra, regístralo como cortesía.');
-    else if (r.cash > 0 && opts && !opts.cashRegisterOpen) errs.push('Para facturar abre tu turno en Caja y Cortes.');
+    if (r.total === 0) errs.push(i18n.t('caja.errors.zero', 'El total es cero: si no se cobra, regístralo como cortesía.'));
+    else if (r.cash > 0 && opts && !opts.cashRegisterOpen) errs.push(i18n.t('caja.errors.register', 'Para facturar abre tu turno en Caja y Cortes.'));
   }
   return errs;
 }
@@ -115,10 +117,10 @@ export function initialCharge(opts) {
 
 /** «3 de 10 sesiones» / «vence el 30/11/2026». */
 export function packageSummary(p) {
-  const partes = [`${p.sessionsLeft} de ${p.sessionsTotal} sesiones disponibles`];
+  const partes = [i18n.t('caja.sessionsLeft', '{{n}} de {{total}} sesiones disponibles', { n: p.sessionsLeft, total: p.sessionsTotal })];
   if (p.expiresOn) {
     const [a, m, d] = p.expiresOn.split('-');
-    partes.push(`vence el ${d}/${m}/${a}`);
+    partes.push(i18n.t('caja.expiresOn', 'vence el {{fecha}}', { fecha: `${d}/${m}/${a}` }));
   }
   return partes.join(' · ');
 }

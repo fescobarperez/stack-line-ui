@@ -2,7 +2,9 @@
 // Data-driven: catálogo de unidades → /api/uom/units (CRUD real). Las conversiones
 // por producto se editan localmente (el backend solo modela conversiones genéricas).
 import React, { useState, useMemo } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
+import Switch from '../components/Switch.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.jsx';
@@ -11,18 +13,19 @@ import DataTable from '../components/DataTable.jsx';
 import { useUomUnits } from '../hooks/useOperations.js';
 import { useProducts } from '../hooks/useCatalog.js';
 import { createUnit, updateUnit } from '../api/wave2.js';
+import i18n from 'i18next';
 
 const Q = v => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Tipos de unidad. El backend guarda `uom_type` como texto libre; estos son los
 // valores que ofrece el alta (modal) y con los que se etiqueta/colorea la tabla.
 const TYPE_LABEL = {
-  count:  'Conteo',
-  weight: 'Peso',
-  volume: 'Volumen',
-  length: 'Longitud',
-  area:   'Área',
-  pack:   'Empaque',
+  get count() { return i18n.t('uom.conteo', 'Conteo'); },
+  get weight() { return i18n.t('uom.peso', 'Peso'); },
+  get volume() { return i18n.t('uom.volumen', 'Volumen'); },
+  get length() { return i18n.t('uom.longitud', 'Longitud'); },
+  get area() { return i18n.t('uom.area', 'Área'); },
+  get pack() { return i18n.t('uom.empaque', 'Empaque'); },
 };
 const TYPE_CLASS = {
   count:  'neutral',
@@ -63,22 +66,22 @@ function NewUomModal({ uoms, onSave, onClose }) {
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="field-group">
             <label className="field-label">{t('common.code', 'Código')}</label>
-            <input className="field-input" placeholder="ej. TND" maxLength={6}
+            <input className="field-input" placeholder={t('uom.ejTnd', 'ej. TND')} maxLength={6}
               value={form.code} onChange={e => set('code', e.target.value.toUpperCase())} />
           </div>
           <div className="field-group">
             <label className="field-label">{t('common.name', 'Nombre')}</label>
-            <input className="field-input" placeholder="ej. Tonelada" value={form.name} onChange={e => set('name', e.target.value)} />
+            <input className="field-input" placeholder={t('uom.ejTonelada', 'ej. Tonelada')} value={form.name} onChange={e => set('name', e.target.value)} />
           </div>
           <div className="field-group">
             <label className="field-label">{t('uom.symbol', 'Símbolo')}</label>
-            <input className="field-input" placeholder="ej. t" maxLength={6} value={form.symbol} onChange={e => set('symbol', e.target.value)} />
+            <input className="field-input" placeholder={t('uom.ejT', 'ej. t')} maxLength={6} value={form.symbol} onChange={e => set('symbol', e.target.value)} />
           </div>
           <div className="field-group">
             <label className="field-label">{t('common.type', 'Tipo')}</label>
             <Autocomplete value={form.type} onChange={(id) => set('type', id == null ? '' : String(id))}
               options={Object.entries(TYPE_LABEL).map(([k, v]) => ({ id: k, name: v }))}
-              allowClear={false} emptyText="Sin tipos" aria-label="Tipo de unidad" />
+              allowClear={false} emptyText={t('uom.sinTipos', 'Sin tipos')} aria-label={t('uom.tipoDeUnidad', 'Tipo de unidad')} />
           </div>
         </div>
         <div className="modal-foot">
@@ -152,14 +155,12 @@ function AddConvModal({ product, uoms, onSave, onClose }) {
               value={form.price} onChange={e => set('price', e.target.value)} />
           </div>
           <div style={{ display: 'flex', gap: 20 }}>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, cursor: 'pointer' }}>
-              <input type="checkbox" checked={form.isPurchase} onChange={e => set('isPurchase', e.target.checked)} />
+            <Switch checked={form.isPurchase} onChange={(v) => set('isPurchase', v)}>
               {t('uom.purchaseUom', 'UOM de compra')}
-            </label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, cursor: 'pointer' }}>
-              <input type="checkbox" checked={form.isSale} onChange={e => set('isSale', e.target.checked)} />
+            </Switch>
+            <Switch checked={form.isSale} onChange={(v) => set('isSale', v)}>
               {t('uom.saleUom', 'UOM de venta')}
-            </label>
+            </Switch>
           </div>
         </div>
         <div className="modal-foot">
@@ -239,7 +240,7 @@ export default function UOM({ pushToast }) {
       await updateUnit(u.id, { code: u.code, name: u.name, symbol: u.symbol, uomType: u.type, isBase: u.base, active: !u.active });
       await reloadUnits();
     } catch (err) {
-      pushToast('No se pudo actualizar la UOM: ' + err.message, 'danger');
+      pushToast(t('uom.noSePudoActualizarLaUom', 'No se pudo actualizar la UOM:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -248,9 +249,9 @@ export default function UOM({ pushToast }) {
       await createUnit({ code: uom.code, name: uom.name, symbol: uom.symbol, uomType: uom.type, isBase: false, active: true });
       await reloadUnits();
       setShowUomModal(false);
-      pushToast(`UOM "${uom.name}" creada`, 'success');
+      pushToast(t('uom.uomCreada', 'UOM "{{name}}" creada', { name: uom.name }), 'success');
     } catch (err) {
-      pushToast('No se pudo crear la UOM: ' + err.message, 'danger');
+      pushToast(t('uom.noSePudoCrearLaUom', 'No se pudo crear la UOM:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -275,7 +276,7 @@ export default function UOM({ pushToast }) {
 
   const saveProduct = () => {
     // El backend aún no persiste conversiones por producto (solo conversiones genéricas UOM→UOM).
-    pushToast('Edición local — el backend aún no persiste conversiones por producto', 'info');
+    pushToast(t('uom.edicionLocalElBackendAunNo', 'Edición local — el backend aún no persiste conversiones por producto'), 'info');
     setSelected(null);
   };
 
@@ -292,8 +293,8 @@ export default function UOM({ pushToast }) {
     { key: 'sku', header: 'SKU', mono: true, card: 'subtitle', render: (p) => <span className="sku">{p.sku.slice(-6)}</span> },
     { key: 'name', header: t('common.product', 'Producto'), sortable: true, card: 'title', render: (p) => <span className="nm">{p.name}</span> },
     { key: 'baseUom', header: t('uom.baseUom', 'UOM Base'), render: (p) => <strong>{p.baseUom}</strong> },
-    { key: 'purchase', header: t('uom.purchaseUom', 'UOM Compra'), render: (p) => { const c = p.convs.find(x => x.isPurchase); return c ? <span className="badge-m3">{c.uom} ×{c.factor}</span> : <span className="sku">—</span>; } },
-    { key: 'sale', header: t('uom.saleUom', 'UOM Venta'), render: (p) => p.convs.filter(c => c.isSale).map(c => <span key={c.uom} className="badge-m3" style={{ marginRight: 4 }}>{c.uom}</span>) },
+    { key: 'purchase', header: t('uom.purchaseUomShort', 'UOM Compra'), render: (p) => { const c = p.convs.find(x => x.isPurchase); return c ? <span className="badge-m3">{c.uom} ×{c.factor}</span> : <span className="sku">—</span>; } },
+    { key: 'sale', header: t('uom.saleUomShort', 'UOM Venta'), render: (p) => p.convs.filter(c => c.isSale).map(c => <span key={c.uom} className="badge-m3" style={{ marginRight: 4 }}>{c.uom}</span>) },
     { key: 'convs', header: t('uom.conversions', 'Conversiones'), align: 'center', sortable: true, sortValue: (p) => p.convs.length, render: (p) => <span className={`badge-m3 ${p.convs.length > 1 ? 'success' : ''}`}>{p.convs.length} UOM</span> },
   ];
 
@@ -344,6 +345,7 @@ export default function UOM({ pushToast }) {
         <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>
           {t('uom.tabConversions', 'Conversiones por Producto')}
         </button>
+        <SlideIndicator />
       </div>
 
       {/* ── Tab: Catálogo ─────────────────────────────────────────────── */}
@@ -426,7 +428,7 @@ export default function UOM({ pushToast }) {
                   <tr>
                     <th>UOM</th>
                     <th style={{ textAlign: 'center' }}>{t('uom.factor', 'Factor')}</th>
-                    <th style={{ textAlign: 'right' }}>{t('uom.salePrice', 'Precio venta')}</th>
+                    <th style={{ textAlign: 'right' }}>{t('uom.salePriceShort', 'Precio venta')}</th>
                     <th style={{ textAlign: 'center' }}>{t('uom.purchaseShort', 'Compra')}</th>
                     <th style={{ textAlign: 'center' }}>{t('uom.saleShort', 'Venta')}</th>
                     <th style={{ width: 36 }}></th>
@@ -461,12 +463,12 @@ export default function UOM({ pushToast }) {
                           />
                         </td>
                         <td style={{ textAlign: 'center' }}>
-                          <input type="checkbox" checked={c.isPurchase}
-                            onChange={e => updateConvField(c.uom, 'isPurchase', e.target.checked)} />
+                          <Switch className="sm" checked={c.isPurchase} aria-label={`${t('uom.purchaseUom', 'UOM de compra')} · ${c.uom}`}
+                            onChange={(v) => updateConvField(c.uom, 'isPurchase', v)} />
                         </td>
                         <td style={{ textAlign: 'center' }}>
-                          <input type="checkbox" checked={c.isSale}
-                            onChange={e => updateConvField(c.uom, 'isSale', e.target.checked)} />
+                          <Switch className="sm" checked={c.isSale} aria-label={`${t('uom.saleUom', 'UOM de venta')} · ${c.uom}`}
+                            onChange={(v) => updateConvField(c.uom, 'isSale', v)} />
                         </td>
                         <td>
                           {!isBase && (

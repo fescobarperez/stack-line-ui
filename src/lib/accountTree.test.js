@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cuentasFueraDelArbol, padresPosibles, problemaDelArbol, siguienteCodigo } from './accountTree.js';
+import { aceptaPartidas, admiteSubcuentas, cuentasFueraDelArbol, nuevaSubcuenta, padresPosibles, problemaDelArbol, siguienteCodigo } from './accountTree.js';
 
 const plan = [
   { id: 1, code: '1', level: 1, parentId: null },
@@ -54,5 +54,33 @@ describe('árbol del plan de cuentas', () => {
   it('no sugiere nada si la numeración no es numérica', () => {
     expect(siguienteCodigo({ id: 30, code: '1.1', level: 2 }, plan)).toBe('');
     expect(siguienteCodigo(null, plan)).toBe('');
+  });
+
+  it('una subcuenta nace con el nivel, el código y el saldo de su padre', () => {
+    const conDatos = plan.map((c) => ({ ...c, normalBalance: 'debit', allowsEntries: c.level === 4 }));
+    expect(nuevaSubcuenta(conDatos[2], conDatos)).toEqual({
+      code: '110103', parentCode: '1101', name: '', level: '4', normalBalance: 'debit', allowsEntries: true,
+    });
+    // Agrupadora como sus hermanas; sin hermanas, detalle desde el nivel 4.
+    expect(nuevaSubcuenta(conDatos[1], conDatos)).toMatchObject({ code: '1103', level: '3', allowsEntries: false });
+    expect(nuevaSubcuenta(conDatos[5], conDatos)).toMatchObject({ code: '110201', level: '4', allowsEntries: true });
+    expect(nuevaSubcuenta(conDatos[3], conDatos)).toMatchObject({ code: '11010101', level: '5', allowsEntries: true });
+    expect(nuevaSubcuenta({ id: 20, code: '2', level: 1, normalBalance: 'credit' }, conDatos))
+      .toMatchObject({ code: '21', level: '2', normalBalance: 'credit', allowsEntries: false });
+  });
+
+  it('admiten subcuentas todas menos la del último nivel y la que no tiene nivel', () => {
+    expect(plan.every(admiteSubcuentas)).toBe(true);
+    expect(admiteSubcuentas({ level: 8 })).toBe(true);
+    expect(admiteSubcuentas({ level: 9 })).toBe(false);
+    expect(admiteSubcuentas({ level: null })).toBe(false);
+    expect(admiteSubcuentas({ level: 3, active: false })).toBe(false);
+  });
+
+  it('en una partida solo entran las de detalle y habilitadas', () => {
+    expect(aceptaPartidas({ allowsEntries: true, active: true })).toBe(true);
+    expect(aceptaPartidas({ allowsEntries: true })).toBe(true);
+    expect(aceptaPartidas({ allowsEntries: true, active: false })).toBe(false);
+    expect(aceptaPartidas({ allowsEntries: false, active: true })).toBe(false);
   });
 });

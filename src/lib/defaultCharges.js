@@ -1,3 +1,5 @@
+import i18n from 'i18next';
+
 // Cargos por defecto de las cotizaciones (Configuración › Cotizaciones).
 // Se guardan como JSON en company_settings «quotes.default_charges» y el
 // backend los copia a cada cotización nueva (QuoteChargeService). La fila de
@@ -53,13 +55,13 @@ export function serializeDefaultCharges(rows, profit = emptyProfit()) {
 export function validateDefaultCharges(rows, profit = emptyProfit()) {
   const e = {};
   const g = String(profit.value ?? '').trim();
-  if (g !== '' && !(Number.isFinite(Number(g)) && Number(g) >= 0)) e.profit = 'Número mayor o igual a 0';
+  if (g !== '' && !(Number.isFinite(Number(g)) && Number(g) >= 0)) e.profit = i18n.t('defaultCharges.errors.zeroOrMore', 'Número mayor o igual a 0');
   rows.forEach((r) => {
     const f = {};
-    if (!r.categoryId) f.categoryId = 'Elige el concepto';
+    if (!r.categoryId) f.categoryId = i18n.t('defaultCharges.errors.concept', 'Elige el concepto');
     const v = Number(r.value);
-    if (r.value === '' || !Number.isFinite(v) || v <= 0) f.value = 'Mayor que cero';
-    else if (r.calcType === 'percent' && v > 100) f.value = 'Máximo 100 %';
+    if (r.value === '' || !Number.isFinite(v) || v <= 0) f.value = i18n.t('defaultCharges.errors.positive', 'Mayor que cero');
+    else if (r.calcType === 'percent' && v > 100) f.value = i18n.t('defaultCharges.errors.max100', 'Máximo 100 %');
     if (Object.keys(f).length) e[r.key] = f;
   });
   return e;

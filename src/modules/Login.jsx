@@ -96,18 +96,18 @@ export default function Login({ onLogin }) {
           </div>
 
           <div className="login-headline">
-            Sistema de gestión<br />para retail guatemalteco
+            {t('login.sistemaDeGestion', 'Sistema de gestión')}<br />{t('login.paraRetailGuatemalteco', 'para retail guatemalteco')}
           </div>
           <div className="login-subheadline">
-            POS · Inventario · Contabilidad · SAT-FEL
+            {t('login.brand.subheadline', 'POS · Inventario · Contabilidad · SAT-FEL')}
           </div>
 
           <ul className="login-features">
             {[
-              ['Facturación electrónica SAT-FEL', 'Emisión de DTE en tiempo real'],
-              ['Multi-sucursal en tiempo real', 'Consolidado de todas tus tiendas'],
-              ['Contabilidad integrada', 'Plan de cuentas Guatemala + IVA 12%'],
-              ['Inventario inteligente', 'PEPS, promedio, lotes, vencimientos'],
+              [t('login.facturacionElectronicaSatFel', 'Facturación electrónica SAT-FEL'), t('login.emisionDeDteEnTiempoReal', 'Emisión de DTE en tiempo real')],
+              [t('login.multiSucursalEnTiempoReal', 'Multi-sucursal en tiempo real'), t('login.consolidadoDeTodasTusTiendas', 'Consolidado de todas tus tiendas')],
+              [t('login.contabilidadIntegrada', 'Contabilidad integrada'), t('login.planDeCuentasGuatemalaIva12', 'Plan de cuentas Guatemala + IVA 12%')],
+              [t('login.inventarioInteligente', 'Inventario inteligente'), t('login.pepsPromedioLotesVencimientos', 'PEPS, promedio, lotes, vencimientos')],
             ].map(([title, desc]) => (
               <li key={title} className="login-feature-item">
                 <span className="login-feature-dot" />
@@ -122,7 +122,7 @@ export default function Login({ onLogin }) {
 
         <div className="login-brand-footer">
           <span className="login-brand-legal">
-            © 2026 Stackline · Guatemala · Todos los derechos reservados
+            {t('login.brand.legal', '© 2026 Stackline · Guatemala · Todos los derechos reservados')}
           </span>
         </div>
       </div>
@@ -258,7 +258,7 @@ export default function Login({ onLogin }) {
 
       {/* Teléfono y tablet vertical: la leyenda va al pie de la página (ver global.css). */}
       <div className="login-page-legal">
-        © 2026 Stackline · Guatemala · Todos los derechos reservados
+        {t('login.brand.legal', '© 2026 Stackline · Guatemala · Todos los derechos reservados')}
       </div>
     </div>
   );

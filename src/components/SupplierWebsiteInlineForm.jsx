@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import { createSupplierWebsite } from '../api/supplierIngestion.js';
 import Button from './Button.jsx';
 import styles from './SupplierWebsiteInlineForm.module.css';
+import { useTranslation } from 'react-i18next';
 
 export function suggestedWebsiteName(value) {
   try {
@@ -18,6 +19,7 @@ export function isValidHttpWebsiteUrl(value) {
 }
 
 export default function SupplierWebsiteInlineForm({ supplierId, onCreated, onCancel, pushToast }) {
+  const { t } = useTranslation();
   const fieldId = useId();
   const [baseUrl, setBaseUrl] = useState('');
   const [name, setName] = useState('');
@@ -35,11 +37,11 @@ export default function SupplierWebsiteInlineForm({ supplierId, onCreated, onCan
     event.preventDefault();
     const normalizedName = name.trim() || suggestedWebsiteName(baseUrl);
     if (!supplierId || !isValidHttpWebsiteUrl(baseUrl)) {
-      setError('Ingresa una URL completa que empiece con http:// o https://.');
+      setError(t('catalogImport.ingresaUnaUrlCompletaQueEmpiece', 'Ingresa una URL completa que empiece con http:// o https://.'));
       return;
     }
     if (!normalizedName) {
-      setError('Ingresa un nombre para identificar el sitio.');
+      setError(t('catalogImport.ingresaUnNombreParaIdentificarEl', 'Ingresa un nombre para identificar el sitio.'));
       return;
     }
 
@@ -55,9 +57,9 @@ export default function SupplierWebsiteInlineForm({ supplierId, onCreated, onCan
         crawlEnabled: true,
       });
       onCreated(website);
-      pushToast?.('Página web asignada al proveedor', 'success');
+      pushToast?.(t('catalogImport.paginaWebAsignadaAlProveedor', 'Página web asignada al proveedor'), 'success');
     } catch (requestError) {
-      setError(requestError.message || 'No se pudo asignar la página web.');
+      setError(requestError.message || t('catalogImport.noSePudoAsignarLaPagina', 'No se pudo asignar la página web.'));
     } finally {
       setSaving(false);
     }
@@ -67,29 +69,29 @@ export default function SupplierWebsiteInlineForm({ supplierId, onCreated, onCan
     <form className={styles.root} onSubmit={submit}>
       <div className={styles.header}>
         <div>
-          <strong>Asignar página web</strong>
-          <div className="muted body-small">Se seleccionará automáticamente para continuar con el crawling.</div>
+          <strong>{t('catalogImport.asignarPaginaWeb', 'Asignar página web')}</strong>
+          <div className="muted body-small">{t('catalogImport.seSeleccionaraAutomaticamenteParaContinuarCon', 'Se seleccionará automáticamente para continuar con el crawling.')}</div>
         </div>
       </div>
       <div className={styles.grid}>
         <div className="field">
-          <label className="field-label" htmlFor={`${fieldId}-url`}>URL base *</label>
+          <label className="field-label" htmlFor={`${fieldId}-url`}>{t('catalogImport.urlBase', 'URL base *')}</label>
           <input id={`${fieldId}-url`} className="field-input" type="url" value={baseUrl}
             onChange={(event) => changeUrl(event.target.value)}
             placeholder="https://proveedor.com/catalogo" disabled={saving} />
         </div>
         <div className="field">
-          <label className="field-label" htmlFor={`${fieldId}-name`}>Nombre del sitio</label>
+          <label className="field-label" htmlFor={`${fieldId}-name`}>{t('catalogImport.nombreDelSitio', 'Nombre del sitio')}</label>
           <input id={`${fieldId}-name`} className="field-input" value={name}
             onChange={(event) => { setName(event.target.value); setNameTouched(true); setError(''); }}
-            placeholder="Se sugiere desde el dominio" disabled={saving} />
+            placeholder={t('catalogImport.seSugiereDesdeElDominio', 'Se sugiere desde el dominio')} disabled={saving} />
         </div>
       </div>
       {error && <div className={styles.error} role="alert">{error}</div>}
       <div className={styles.actions}>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={saving}>Cancelar</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={saving}>{t('common.cancel', 'Cancelar')}</Button>
         <Button type="submit" size="sm" variant="accent" icon="check"
-          disabled={saving || !baseUrl.trim()}>{saving ? 'Asignando…' : 'Asignar página'}</Button>
+          disabled={saving || !baseUrl.trim()}>{saving ? t('catalogImport.asignando', 'Asignando…') : t('catalogImport.asignarPagina', 'Asignar página')}</Button>
       </div>
     </form>
   );

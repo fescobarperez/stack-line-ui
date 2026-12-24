@@ -1,18 +1,19 @@
 // Stackline — Menú «más» de la barra superior (solo teléfono).
 //
-// En el teléfono la barra superior no tiene espacio para el estado SAT, el
+// En el teléfono la barra superior no tiene espacio para el aviso de FEL, el
 // idioma, el tema, la ayuda y el usuario: se juntan aquí, detrás de un botón
 // ⋮. En tablet y escritorio el botón no se muestra (lo oculta el CSS) y esas
 // opciones siguen en la barra.
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from './Icon.jsx';
+import FelModeBadge from './FelModeBadge.jsx';
 
 export default function TopbarMoreMenu({
   user,                 // { name, initials, role, branch }
   language,             // 'es' | 'en'
   theme,                // 'light' | 'dark'
-  satOnline = true,
+  felMode = null,       // cómo se certifica; null = no se muestra
   onToggleLanguage,
   onToggleTheme,
   onHelp,
@@ -61,12 +62,7 @@ export default function TopbarMoreMenu({
             </div>
           </div>
 
-          <div className="topbar-more-status">
-            <span className={`badge-m3 ${satOnline ? 'success' : 'danger'}`}>
-              <span className="dot" />
-              {satOnline ? t('shell.satOnline', 'SAT-FEL en línea') : t('shell.satOffline', 'SAT-FEL sin conexión')}
-            </span>
-          </div>
+          {felMode && <div className="topbar-more-status"><FelModeBadge mode={felMode} /></div>}
 
           <button type="button" role="menuitem" className="topbar-more-item" onClick={elegir(onToggleLanguage)}>
             <Icon name="language" size={20} />

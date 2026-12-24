@@ -7,6 +7,7 @@
 // catálogos que se mantienen desde esa pantalla. Así el usuario busca el
 // mantenimiento donde usa el dato, no en una lista plana que crece sin criterio.
 // El patrón menú + contenedor es el mismo de /config.
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import CategoryIcon from '../components/CategoryIcon.jsx';
 import CategoryIconPicker from '../components/CategoryIconPicker.jsx';
@@ -26,15 +27,21 @@ import TemplateEditor from '../components/TemplateEditor.jsx';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERM_SECTIONS } from '../lib/permissions.js';
+import i18n from 'i18next';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // PERM_SECTIONS rotula las secciones en mayúsculas para la matriz de permisos;
 // como pestaña se leen a gritos. 'CRM' es sigla y se queda como está.
 const TITULO_SECCION = {
-  'OPERACIÓN': 'Operación', 'INVENTARIO': 'Inventario', 'ANÁLISIS': 'Análisis',
-  'CRM': 'CRM', 'CONTABILIDAD': 'Contabilidad', 'ADMINISTRACIÓN': 'Administración',
+  'OPERACIÓN': ['maintenance.sections.operation', 'Operación'],
+  'INVENTARIO': ['maintenance.sections.inventory', 'Inventario'],
+  'ANÁLISIS': ['maintenance.sections.analysis', 'Análisis'],
+  'CONTABILIDAD': ['maintenance.sections.accounting', 'Contabilidad'],
+  'ADMINISTRACIÓN': ['maintenance.sections.admin', 'Administración'],
 };
+/** Los textos de las constantes son [clave, texto]: se traducen al pintarlos, no al cargar el módulo. */
+const txt = (par) => (Array.isArray(par) ? i18n.t(par[0], par[1]) : par);
 
 /**
  * Cada catálogo declara bajo qué opción del menú se mantiene (`modulo`, un id
@@ -42,14 +49,14 @@ const TITULO_SECCION = {
  * aquí: el árbol de pestañas se recalcula solo.
  */
 const CATALOGOS = [
-  { id: 'categorias',  modulo: 'inventory', form: 'categoria', label: 'Categorías',      addLabel: 'Agregar categoría' },
-  { id: 'proveedores', modulo: 'purchases', form: 'proveedor', label: 'Proveedores',     addLabel: 'Agregar proveedor' },
-  { id: 'sucursales',  modulo: 'config',    form: 'sucursal',  label: 'Sucursales',      addLabel: 'Agregar sucursal' },
-  { id: 'gastos',      modulo: 'quotes',    form: 'gasto',    label: 'Conceptos de gasto', addLabel: 'Agregar concepto' },
+  { id: 'categorias',  modulo: 'inventory', form: 'categoria', label: ['maintenance.catalogs.categories', 'Categorías'],      addLabel: ['maintenance.catalogs.addCategory', 'Agregar categoría'] },
+  { id: 'proveedores', modulo: 'purchases', form: 'proveedor', label: ['maintenance.catalogs.suppliers', 'Proveedores'],     addLabel: ['maintenance.catalogs.addSupplier', 'Agregar proveedor'] },
+  { id: 'sucursales',  modulo: 'config',    form: 'sucursal',  label: ['maintenance.catalogs.branches', 'Sucursales'],      addLabel: ['maintenance.catalogs.addBranch', 'Agregar sucursal'] },
+  { id: 'gastos',      modulo: 'quotes',    form: 'gasto',    label: ['maintenance.catalogs.expenses', 'Conceptos de gasto'], addLabel: ['maintenance.catalogs.addExpense', 'Agregar concepto'] },
   // Sin `form`: tiene su propio editor (TemplateEditor), no el modal genérico.
-  { id: 'plantillas',  modulo: 'quotes',    label: 'Plantillas de cálculo', addLabel: 'Agregar plantilla' },
-  { id: 'cajas',       modulo: 'cash',      form: 'caja',     label: 'Cajas',              addLabel: 'Agregar caja' },
-  { id: 'impuestos',   modulo: 'fel',                          label: 'Impuestos & SAT' },
+  { id: 'plantillas',  modulo: 'quotes',    label: ['maintenance.catalogs.templates', 'Plantillas de cálculo'], addLabel: ['maintenance.catalogs.addTemplate', 'Agregar plantilla'] },
+  { id: 'cajas',       modulo: 'cash',      form: 'caja',     label: ['maintenance.catalogs.registers', 'Cajas'],              addLabel: ['maintenance.catalogs.addRegister', 'Agregar caja'] },
+  { id: 'impuestos',   modulo: 'fel',                          label: ['maintenance.catalogs.taxes', 'Impuestos & SAT'] },
 ];
 
 // Los mismos íconos que usa NAV en App.jsx para esas opciones. Van copiados y
@@ -73,37 +80,37 @@ const ARBOL = PERM_SECTIONS
 // Definición de campos por catálogo (para el modal genérico).
 const FORMS = {
   sucursal: {
-    title: 'Sucursal',
+    title: ['maintenance.form.branch', 'Sucursal'],
     fields: [
-      { key: 'name', label: 'Nombre', required: true },
-      { key: 'address', label: 'Dirección' },
-      { key: 'status', label: 'Estado', type: 'select', options: [['active', 'Activa'], ['paused', 'Pausada']] },
+      { key: 'name', label: ['maintenance.form.name', 'Nombre'], required: true },
+      { key: 'address', label: ['maintenance.form.address', 'Dirección'] },
+      { key: 'status', label: ['maintenance.form.status', 'Estado'], type: 'select', options: [['active', ['maintenance.form.active', 'Activa']], ['paused', ['maintenance.form.paused', 'Pausada']]] },
     ],
     empty: { name: '', address: '', status: 'active' },
     toForm: (b) => ({ name: b.name || '', address: b.address || b.addr || '', status: b.status === 'paused' ? 'paused' : 'active' }),
     toPayload: (f) => ({ name: f.name.trim(), address: f.address || null, status: f.status, establishmentId: null }),
   },
   proveedor: {
-    title: 'Proveedor',
+    title: ['maintenance.form.supplier', 'Proveedor'],
     fields: [
-      { key: 'name', label: 'Razón social', required: true },
+      { key: 'name', label: ['maintenance.form.legalName', 'Razón social'], required: true },
       { key: 'nit', label: 'NIT' },
-      { key: 'contact', label: 'Contacto' },
-      { key: 'phone', label: 'Teléfono' },
-      { key: 'paymentTerms', label: 'Términos de pago', placeholder: 'Ej. 30 días' },
-      { key: 'status', label: 'Estado', type: 'select', options: [['active', 'Activo'], ['inactive', 'Inactivo']] },
+      { key: 'contact', label: ['maintenance.form.contact', 'Contacto'] },
+      { key: 'phone', label: ['maintenance.form.phone', 'Teléfono'] },
+      { key: 'paymentTerms', label: ['maintenance.form.paymentTerms', 'Términos de pago'], placeholder: ['maintenance.form.termsPh', 'Ej. 30 días'] },
+      { key: 'status', label: ['maintenance.form.status', 'Estado'], type: 'select', options: [['active', ['maintenance.form.activeM', 'Activo']], ['inactive', ['maintenance.form.inactiveM', 'Inactivo']]] },
     ],
     empty: { name: '', nit: '', contact: '', phone: '', paymentTerms: '', status: 'active' },
     toForm: (s) => ({ name: s.name || '', nit: s.nit || '', contact: s.contact || '', phone: s.phone || '', paymentTerms: s.paymentTerms || '', status: s.status || 'active' }),
     toPayload: (f) => ({ name: f.name.trim(), nit: f.nit || null, contact: f.contact || null, phone: f.phone || null, paymentTerms: f.paymentTerms || null, balance: 0, status: f.status }),
   },
   caja: {
-    title: 'Caja',
+    title: ['maintenance.form.register', 'Caja'],
     fields: [
-      { key: 'code', label: 'Código', required: true, placeholder: 'CAJA-01' },
-      { key: 'name', label: 'Nombre', required: true, placeholder: 'Caja principal' },
-      { key: 'branchId', label: 'Sucursal', type: 'branch', required: true },
-      { key: 'status', label: 'Estado', type: 'select', options: [['active', 'Activa'], ['inactive', 'Inactiva']] },
+      { key: 'code', label: ['maintenance.form.code', 'Código'], required: true, placeholder: 'CAJA-01' },
+      { key: 'name', label: ['maintenance.form.name', 'Nombre'], required: true, placeholder: ['maintenance.form.registerPh', 'Caja principal'] },
+      { key: 'branchId', label: ['maintenance.form.branch', 'Sucursal'], type: 'branch', required: true },
+      { key: 'status', label: ['maintenance.form.status', 'Estado'], type: 'select', options: [['active', ['maintenance.form.active', 'Activa']], ['inactive', ['maintenance.form.inactive', 'Inactiva']]] },
     ],
     empty: { code: '', name: '', branchId: '', status: 'active' },
     toForm: (c) => ({ code: c.code || '', name: c.name || '',
@@ -112,13 +119,13 @@ const FORMS = {
                          branchId: Number(f.branchId), status: f.status }),
   },
   gasto: {
-    title: 'Concepto de gasto',
+    title: ['maintenance.form.expense', 'Concepto de gasto'],
     fields: [
-      { key: 'name', label: 'Nombre', required: true, placeholder: 'Energía eléctrica, alquiler…' },
-      { key: 'operating', label: '¿Suma a Gastos operativos?', type: 'select',
-        options: [['false', 'No, es un cargo aparte'], ['true', 'Sí, es gasto operativo']] },
-      { key: 'sortOrder', label: 'Orden en la lista', placeholder: '50' },
-      { key: 'status', label: 'Estado', type: 'select', options: [['active', 'Activo'], ['inactive', 'Inactivo']] },
+      { key: 'name', label: ['maintenance.form.name', 'Nombre'], required: true, placeholder: ['maintenance.form.expensePh', 'Energía eléctrica, alquiler…'] },
+      { key: 'operating', label: ['maintenance.form.operating', '¿Suma a Gastos operativos?'], type: 'select',
+        options: [['false', ['maintenance.form.operatingNo', 'No, es un cargo aparte']], ['true', ['maintenance.form.operatingYes', 'Sí, es gasto operativo']]] },
+      { key: 'sortOrder', label: ['maintenance.form.order', 'Orden en la lista'], placeholder: '50' },
+      { key: 'status', label: ['maintenance.form.status', 'Estado'], type: 'select', options: [['active', ['maintenance.form.activeM', 'Activo']], ['inactive', ['maintenance.form.inactiveM', 'Inactivo']]] },
     ],
     empty: { name: '', operating: 'false', sortOrder: '50', status: 'active' },
     toForm: (c) => ({ name: c.name || '', operating: c.operating ? 'true' : 'false',
@@ -127,11 +134,11 @@ const FORMS = {
                          sortOrder: Number(f.sortOrder) || 50, status: f.status }),
   },
   categoria: {
-    title: 'Categoría',
+    title: ['maintenance.form.category', 'Categoría'],
     width: 540,
     fields: [
-      { key: 'name', label: 'Nombre', required: true },
-      { key: 'icon', label: 'Ícono y color', type: 'categoryIcon' },
+      { key: 'name', label: ['maintenance.form.name', 'Nombre'], required: true },
+      { key: 'icon', label: ['maintenance.form.icon', 'Ícono y color'], type: 'categoryIcon' },
     ],
     // La carpeta padre no se edita aquí (se mueve desde el árbol del Catálogo),
     // pero viaja intacta: el backend reemplaza el padre con lo que reciba, y sin
@@ -216,11 +223,11 @@ function MaintenanceModule({ pushToast }) {
     try {
       if (id != null) await api.update(id, payload);
       else await api.create(payload);
-      pushToast && pushToast(`${FORMS[type].title} ${id != null ? 'actualizado' : 'creado'}`, 'success');
+      pushToast && pushToast(`${txt(FORMS[type].title)}: ${t('maintenance.saved', 'cambios guardados')}`, 'success');
       setModal(null);
       await api.reload();
     } catch (err) {
-      pushToast && pushToast('No se pudo guardar: ' + err.message, 'danger');
+      pushToast && pushToast(t('maintenance.noSePudoGuardar', 'No se pudo guardar:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -246,26 +253,26 @@ function MaintenanceModule({ pushToast }) {
     { key: 'branchName', header: t('common.branch', 'Sucursal'), sortable: true, render: (c) => c.branchName || '—' },
     // Quién la tiene tomada ahora: es la razón por la que no aparece libre
     // al abrir un turno, y sin esto habría que adivinarlo.
-    { key: 'openSessionId', header: t('cash.inUse', 'En uso'), render: (c) => c.openSessionId
-      ? <span className="badge-m3 warning">{c.openUserName || 'Turno abierto'}</span>
+    { key: 'openSessionId', header: t('cash.inUseShort', 'En uso'), render: (c) => c.openSessionId
+      ? <span className="badge-m3 warning">{c.openUserName || t('maintenance.turnoAbierto', 'Turno abierto')}</span>
       : <span className="muted">—</span> },
     { key: 'status', header: t('common.status', 'Estado'), sortable: true, render: (c) => c.status === 'inactive'
-      ? <span className="badge-m3">Inactiva</span>
-      : <span className="badge-m3 success">Activa</span> },
+      ? <span className="badge-m3">{t('maintenance.form.inactive', 'Inactiva')}</span>
+      : <span className="badge-m3 success">{t('maintenance.branchActive', 'Activa')}</span> },
   ];
   const gastoColumns = [
     { key: 'name', header: t('common.name', 'Nombre'), sortable: true, render: (g) => <span className="nm">{g.name}</span> },
     { key: 'code', header: t('common.code', 'Código'), render: (g) => <span className="sku">{g.code}</span> },
     { key: 'operating', header: t('maintenance.operating', 'Gasto operativo'), render: (g) => g.operating
-      ? <span className="badge-m3 accent">Sí</span>
+      ? <span className="badge-m3 accent">{t('common.yes', 'Sí')}</span>
       : <span className="muted">—</span> },
     { key: 'protectedRow', header: '', width: 110, render: (g) => g.protectedRow
-      ? <span className="badge-m3">Fijo del sistema</span>
+      ? <span className="badge-m3">{t('maintenance.fijoDelSistema', 'Fijo del sistema')}</span>
       : null },
     { key: 'sortOrder', header: t('maintenance.order', 'Orden'), align: 'right', sortable: true, className: 'muted' },
     { key: 'status', header: t('common.status', 'Estado'), sortable: true, render: (g) => g.status === 'inactive'
-      ? <span className="badge-m3 warning">Inactivo</span>
-      : <span className="badge-m3 success">Activo</span> },
+      ? <span className="badge-m3 warning">{t('maintenance.form.inactiveM', 'Inactivo')}</span>
+      : <span className="badge-m3 success">{t('maintenance.form.activeM', 'Activo')}</span> },
   ];
   const supplierColumns = [
     { key: 'name', header: t('maintenance.legalName', 'Razón social'), sortable: true, render: (s) => <span className="nm">{s.name}</span> },
@@ -318,9 +325,9 @@ function MaintenanceModule({ pushToast }) {
         pageSize={12}
         actions={(s) => (
           <>
-            <Button variant="icon" icon="edit" title="Editar proveedor" aria-label="Editar proveedor"
+            <Button variant="icon" icon="edit" title={t('maintenance.editarProveedor', 'Editar proveedor')} aria-label={t('maintenance.editarProveedor', 'Editar proveedor')}
               onClick={() => setModal({ type: 'proveedor', mode: 'edit', id: s.id, data: s })} />
-            <Button variant="icon" icon="upload" title="Importar catálogo" aria-label="Importar catálogo"
+            <Button variant="icon" icon="upload" title={t('maintenance.importarCatalogo', 'Importar catálogo')} aria-label={t('maintenance.importarCatalogo', 'Importar catálogo')}
               onClick={() => setModal({ type: 'catalog-import', supplierId: s.id })} />
           </>
         )}
@@ -347,12 +354,10 @@ function MaintenanceModule({ pushToast }) {
           density="compact"
           pageSize={12}
           onEdit={(c) => setModal({ type: 'caja', mode: 'edit', id: c.id, data: c })}
-          empty={t('cash.noCashPoints', 'Sin cajas registradas')}
+          empty={t('cash.noCashPointsYet', 'Sin cajas registradas')}
         />
         <div className="cfg-hint" style={{ marginTop: 12 }}>
-          Una caja con un turno abierto no se puede eliminar hasta cerrarlo, y una con turnos
-          registrados tampoco: su historial la ancla. Para sacarla de circulación, márcala como
-          inactiva y dejará de ofrecerse al abrir turno.
+          {t('maintenance.unaCajaConUnTurnoAbierto', 'Una caja con un turno abierto no se puede eliminar hasta cerrarlo, y una con turnos registrados tampoco: su historial la ancla. Para sacarla de circulación, márcala como inactiva y dejará de ofrecerse al abrir turno.')}
         </div>
       </>
     );
@@ -368,9 +373,7 @@ function MaintenanceModule({ pushToast }) {
           empty={t('maintenance.noCharges', 'Sin conceptos de gasto')}
         />
         <div className="cfg-hint" style={{ marginTop: 12 }}>
-          Los marcados como <b>gasto operativo</b> suman al renglón fijo de Gastos operativos de la
-          cotización. Los <b>fijos del sistema</b> no se pueden eliminar porque ese cálculo depende de
-          ellos; si no los quieres en el selector, márcalos como inactivos.
+          {t('maintenance.losMarcadosComo', 'Los marcados como')} <b>{t('maintenance.gastoOperativo', 'gasto operativo')}</b> {t('maintenance.sumanAlRenglonFijoDeGastos', 'suman al renglón fijo de Gastos operativos de la cotización. Los')} <b>{t('maintenance.fijosDelSistema', 'fijos del sistema')}</b> {t('maintenance.noSePuedenEliminarPorqueEse', 'no se pueden eliminar porque ese cálculo depende de ellos; si no los quieres en el selector, márcalos como inactivos.')}
         </div>
       </>
     );
@@ -395,10 +398,10 @@ function MaintenanceModule({ pushToast }) {
         <div className="card">
           <div className="card-head"><h3>{t('maintenance.taxpayerData', 'Datos fiscales del contribuyente')}</h3></div>
           <div className="card-body kv-grid" style={{ gap: '8px 14px', fontSize: 12 }}>
-            <div className="muted">{t('maintenance.regime', 'Régimen')}</div><div>General sobre Utilidades</div>
-            <div className="muted">{t('maintenance.satCategory', 'Categoría SAT')}</div><div>Definitivo IVA</div>
+            <div className="muted">{t('maintenance.regime', 'Régimen')}</div><div>{t('maintenance.generalSobreUtilidades', 'General sobre Utilidades')}</div>
+            <div className="muted">{t('maintenance.satCategory', 'Categoría SAT')}</div><div>{t('maintenance.definitivoIva', 'Definitivo IVA')}</div>
             <div className="muted" style={{ gridColumn: '1 / -1', fontSize: 11, marginTop: 4 }}>
-              Configuración fiscal — pendiente de cablear a /api/settings.
+              {t('maintenance.configuracionFiscalPendienteDeCablearA', 'Configuración fiscal — pendiente de cablear a /api/settings.')}
             </div>
           </div>
         </div>
@@ -408,8 +411,8 @@ function MaintenanceModule({ pushToast }) {
             <table className="mtable tbl-stack" data-title-col="1">
               <thead><tr><th>{t('common.code', 'Código')}</th><th>{t('common.name', 'Nombre')}</th><th className="r">{t('maintenance.rate', 'Tasa')}</th><th>{t('common.status', 'Estado')}</th></tr></thead>
               <tbody>
-                <tr><td><span className="sku">IVA</span></td><td>Impuesto al Valor Agregado</td><td className="r num" style={{ fontWeight: 500 }}>12 %</td><td><span className="badge-m3 success">{t('common.active', 'Activo')}</span></td></tr>
-                <tr><td><span className="sku">IDP</span></td><td>Impuesto Distribución Petróleo</td><td className="r num">—</td><td><span className="badge-m3">N/A</span></td></tr>
+                <tr><td><span className="sku">{t('common.iva', 'IVA')}</span></td><td>{t('maintenance.impuestoAlValorAgregado', 'Impuesto al Valor Agregado')}</td><td className="r num" style={{ fontWeight: 500 }}>12 %</td><td><span className="badge-m3 success">{t('common.active', 'Activo')}</span></td></tr>
+                <tr><td><span className="sku">IDP</span></td><td>{t('maintenance.impuestoDistribucionPetroleo', 'Impuesto Distribución Petróleo')}</td><td className="r num">—</td><td><span className="badge-m3">N/A</span></td></tr>
               </tbody>
             </table>
           </div>
@@ -432,20 +435,21 @@ function MaintenanceModule({ pushToast }) {
       <div className="tabs">
         {ARBOL.map((item) => (
           <button key={item.id} type="button" className={`tab ${item.id === seccion.id ? 'active' : ''}`} onClick={() => irASeccion(item.id)}>
-            {item.label}
+            {txt(item.label)}
           </button>
         ))}
+        <SlideIndicator />
       </div>
 
       <div className="maint-layout">
         {/* Nivel 2 · opción de menú dentro de la sección: mismo menú lateral que
             /config, contraíble a riel. El contador dice cuántos catálogos hay. */}
         <SideMenu
-          title={seccion.label}
+          title={txt(seccion.label)}
           storageKey="maintenance"
           items={seccion.modulos.map((item) => ({
             id: item.id,
-            label: item.label,
+            label: t(`nav.${item.id}`, item.label),
             icon: item.icon,
             badge: item.catalogos.length > 1 ? item.catalogos.length : null,
           }))}
@@ -458,11 +462,11 @@ function MaintenanceModule({ pushToast }) {
           {modulo.catalogos.map((catalogo) => (
             <section key={catalogo.id} className="maint-catalogo">
               <div className="maint-catalogo-head">
-                <h3>{catalogo.label}<span className="count mono">{CONTEO[catalogo.id] ?? ''}</span></h3>
+                <h3>{txt(catalogo.label)}<span className="count mono">{CONTEO[catalogo.id] ?? ''}</span></h3>
                 {catalogo.addLabel && (
                   <Button icon="plus" variant="accent" onClick={() => (catalogo.id === 'plantillas'
                     ? setEditor({ template: null })
-                    : setModal({ type: catalogo.form, mode: 'new' }))}>{catalogo.addLabel}</Button>
+                    : setModal({ type: catalogo.form, mode: 'new' }))}>{txt(catalogo.addLabel)}</Button>
                 )}
               </div>
               {contenido(catalogo.id)}
@@ -515,27 +519,27 @@ function CatalogModal({ spec, initial, isEdit, branches, onClose, onSave }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" style={{ width: spec.width || 460 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>{isEdit ? `${t('common.edit', 'Editar')} ${spec.title.toLowerCase()}` : `${t('common.new', 'Nuevo')} ${spec.title.toLowerCase()}`}</h3>
+          <h3>{isEdit ? `${t('common.edit', 'Editar')} ${txt(spec.title).toLowerCase()}` : `${t('common.new', 'Nuevo')} ${txt(spec.title).toLowerCase()}`}</h3>
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="modal-body">
           <div className="form-grid">
             {spec.fields.map((f) => (
               <div className="field span-2" key={f.key}>
-                <label className="field-label">{f.label}{f.required ? ' *' : ''}</label>
+                <label className="field-label">{txt(f.label)}{f.required ? ' *' : ''}</label>
                 {f.type === 'branch' ? (
                   <Autocomplete value={form[f.key]} onChange={(id) => set(f.key, id == null ? '' : String(id))}
                     options={(branches || []).map((b) => ({ id: b.id, name: b.name }))}
-                    placeholder="Seleccionar sucursal…" emptyText="Sin sucursales" aria-label={f.label} />
+                    placeholder={t('maintenance.seleccionarSucursal', 'Seleccionar sucursal…')} emptyText={t('maintenance.noBranches', 'Sin sucursales')} aria-label={txt(f.label)} />
                 ) : f.type === 'select' ? (
                   <Autocomplete value={form[f.key]} onChange={(id) => set(f.key, id == null ? '' : String(id))}
-                    options={f.options.map(([v, l]) => ({ id: v, name: l }))}
-                    allowClear={false} emptyText="Sin opciones" aria-label={f.label} />
+                    options={f.options.map(([v, l]) => ({ id: v, name: txt(l) }))}
+                    allowClear={false} emptyText={t('maintenance.sinOpciones', 'Sin opciones')} aria-label={txt(f.label)} />
                 ) : f.type === 'categoryIcon' ? (
                   <CategoryIconPicker icon={form.icon} color={form.color}
                     onChange={(cambio) => setForm((actual) => ({ ...actual, ...cambio }))} />
                 ) : (
-                  <input className="field-input" placeholder={f.placeholder || ''} value={form[f.key]} onChange={(e) => set(f.key, e.target.value)} />
+                  <input className="field-input" placeholder={txt(f.placeholder) || ''} value={form[f.key]} onChange={(e) => set(f.key, e.target.value)} />
                 )}
               </div>
             ))}

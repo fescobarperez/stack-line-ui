@@ -35,6 +35,7 @@
 import React, { useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import { useLayout } from '../hooks/useLayout.js';
+import { useTranslation } from 'react-i18next';
 
 /** Papel de cada columna en la tarjeta: lo declarado o el de por defecto. */
 export function cardRoles(columns) {
@@ -60,7 +61,7 @@ export default function DataTable({
   pageSizeOptions = [12, 25, 50, 100],
   skeletonRows = 6,
   loading = false,
-  empty = 'Sin datos',
+  empty,
   emptyIcon = 'box',
   totals = null,             // { [colKey]: node }
   stickyFirst = false,
@@ -76,6 +77,7 @@ export default function DataTable({
   className = '',
   cards = true,              // true: tarjetas en el teléfono · 'tablet': también en tablet · false: nunca
 }) {
+  const { t } = useTranslation();
   const layout = useLayout();
   const comoTarjetas = cards === 'tablet' ? layout !== 'desktop' : Boolean(cards) && layout === 'phone';
   const [sort, setSort] = useState(defaultSort);
@@ -159,15 +161,15 @@ export default function DataTable({
     ? (row) => (
         <>
           {onView && (
-            <button className="icon-btn" title="Ver" aria-label="Ver"
+            <button className="icon-btn" title={t('common.view', 'Ver')} aria-label={t('common.view', 'Ver')}
               onClick={() => onView(row)}><Icon name="eye" size={18} /></button>
           )}
           {onEdit && (
-            <button className="icon-btn" title="Editar" aria-label="Editar"
+            <button className="icon-btn" title={t('common.edit', 'Editar')} aria-label={t('common.edit', 'Editar')}
               onClick={() => onEdit(row)}><Icon name="edit" size={18} /></button>
           )}
           {onDelete && (
-            <button className="icon-btn" title="Eliminar" aria-label="Eliminar"
+            <button className="icon-btn" title={t('common.delete', 'Eliminar')} aria-label={t('common.delete', 'Eliminar')}
               onClick={() => onDelete(row)}><Icon name="trash" size={18} /></button>
           )}
         </>
@@ -199,9 +201,9 @@ export default function DataTable({
               setSort(key ? { key, dir } : null);
               setPage(0);
             }}
-            aria-label="Ordenar"
+            aria-label={t('table.ordenar', 'Ordenar')}
           >
-            <option value="">Sin orden</option>
+            <option value="">{t('table.sinOrden', 'Sin orden')}</option>
             {ordenables.map((c) => (
               <React.Fragment key={c.key}>
                 <option value={`${c.key}:asc`}>{c.cardLabel || c.header} ↑</option>
@@ -231,7 +233,7 @@ export default function DataTable({
                 <div className="tbl-card-head">
                   {selectable && (
                     <input type="checkbox" checked={sel} onChange={() => toggleOne(k)}
-                      onClick={(e) => e.stopPropagation()} aria-label="Seleccionar fila" />
+                      onClick={(e) => e.stopPropagation()} aria-label={t('table.seleccionarFila', 'Seleccionar fila')} />
                   )}
                   <div className="tbl-card-title">{de('title').map((c) => <span key={c.key}>{celda(c, row, i)}</span>)}</div>
                   {de('badge').map((c) => <span key={c.key} className="tbl-card-badge">{celda(c, row, i)}</span>)}
@@ -289,7 +291,7 @@ export default function DataTable({
                     checked={allSelected}
                     ref={(el) => { if (el) el.indeterminate = !allSelected && someSelected; }}
                     onChange={toggleAll}
-                    aria-label="Seleccionar todo"
+                    aria-label={t('table.seleccionarTodo', 'Seleccionar todo')}
                   />
                 </th>
               )}
@@ -316,7 +318,7 @@ export default function DataTable({
                   </th>
                 );
               })}
-              {rowActions && <th className="actions" aria-label="Acciones"/>}
+              {rowActions && <th className="actions" aria-label={t('common.actions', 'Acciones')}/>}
             </tr>
           </thead>
 
@@ -347,7 +349,7 @@ export default function DataTable({
                   >
                     {selectable && (
                       <td className="check" onClick={(e) => e.stopPropagation()}>
-                        <input type="checkbox" checked={sel} onChange={() => toggleOne(k)} aria-label="Seleccionar fila" />
+                        <input type="checkbox" checked={sel} onChange={() => toggleOne(k)} aria-label={t('table.seleccionarFila', 'Seleccionar fila')} />
                       </td>
                     )}
                     {columns.map((col) => (
@@ -389,7 +391,7 @@ export default function DataTable({
       {!loading && pageRows.length === 0 && (
         <div className="tbl-empty">
           <Icon name={emptyIcon} size={40} />
-          <div>{empty}</div>
+          <div>{empty ?? t('table.empty', 'Sin datos')}</div>
         </div>
       )}
 
@@ -397,31 +399,31 @@ export default function DataTable({
         <div className="tbl-footer">
           <div className="tbl-footer-left">
             {onRefresh && (
-              <button className="icon-btn" title="Refrescar" aria-label="Refrescar"
+              <button className="icon-btn" title={t('common.refresh', 'Refrescar')} aria-label={t('common.refresh', 'Refrescar')}
                 onClick={onRefresh}><Icon name="refresh" size={20} /></button>
             )}
           </div>
           {paginated && !loading && sorted.length > 0 && (
           <div className="tbl-pagination">
           <label className="rows">
-            Filas por página:{' '}
+            {t('table.filasPorPagina', 'Filas por página:')}{' '}
             <select
               className="tbl-page-size"
               value={rowsPerPage}
               onChange={(e) => changeRowsPerPage(Number(e.target.value))}
-              aria-label="Filas por página"
+              aria-label={t('table.filasPorPagina2', 'Filas por página')}
             >
               {pageSizeOptions.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
           <span className="tbl-range">
-            {curPage * rowsPerPage + 1}–{Math.min((curPage + 1) * rowsPerPage, sorted.length)} de {sorted.length}
+            {curPage * rowsPerPage + 1}–{Math.min((curPage + 1) * rowsPerPage, sorted.length)} {t('common.of', 'de')} {sorted.length}
           </span>
           <button
             className="icon-btn"
             disabled={curPage === 0}
             onClick={() => setPage(0)}
-            aria-label="Primera página"
+            aria-label={t('table.primeraPagina', 'Primera página')}
           >
             <Icon name="first_page" size={20} />
           </button>
@@ -429,7 +431,7 @@ export default function DataTable({
             className="icon-btn"
             disabled={curPage === 0}
             onClick={() => setPage((p) => Math.max(0, p - 1))}
-            aria-label="Página anterior"
+            aria-label={t('table.paginaAnterior', 'Página anterior')}
           >
             <Icon name="chevronLeft" size={20} />
           </button>
@@ -438,7 +440,7 @@ export default function DataTable({
             className="icon-btn"
             disabled={curPage >= totalPages - 1}
             onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            aria-label="Página siguiente"
+            aria-label={t('table.paginaSiguiente', 'Página siguiente')}
           >
             <Icon name="chevronRight" size={20} />
           </button>
@@ -446,7 +448,7 @@ export default function DataTable({
             className="icon-btn"
             disabled={curPage >= totalPages - 1}
             onClick={() => setPage(totalPages - 1)}
-            aria-label="Última página"
+            aria-label={t('table.ultimaPagina', 'Última página')}
           >
             <Icon name="last_page" size={20} />
           </button>

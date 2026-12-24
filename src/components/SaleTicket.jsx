@@ -17,6 +17,7 @@ import {
   Q, abrirVentanaTicket, archivoTicket, cantidad, correoValido, desglosePagos, descargarBlob, escribirTicket, huboEfectivo,
   imprimirTicket, nombreTipo,
 } from '../lib/saleTicket.js';
+import { esNota } from '../lib/billing.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
 
 /**
@@ -29,7 +30,11 @@ export function SaleTicketPaper({ ticket, extras = null }) {
   const fecha = ticket.saleDate ? new Date(ticket.saleDate) : null;
   const contacto = [ticket.companyNit && `NIT ${ticket.companyNit}`, ticket.companyPhone && `Tel ${ticket.companyPhone}`]
     .filter(Boolean).join(' · ');
-  const metodo = ticket.credit ? 'CRÉDITO' : String(ticket.paymentMethod || '—').toUpperCase();
+  const nota = esNota(ticket.docType);
+  const metodo = ticket.credit
+    ? (nota ? t('saleTicket.toAccount', 'SU CUENTA') : 'CRÉDITO')
+    : String(ticket.paymentMethod || '—').toUpperCase();
+  const pago = nota ? t('saleTicket.refundedTo', 'Devuelto en') : t('saleTicket.payment', 'Pago');
   const desglose = desglosePagos(ticket);
   const efectivo = Boolean(extras) && huboEfectivo(ticket);
   const fel = ticket.fel;
@@ -64,6 +69,13 @@ export function SaleTicketPaper({ ticket, extras = null }) {
       {ticket.cashier && <div className="row"><span>{t('saleTicket.cashier', 'Cajero')}</span><span>{ticket.cashier}</span></div>}
       <div className="row"><span>{t('common.client', 'Cliente')}</span><span>{ticket.clientName}</span></div>
       <div className="row"><span>NIT</span><span>{ticket.clientNit}</span></div>
+      {/* Una nota tiene que decir qué factura cambia; sin eso no sirve de comprobante. */}
+      {ticket.relatedDocNumber && (
+        <>
+          <div className="row"><span>{t('saleTicket.modifies', 'Modifica')}</span><span>{ticket.relatedDocNumber}</span></div>
+          {ticket.reason && <div className="ticket-fel">{t('saleTicket.voidReason', 'Motivo')}: {ticket.reason}</div>}
+        </>
+      )}
       <div className="sep"></div>
       <div className="row ticket-head"><span>{t('saleTicket.description', 'DESCRIPCIÓN')}</span><span>{t('saleTicket.total', 'TOTAL')}</span></div>
       <div className="sep ticket-sep-solid"></div>
@@ -91,7 +103,7 @@ export function SaleTicketPaper({ ticket, extras = null }) {
       <div className="sep"></div>
       {desglose.length ? (
         <>
-          <div className="row"><span>{t('saleTicket.payment', 'Pago')}: {metodo}</span><span>{Q(ticket.total)}</span></div>
+          <div className="row"><span>{pago}: {metodo}</span><span>{Q(ticket.total)}</span></div>
           {desglose.map((p, i) => (
             <div key={i} className="row ticket-pay">
               <span>{etiquetaMetodoPago(p.method, t)}{p.reference ? ` · ${t('saleTicket.ref', 'Ref.')} ${p.reference}` : ''}</span>
@@ -102,7 +114,7 @@ export function SaleTicketPaper({ ticket, extras = null }) {
         </>
       ) : (
         <div className="row">
-          <span>{t('saleTicket.payment', 'Pago')}: {metodo}</span>
+          <span>{pago}: {metodo}</span>
           <span>{Q(efectivo ? extras.cashGiven : ticket.total)}</span>
         </div>
       )}
@@ -121,8 +133,8 @@ export function SaleTicketPaper({ ticket, extras = null }) {
       </div>
       <div className="sep"></div>
       <div className="center ticket-thanks">
-        {t('saleTicket.thanks', '¡GRACIAS POR SU COMPRA!')}
-        {ticket.companyEmail && <><br />{ticket.companyEmail}</>}
+        {!nota && t('saleTicket.thanks', '¡GRACIAS POR SU COMPRA!')}
+        {ticket.companyEmail && <>{!nota && <br />}{ticket.companyEmail}</>}
       </div>
     </div>
   );
@@ -253,7 +265,7 @@ export function SaleTicketActions({ saleId, ticket, extras = null, pushToast, on
         {variant === 'panel' ? t('common.print', 'Imprimir') : t('saleTicket.reprint', 'Reimprimir')}
       </Button>
       <Button icon="download" disabled={!listo || descargando} onClick={descargar}>
-        {descargando ? t('saleTicket.downloading', 'Descargando…') : t('common.download', 'Descargar PDF')}
+        {descargando ? t('saleTicket.downloading', 'Descargando…') : t('saleTicket.downloadPdf', 'Descargar PDF')}
       </Button>
       {correo === null ? (
         <Button icon="transfer" disabled={!listo} onClick={() => setCorreo(ticket?.clientEmail || '')}>

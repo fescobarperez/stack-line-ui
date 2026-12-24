@@ -15,12 +15,13 @@ import { createSupplier } from '../api/partners.js';
 import { DESCRIPTION_MAX, dimensionsPayload, PRODUCTS_PAGE_SIZE, useCategoryTree, useProducts } from '../hooks/useCatalog.js';
 import DimensionsFields from '../components/DimensionsFields.jsx';
 import { useSuppliers } from '../hooks/useMasters.js';
+import i18n from 'i18next';
 
 const Q = (value) => `Q ${Number(value || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const ITEM_TYPES = {
-  sellable: { label: 'Vendible', variant: 'success' },
-  raw_material: { label: 'Materia prima', variant: 'info' },
-  service: { label: 'Servicio', variant: 'warning' },
+  sellable: { get label() { return i18n.t('catalog.vendible', 'Vendible'); }, variant: 'success' },
+  raw_material: { get label() { return i18n.t('catalog.materiaPrima', 'Materia prima'); }, variant: 'info' },
+  service: { get label() { return i18n.t('catalog.servicio', 'Servicio'); }, variant: 'warning' },
 };
 
 function descendantsOf(categories, categoryId) {
@@ -123,6 +124,7 @@ async function moveCatalogProduct(product, categoryId) {
 }
 
 function SupplierRows({ rows, setRows, suppliers, onCreateSupplier, pushToast }) {
+  const { t } = useTranslation();
   const [creatingSupplier, setCreatingSupplier] = useState(false);
   const [supplierForm, setSupplierForm] = useState({ name: '', nit: '', phone: '' });
   const setRow = (index, key, value) => setRows((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row));
@@ -130,7 +132,7 @@ function SupplierRows({ rows, setRows, suppliers, onCreateSupplier, pushToast })
   const removeRow = (index) => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index));
   const submitSupplier = async (event) => {
     event.preventDefault();
-    if (!supplierForm.name.trim()) { pushToast?.('Indica el nombre del proveedor', 'danger'); return; }
+    if (!supplierForm.name.trim()) { pushToast?.(t('catalog.indicaElNombreDelProveedor', 'Indica el nombre del proveedor'), 'danger'); return; }
     try {
       const supplier = await onCreateSupplier({ name: supplierForm.name.trim(), nit: supplierForm.nit.trim() || null, phone: supplierForm.phone.trim() || null, contact: null, paymentTerms: null, balance: 0, status: 'active' });
       setRows((current) => {
@@ -140,13 +142,13 @@ function SupplierRows({ rows, setRows, suppliers, onCreateSupplier, pushToast })
       });
       setSupplierForm({ name: '', nit: '', phone: '' });
       setCreatingSupplier(false);
-      pushToast?.('Proveedor creado y seleccionado', 'success');
-    } catch (error) { pushToast?.(`No se pudo crear el proveedor: ${error.message}`, 'danger'); }
+      pushToast?.(t('catalog.proveedorCreadoYSeleccionado', 'Proveedor creado y seleccionado'), 'success');
+    } catch (error) { pushToast?.(t('catalog.noSePudoCrearElProveedor', 'No se pudo crear el proveedor: {{message}}', { message: error.message }), 'danger'); }
   };
   return <div className="catalog-supplier-editor">
-    <div className="catalog-section-heading"><div><strong>Precios por proveedor</strong><span>El costo global conserva el precio del proveedor preferido.</span></div><Button type="button" size="sm" variant="ghost" icon="plus" onClick={addRow}>Agregar proveedor</Button></div>
+    <div className="catalog-section-heading"><div><strong>{t('catalog.preciosPorProveedor', 'Precios por proveedor')}</strong><span>{t('catalog.elCostoGlobalConservaElPrecio', 'El costo global conserva el precio del proveedor preferido.')}</span></div><Button type="button" size="sm" variant="ghost" icon="plus" onClick={addRow}>{t('catalog.agregarProveedor', 'Agregar proveedor')}</Button></div>
     <div className="catalog-supplier-table">
-      <div className="catalog-supplier-header"><span>Proveedor</span><span>Costo unitario</span><span>Preferido</span><span /></div>
+      <div className="catalog-supplier-header"><span>{t('common.supplier', 'Proveedor')}</span><span>{t('catalog.costoUnitario', 'Costo unitario')}</span><span>{t('catalog.preferido', 'Preferido')}</span><span /></div>
       {rows.map((row, index) => {
         const usedByOthers = rows.filter((_, rowIndex) => rowIndex !== index).map((item) => String(item.supplierId));
         const options = suppliers.filter((supplier) => !usedByOthers.includes(String(supplier.id)) || String(supplier.id) === String(row.supplierId));
@@ -156,18 +158,18 @@ function SupplierRows({ rows, setRows, suppliers, onCreateSupplier, pushToast })
             onChange={(id) => setRow(index, 'supplierId', id)}
             options={options.map((supplier) => ({ id: supplier.id, name: supplier.name }))}
             placement="down"
-            placeholder="Buscar proveedor…"
-            emptyText="Ningún proveedor coincide"
-            aria-label={`Proveedor ${index + 1}`}
+            placeholder={t('catalog.buscarProveedor', 'Buscar proveedor…')}
+            emptyText={t('catalog.ningunProveedorCoincide', 'Ningún proveedor coincide')}
+            aria-label={t('catalog.proveedor', 'Proveedor {{valor}}', { valor: index + 1 })}
           />
-          <input className="input mono" type="number" min="0.01" step="0.01" placeholder="0.00" value={row.unitCost} onChange={(event) => setRow(index, 'unitCost', event.target.value)} aria-label={`Costo del proveedor ${index + 1}`} />
-          <label className="catalog-preferred"><input type="radio" name="catalog-preferred" checked={!!row.preferred} onChange={() => setRows((current) => current.map((item, rowIndex) => ({ ...item, preferred: rowIndex === index })))} /> Sí</label>
-          <Button type="button" variant="ghost" size="sm" icon="x" aria-label="Quitar proveedor" onClick={() => removeRow(index)} disabled={rows.length === 1} />
+          <input className="input mono" type="number" min="0.01" step="0.01" placeholder="0.00" value={row.unitCost} onChange={(event) => setRow(index, 'unitCost', event.target.value)} aria-label={t('catalog.costoDelProveedor', 'Costo del proveedor {{valor}}', { valor: index + 1 })} />
+          <label className="catalog-preferred"><input type="radio" name="catalog-preferred" checked={!!row.preferred} onChange={() => setRows((current) => current.map((item, rowIndex) => ({ ...item, preferred: rowIndex === index })))} /> {t('common.yes', 'Sí')}</label>
+          <Button type="button" variant="ghost" size="sm" icon="x" aria-label={t('catalog.quitarProveedor', 'Quitar proveedor')} onClick={() => removeRow(index)} disabled={rows.length === 1} />
         </div>;
       })}
     </div>
-    <Button type="button" size="sm" variant="ghost" onClick={() => setCreatingSupplier((current) => !current)}>{creatingSupplier ? 'Cerrar creación inline' : 'Crear proveedor nuevo'}</Button>
-    {creatingSupplier && <InlineCreate title="Crear proveedor y continuar" onSubmit={submitSupplier} onCancel={() => setCreatingSupplier(false)} submitLabel="Guardar proveedor"><div className="field-row"><div className="field"><label>Nombre *</label><input autoFocus value={supplierForm.name} onChange={(event) => setSupplierForm((current) => ({ ...current, name: event.target.value }))} /></div><div className="field"><label>NIT</label><input className="mono" value={supplierForm.nit} onChange={(event) => setSupplierForm((current) => ({ ...current, nit: event.target.value }))} /></div></div><div className="field" style={{ marginTop: 10 }}><label>Teléfono</label><input value={supplierForm.phone} onChange={(event) => setSupplierForm((current) => ({ ...current, phone: event.target.value }))} /></div></InlineCreate>}
+    <Button type="button" size="sm" variant="ghost" onClick={() => setCreatingSupplier((current) => !current)}>{creatingSupplier ? t('catalog.cerrarCreacionInline', 'Cerrar creación inline') : t('catalog.crearProveedorNuevo', 'Crear proveedor nuevo')}</Button>
+    {creatingSupplier && <InlineCreate title={t('catalog.crearProveedorYContinuar', 'Crear proveedor y continuar')} onSubmit={submitSupplier} onCancel={() => setCreatingSupplier(false)} submitLabel={t('projectMaterials.saveSupplier', 'Guardar proveedor')}><div className="field-row"><div className="field"><label>{t('catalog.nombre', 'Nombre *')}</label><input autoFocus value={supplierForm.name} onChange={(event) => setSupplierForm((current) => ({ ...current, name: event.target.value }))} /></div><div className="field"><label>NIT</label><input className="mono" value={supplierForm.nit} onChange={(event) => setSupplierForm((current) => ({ ...current, nit: event.target.value }))} /></div></div><div className="field" style={{ marginTop: 10 }}><label>{t('common.phone', 'Teléfono')}</label><input value={supplierForm.phone} onChange={(event) => setSupplierForm((current) => ({ ...current, phone: event.target.value }))} /></div></InlineCreate>}
   </div>;
 }
 
@@ -180,6 +182,7 @@ function SupplierRows({ rows, setRows, suppliers, onCreateSupplier, pushToast })
  * que se vino a tocar.
  */
 function SupplierModal({ product, suppliers, onClose, onSave, onCreateSupplier, pushToast }) {
+  const { t } = useTranslation();
   const filasExistentes = product?.suppliers?.length
     ? product.suppliers.map((supplier, index) => ({
         supplierId: String(supplier.supplierId),
@@ -193,7 +196,7 @@ function SupplierModal({ product, suppliers, onClose, onSave, onCreateSupplier, 
   const guardar = async () => {
     const validas = filas.filter((f) => f.supplierId && Number(f.unitCost) > 0);
     if (!validas.length) {
-      pushToast?.('Indica al menos un proveedor con costo mayor que cero', 'danger');
+      pushToast?.(t('catalog.indicaAlMenosUnProveedorCon', 'Indica al menos un proveedor con costo mayor que cero'), 'danger');
       return;
     }
     setGuardando(true);
@@ -206,8 +209,8 @@ function SupplierModal({ product, suppliers, onClose, onSave, onCreateSupplier, 
     <div className="modal catalog-product-modal" onClick={(event) => event.stopPropagation()}>
       <div className="modal-head">
         <div>
-          <h3>Proveedores de {product.name}</h3>
-          <div className="body-small muted">El costo global del producto toma el precio del proveedor preferido.</div>
+          <h3>{t('catalog.proveedoresDe', 'Proveedores de')} {product.name}</h3>
+          <div className="body-small muted">{t('catalog.elCostoGlobalDelProductoToma', 'El costo global del producto toma el precio del proveedor preferido.')}</div>
         </div>
         <Button type="button" variant="ghost" iconOnly icon="x" onClick={onClose} />
       </div>
@@ -215,9 +218,9 @@ function SupplierModal({ product, suppliers, onClose, onSave, onCreateSupplier, 
         <SupplierRows rows={filas} setRows={setFilas} suppliers={suppliers} onCreateSupplier={onCreateSupplier} pushToast={pushToast} />
       </div>
       <div className="modal-foot">
-        <Button type="button" onClick={onClose} disabled={guardando}>Cancelar</Button>
+        <Button type="button" onClick={onClose} disabled={guardando}>{t('common.cancel', 'Cancelar')}</Button>
         <Button type="button" variant="accent" icon="check" onClick={guardar} disabled={guardando}>
-          {guardando ? 'Guardando…' : 'Guardar proveedores'}
+          {guardando ? t('common.saving', 'Guardando…') : t('catalog.guardarProveedores', 'Guardar proveedores')}
         </Button>
       </div>
     </div>
@@ -232,22 +235,23 @@ function ProductModal({ product, categories, suppliers, selectedCategoryId, onCl
   const [saving, setSaving] = useState(false);
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const save = async () => {
-    if (!form.name.trim() || !form.sku.trim()) { pushToast?.('Nombre y SKU son obligatorios', 'danger'); return; }
+    if (!form.name.trim() || !form.sku.trim()) { pushToast?.(t('catalog.nombreYSkuSonObligatorios', 'Nombre y SKU son obligatorios'), 'danger'); return; }
     const validRows = supplierRows.filter((row) => row.supplierId || row.unitCost);
-    if (form.itemType === 'raw_material' && !validRows.some((row) => row.supplierId && Number(row.unitCost) > 0)) { pushToast?.('La materia prima requiere al menos un proveedor con costo mayor que cero', 'danger'); return; }
-    if (validRows.some((row) => !row.supplierId || !(Number(row.unitCost) > 0))) { pushToast?.('Completa proveedor y costo en cada fila o elimina la fila vacía', 'danger'); return; }
+    if (form.itemType === 'raw_material' && !validRows.some((row) => row.supplierId && Number(row.unitCost) > 0)) { pushToast?.(t('catalog.laMateriaPrimaRequiereAlMenos', 'La materia prima requiere al menos un proveedor con costo mayor que cero'), 'danger'); return; }
+    if (validRows.some((row) => !row.supplierId || !(Number(row.unitCost) > 0))) { pushToast?.(t('catalog.completaProveedorYCostoEnCada', 'Completa proveedor y costo en cada fila o elimina la fila vacía'), 'danger'); return; }
     const preferred = validRows.find((row) => row.preferred) || validRows[0];
     setSaving(true);
     try {
       await onSave({ id: product?.id, payload: { name: form.name.trim(), sku: form.sku.trim(), categoryId: form.categoryId === '' ? null : Number(form.categoryId), unit: form.unit, purchaseUnit: form.purchaseUnit.trim() || null, purchaseFactor: Number(form.purchaseFactor) || 1, itemType: form.itemType, cost: Number(preferred?.unitCost) || 0, price: Number(form.price) || 0, supplierId: preferred?.supplierId ? Number(preferred.supplierId) : null, supplierCost: preferred?.unitCost ? Number(preferred.unitCost) : null, minStock: Number(form.minStock) || 0, status: form.status, ...dimensionsPayload({ ...form, dimensionUnit: product?.dimensionUnit }), description: form.description.trim() }, supplierRows: validRows });
       onClose();
-    } catch (error) { pushToast?.(`No se pudo guardar el producto: ${error.message}`, 'danger'); }
+    } catch (error) { pushToast?.(t('catalog.noSePudoGuardarElProducto', 'No se pudo guardar el producto: {{message}}', { message: error.message }), 'danger'); }
     finally { setSaving(false); }
   };
-  return <div className="modal-overlay" onClick={() => !saving && onClose()}><div className="modal catalog-product-modal" onClick={(event) => event.stopPropagation()}><div className="modal-head"><div><h3>{product ? 'Editar producto' : 'Nuevo producto'}</h3><div className="body-small muted">El producto conserva su ID al moverse entre carpetas.</div></div><Button type="button" variant="ghost" iconOnly icon="x" onClick={onClose} /></div><div className="modal-body"><div className="form-grid"><div className="field span-2"><label>Nombre del producto *</label><input autoFocus value={form.name} onChange={(event) => set('name', event.target.value)} placeholder="Ej. Corredera telescópica 45 cm" /></div><div className="field"><label>SKU / código *</label><input className="mono" value={form.sku} onChange={(event) => set('sku', event.target.value)} placeholder="COR-45" /></div><div className="field"><label>Categoría</label><Autocomplete value={form.categoryId} onChange={(id) => set('categoryId', id)} options={categories.map((category) => ({ id: category.id, name: categoryPath(categories, category.id) }))} placeholder="Sin categoría" emptyText="Ninguna carpeta coincide" aria-label="Categoría" /></div><div className="field"><label>Tipo de artículo</label><Autocomplete value={form.itemType} onChange={(id) => id && set('itemType', id)} allowClear={false} options={[{ id: 'sellable', name: 'Vendible (POS)' }, { id: 'raw_material', name: 'Materia prima' }, { id: 'service', name: 'Servicio / mano de obra' }]} aria-label="Tipo de artículo" /></div><div className="field"><label>Unidad</label><Autocomplete value={form.unit} onChange={(id) => id && set('unit', id)} allowClear={false} options={['Unidad', 'Paquete', 'Kg', 'Libra', 'Litro'].map((u) => ({ id: u, name: u }))} aria-label="Unidad" /></div><div className="field"><label>Precio de venta (Q)</label><input className="mono" type="number" min="0" step="0.01" value={form.price} onChange={(event) => set('price', event.target.value)} /></div><div className="field"><label>Stock mínimo</label><input className="mono" type="number" min="0" step="0.001" value={form.minStock} onChange={(event) => set('minStock', event.target.value)} /></div><div className="field"><label>Unidad de compra</label><input value={form.purchaseUnit} onChange={(event) => set('purchaseUnit', event.target.value)} placeholder="Caja, paquete…" /></div><div className="field"><label>Unidades por compra</label><input className="mono" type="number" min="0.000001" step="0.001" value={form.purchaseFactor} onChange={(event) => set('purchaseFactor', event.target.value)} /></div><DimensionsFields value={form} onChange={set} /><div className="field span-2"><label>{t('productDescription.label', 'Descripción')}</label><textarea rows="3" maxLength={DESCRIPTION_MAX} value={form.description} onChange={(event) => set('description', event.target.value)} placeholder={t('productDescription.hint', 'Qué es, de qué está hecho y para qué sirve. La usan los agentes al hablar del producto.')} /></div></div><SupplierRows rows={supplierRows} setRows={setSupplierRows} suppliers={suppliers} onCreateSupplier={onCreateSupplier} pushToast={pushToast} /></div><div className="modal-foot"><Button type="button" onClick={onClose} disabled={saving}>Cancelar</Button><Button type="button" variant="accent" icon="check" onClick={save} disabled={saving}>{saving ? 'Guardando…' : 'Guardar producto'}</Button></div></div></div>;
+  return <div className="modal-overlay" onClick={() => !saving && onClose()}><div className="modal catalog-product-modal" onClick={(event) => event.stopPropagation()}><div className="modal-head"><div><h3>{product ? t('catalog.editarProducto', 'Editar producto') : t('catalog.nuevoProducto', 'Nuevo producto')}</h3><div className="body-small muted">{t('catalog.elProductoConservaSuIdAl', 'El producto conserva su ID al moverse entre carpetas.')}</div></div><Button type="button" variant="ghost" iconOnly icon="x" onClick={onClose} /></div><div className="modal-body"><div className="form-grid"><div className="field span-2"><label>{t('catalog.nombreDelProducto', 'Nombre del producto *')}</label><input autoFocus value={form.name} onChange={(event) => set('name', event.target.value)} placeholder={t('catalog.ejCorrederaTelescopica45Cm', 'Ej. Corredera telescópica 45 cm')} /></div><div className="field"><label>{t('catalog.skuCodigo', 'SKU / código *')}</label><input className="mono" value={form.sku} onChange={(event) => set('sku', event.target.value)} placeholder="COR-45" /></div><div className="field"><label>{t('common.category', 'Categoría')}</label><Autocomplete value={form.categoryId} onChange={(id) => set('categoryId', id)} options={categories.map((category) => ({ id: category.id, name: categoryPath(categories, category.id) }))} placeholder={t('catalog.sinCategoria', 'Sin categoría')} emptyText={t('catalog.ningunaCarpetaCoincide', 'Ninguna carpeta coincide')} aria-label={t('common.category', 'Categoría')} /></div><div className="field"><label>{t('catalog.tipoDeArticulo', 'Tipo de artículo')}</label><Autocomplete value={form.itemType} onChange={(id) => id && set('itemType', id)} allowClear={false} options={[{ id: 'sellable', name: t('catalog.vendiblePos', 'Vendible (POS)') }, { id: 'raw_material', name: t('catalog.materiaPrima', 'Materia prima') }, { id: 'service', name: t('catalog.servicioManoDeObra', 'Servicio / mano de obra') }]} aria-label={t('catalog.tipoDeArticulo', 'Tipo de artículo')} /></div><div className="field"><label>{t('catalog.unidad', 'Unidad')}</label><Autocomplete value={form.unit} onChange={(id) => id && set('unit', id)} allowClear={false} options={['Unidad', 'Paquete', 'Kg', 'Libra', 'Litro'].map((u) => ({ id: u, name: u }))} aria-label={t('catalog.unidad', 'Unidad')} /></div><div className="field"><label>{t('catalog.precioDeVentaQ', 'Precio de venta (Q)')}</label><input className="mono" type="number" min="0" step="0.01" value={form.price} onChange={(event) => set('price', event.target.value)} /></div><div className="field"><label>{t('catalog.stockMinimo', 'Stock mínimo')}</label><input className="mono" type="number" min="0" step="0.001" value={form.minStock} onChange={(event) => set('minStock', event.target.value)} /></div><div className="field"><label>{t('catalog.unidadDeCompra', 'Unidad de compra')}</label><input value={form.purchaseUnit} onChange={(event) => set('purchaseUnit', event.target.value)} placeholder={t('catalog.cajaPaquete', 'Caja, paquete…')} /></div><div className="field"><label>{t('catalog.unidadesPorCompra', 'Unidades por compra')}</label><input className="mono" type="number" min="0.000001" step="0.001" value={form.purchaseFactor} onChange={(event) => set('purchaseFactor', event.target.value)} /></div><DimensionsFields value={form} onChange={set} /><div className="field span-2"><label>{t('productDescription.label', 'Descripción')}</label><textarea rows="3" maxLength={DESCRIPTION_MAX} value={form.description} onChange={(event) => set('description', event.target.value)} placeholder={t('productDescription.hint', 'Qué es, de qué está hecho y para qué sirve. La usan los agentes al hablar del producto.')} /></div></div><SupplierRows rows={supplierRows} setRows={setSupplierRows} suppliers={suppliers} onCreateSupplier={onCreateSupplier} pushToast={pushToast} /></div><div className="modal-foot"><Button type="button" onClick={onClose} disabled={saving}>{t('common.cancel', 'Cancelar')}</Button><Button type="button" variant="accent" icon="check" onClick={save} disabled={saving}>{saving ? t('common.saving', 'Guardando…') : t('catalog.guardarProducto', 'Guardar producto')}</Button></div></div></div>;
 }
 
 function CategoryModal({ category, initialParentId, categories, onClose, onSave }) {
+  const { t } = useTranslation();
   const [name, setName] = useState(category?.name || '');
   const [parentId, setParentId] = useState(category?.parentId ?? initialParentId ?? '');
   const [saving, setSaving] = useState(false);
@@ -258,7 +262,7 @@ function CategoryModal({ category, initialParentId, categories, onClose, onSave 
     await onSave({ name: name.trim(), icon: category?.icon || null, color: category?.color || null, parentId: parentId === '' ? null : Number(parentId) });
     setSaving(false);
   };
-  return <div className="modal-overlay" onClick={onClose}><div className="modal catalog-category-modal" onClick={(event) => event.stopPropagation()}><div className="modal-head"><div><h3>{category ? 'Renombrar carpeta' : 'Nueva carpeta'}</h3><div className="body-small muted">Las carpetas pueden anidarse y moverse con drag-and-drop.</div></div><Button type="button" variant="ghost" iconOnly icon="x" onClick={onClose} /></div><div className="modal-body"><div className="field"><label>Nombre *</label><input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej. Herrajes" /></div><div className="field" style={{ marginTop: 12 }}><label>Carpeta padre</label><Autocomplete value={parentId} onChange={setParentId} options={categories.filter((item) => !blocked.has(String(item.id))).map((item) => ({ id: item.id, name: categoryPath(categories, item.id) }))} placeholder="Sin padre · Raíz" emptyText="Ninguna carpeta disponible" aria-label="Carpeta padre" /></div></div><div className="modal-foot"><Button type="button" onClick={onClose}>Cancelar</Button><Button type="button" variant="accent" icon="check" onClick={submit} disabled={!name.trim() || saving}>{saving ? 'Guardando…' : 'Guardar carpeta'}</Button></div></div></div>;
+  return <div className="modal-overlay" onClick={onClose}><div className="modal catalog-category-modal" onClick={(event) => event.stopPropagation()}><div className="modal-head"><div><h3>{category ? t('catalog.renombrarCarpeta', 'Renombrar carpeta') : t('catalog.nuevaCarpeta', 'Nueva carpeta')}</h3><div className="body-small muted">{t('catalog.lasCarpetasPuedenAnidarseYMoverse', 'Las carpetas pueden anidarse y moverse con drag-and-drop.')}</div></div><Button type="button" variant="ghost" iconOnly icon="x" onClick={onClose} /></div><div className="modal-body"><div className="field"><label>{t('catalog.nombre', 'Nombre *')}</label><input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder={t('catalog.ejHerrajes', 'Ej. Herrajes')} /></div><div className="field" style={{ marginTop: 12 }}><label>{t('catalog.carpetaPadre', 'Carpeta padre')}</label><Autocomplete value={parentId} onChange={setParentId} options={categories.filter((item) => !blocked.has(String(item.id))).map((item) => ({ id: item.id, name: categoryPath(categories, item.id) }))} placeholder={t('catalog.sinPadreRaiz', 'Sin padre · Raíz')} emptyText={t('catalog.ningunaCarpetaDisponible', 'Ninguna carpeta disponible')} aria-label={t('catalog.carpetaPadre', 'Carpeta padre')} /></div></div><div className="modal-foot"><Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button><Button type="button" variant="accent" icon="check" onClick={submit} disabled={!name.trim() || saving}>{saving ? t('common.saving', 'Guardando…') : t('catalog.guardarCarpeta', 'Guardar carpeta')}</Button></div></div></div>;
 }
 
 /** «3 productos · 1 subcarpeta»; sin subcarpetas no se menciona. */
@@ -311,7 +315,7 @@ function UnifiedCatalogTree({ categories, products, search, prune, selectedProdu
         <strong>{node.text}</strong>
         {kind === 'root' && <small>{t('rawMaterials.rootHint', 'Suelta aquí para sacar algo de su carpeta')}</small>}
         {kind === 'category' && <small>{folderMeta(t, count, subfolderCount(category.id))}</small>}
-        {kind === 'product' && <small><span className="mono">{product.sku || t('rawMaterials.noSku', 'Sin SKU')}</span> · {product.unit || 'Unidad'}</small>}
+        {kind === 'product' && <small><span className="mono">{product.sku || t('rawMaterials.noSku', 'Sin SKU')}</span> · {product.unit || t('catalog.unidad', 'Unidad')}</small>}
       </span>
       {kind === 'product' && (product.suppliers?.length
         ? <span className={catalogStyles.cost}>
@@ -410,11 +414,11 @@ export default function CatalogModule({ pushToast }) {
         }
       }
       await reloadProducts();
-      pushToast?.('Proveedores actualizados', 'success');
+      pushToast?.(t('catalog.proveedoresActualizados', 'Proveedores actualizados'), 'success');
       return true;
     } catch (error) {
       await reloadProducts();
-      pushToast?.(`No se pudieron guardar los proveedores: ${error.message}`, 'danger');
+      pushToast?.(t('catalog.noSePudieronGuardarLosProveedores', 'No se pudieron guardar los proveedores: {{message}}', { message: error.message }), 'danger');
       return false;
     } finally { setBusy(false); }
   };
@@ -428,7 +432,9 @@ export default function CatalogModule({ pushToast }) {
       await reloadProducts();
       setSelectedProduct(null);
       setSelectedProductIds(new Set());
-      pushToast?.(`Producto ${id ? 'actualizado' : 'creado'} correctamente`, 'success');
+      pushToast?.(id
+        ? t('catalog.productUpdated', 'Producto actualizado correctamente')
+        : t('catalog.productCreated', 'Producto creado correctamente'), 'success');
     } finally { setBusy(false); }
   };
   const handleSaveCategory = async (payload) => {
@@ -437,8 +443,10 @@ export default function CatalogModule({ pushToast }) {
       else await createCategory(payload);
       await reloadCategories();
       setCategoryModal(null);
-      pushToast?.(`Carpeta ${categoryModal?.category ? 'renombrada' : 'creada'}`, 'success');
-    } catch (error) { pushToast?.(`No se pudo guardar la carpeta: ${error.message}`, 'danger'); }
+      pushToast?.(categoryModal?.category
+        ? t('catalog.folderRenamed', 'Carpeta renombrada')
+        : t('catalog.folderCreated', 'Carpeta creada'), 'success');
+    } catch (error) { pushToast?.(t('catalog.noSePudoGuardarLaCarpeta', 'No se pudo guardar la carpeta: {{message}}', { message: error.message }), 'danger'); }
   };
   const moveProducts = async (items, categoryId) => {
     const targetId = categoryId == null ? null : Number(categoryId);
@@ -453,8 +461,8 @@ export default function CatalogModule({ pushToast }) {
       await reloadProducts();
       setSelectedProduct((current) => current ? { ...current, cat: targetId } : current);
       setSelectedProductIds(new Set());
-      pushToast?.(`${changedItems.length} producto${changedItems.length === 1 ? '' : 's'} movido${changedItems.length === 1 ? '' : 's'} de carpeta`, 'success');
-    } catch (error) { pushToast?.(`No se pudieron mover los productos: ${error.message}`, 'danger'); }
+      pushToast?.(t('catalog.movedCount', '{{count}} productos movidos de carpeta', { count: changedItems.length }), 'success');
+    } catch (error) { pushToast?.(t('catalog.noSePudieronMoverLosProductos', 'No se pudieron mover los productos: {{message}}', { message: error.message }), 'danger'); }
     finally { setBusy(false); }
   };
   const moveCategory = async (category, parentId) => {
@@ -466,19 +474,19 @@ export default function CatalogModule({ pushToast }) {
       await updateCategory(category.id, { name: category.name, icon: category.icon || null, color: category.color || null, parentId: targetId });
       await reloadCategories();
       setSelectedCategoryId(category.id);
-      pushToast?.('Carpeta movida', 'success');
+      pushToast?.(t('catalog.carpetaMovida', 'Carpeta movida'), 'success');
       return true;
     }
-    catch (error) { pushToast?.(`No se pudo mover la carpeta: ${error.message}`, 'danger'); }
+    catch (error) { pushToast?.(t('catalog.noSePudoMoverLaCarpeta', 'No se pudo mover la carpeta: {{message}}', { message: error.message }), 'danger'); }
     finally { setBusy(false); }
   };
   const copyCategoryAction = async (category) => {
     setBusy(true);
-    try { await copyCategory(category.id); await reloadCategories(); pushToast?.('Carpeta y subcarpetas copiadas. Los productos no se duplicaron.', 'success'); }
-    catch (error) { pushToast?.(`No se pudo copiar la carpeta: ${error.message}`, 'danger'); }
+    try { await copyCategory(category.id); await reloadCategories(); pushToast?.(t('catalog.carpetaYSubcarpetasCopiadasLosProductos', 'Carpeta y subcarpetas copiadas. Los productos no se duplicaron.'), 'success'); }
+    catch (error) { pushToast?.(t('catalog.noSePudoCopiarLaCarpeta', 'No se pudo copiar la carpeta: {{message}}', { message: error.message }), 'danger'); }
     finally { setBusy(false); }
   };
-  const tree = useMemo(() => buildCatalogTree(categories, products, search), [categories, products, search]);
+  const tree = useMemo(() => buildCatalogTree(categories, products, search, t('catalog.raiz', 'Raíz')), [categories, products, search, t]);
   const resolveTreeNode = (id) => tree.find((node) => String(node.id) === String(id));
   const wouldCreateCycle = (sourceId, targetId) => targetId != null && descendantsOf(categories, sourceId).has(String(targetId));
   const canDrop = (_currentTree, { dragSourceId, dropTargetId, dragSource, dropTarget }) => {
@@ -542,7 +550,7 @@ export default function CatalogModule({ pushToast }) {
         {(productsLoading && !products.length) || categoriesLoading ? <div className="catalog-empty">{t('rawMaterials.loading', 'Cargando materia prima…')}</div> : <UnifiedCatalogTree categories={categories} products={treeProducts} search={search} prune={onlyNoSupplier} selectedProductIds={selectedProductIds} selectedCategoryId={selectedCategoryId} onSelectProducts={handleSelectProducts} onSelectCategory={handleSelectCategory} onCopyCategory={copyCategoryAction} onEditCategory={(category) => setCategoryModal({ category, parentId: category.parentId })} onCreateSubcategory={openNewCategory} onDrop={handleDrop} canDrop={canDrop} canEdit={!busy} busy={busy} />}
         {productsHasMore && <div ref={sentinel} className="catalog-empty-inline" role="status">{productsLoadingMore ? t('rawMaterials.loadingMore', 'Cargando más productos…') : t('rawMaterials.loadedOf', '{{n}} de {{total}} productos cargados', { n: products.length, total: productsTotal })}</div>}
       </section>
-      <aside className="card catalog-unified-inspector" ref={inspector}><div className="card-head"><h3>{selectedProduct ? t('rawMaterials.productDetail', 'Producto') : selectedCategory ? t('rawMaterials.folderDetail', 'Carpeta') : t('rawMaterials.detail', 'Detalle')}</h3>{selectedProduct && <Button type="button" variant="ghost" size="sm" icon="edit" onClick={() => setProductModal({ product: selectedProduct })}>Editar</Button>}</div>{selectedProduct ? <div className="card-body"><div className="catalog-detail-title"><ProductThumb product={selectedProduct} size={selectedProduct.imageVersion != null ? 'full' : 'thumb'} className="catalog-product-icon catalog-product-photo" /><div><h3>{selectedProduct.name}</h3><span className="mono muted">{selectedProduct.sku}</span></div></div><div className="catalog-detail-section"><div className="catalog-detail-heading"><strong>Precios por proveedor</strong><span className="badge accent">{selectedProduct.suppliers?.length || 0}</span></div>{selectedProduct.suppliers?.length ? [...selectedProduct.suppliers].sort((left, right) => Number(left.unitCost) - Number(right.unitCost)).map((supplier) => <div className="catalog-price-row" key={supplier.supplierId}><div><strong>{supplier.supplierName}</strong><small>{supplier.preferred ? 'Proveedor preferido' : 'Precio asociado'}</small></div><span className="mono">{Q(supplier.unitCost)}</span></div>) : <div className="catalog-empty-inline">Este producto aún no tiene proveedor asociado.</div>}<Button type="button" size="sm" variant="ghost" icon="plus" onClick={() => setSupplierModal({ product: selectedProduct })}>Asociar proveedor</Button></div><div className="catalog-detail-section"><div className="catalog-detail-grid"><div><span>Carpeta</span><strong>{categoryPath(categories, selectedProduct.cat) || 'Raíz'}</strong></div><div><span>Tipo</span><strong>{ITEM_TYPES[selectedProduct.itemType]?.label || 'Producto'}</strong></div><div><span>Stock</span><strong className="mono">{selectedProduct.stock ?? 0}</strong></div><div><span>Precio venta</span><strong className="mono">{Q(selectedProduct.price)}</strong></div></div></div><div className="catalog-detail-section"><div className="catalog-inspector-note"><Icon name="info" size={15} />Mueve este producto directamente desde el árbol para conservar su ID y sus proveedores.</div></div></div> : selectedCategory ? <div className="card-body"><div className="catalog-detail-title"><div className="catalog-product-icon"><Icon name="folder" size={20} /></div><div><h3>{selectedCategory.name}</h3><span className="muted">{categoryPath(categories, selectedCategory.id)}</span></div></div><div className="catalog-detail-section"><div className="catalog-detail-grid"><div><span>Productos directos</span><strong>{products.filter((product) => String(product.cat) === String(selectedCategory.id)).length}</strong></div><div><span>Subcarpetas</span><strong>{categories.filter((category) => String(category.parentId) === String(selectedCategory.id)).length}</strong></div></div></div><div className="catalog-detail-section catalog-inspector-actions"><Button type="button" size="sm" variant="ghost" icon="edit" onClick={() => setCategoryModal({ category: selectedCategory, parentId: selectedCategory.parentId })}>Renombrar</Button><Button type="button" size="sm" variant="ghost" icon="copy" onClick={() => copyCategoryAction(selectedCategory)}>Copiar</Button><Button type="button" size="sm" variant="accent" icon="plus" onClick={() => openNewProduct()}>Producto aquí</Button></div></div> : <div className="catalog-empty detail-empty"><span className="catalog-empty-icon"><Icon name="touch_app" size={28} /></span><strong>{t('rawMaterials.emptyTitle', 'Elige un producto o una carpeta')}</strong><span>{t('rawMaterials.emptyText', 'Aquí verás sus proveedores, costos y acciones.')}</span></div>}</aside></div>
+      <aside className="card catalog-unified-inspector" ref={inspector}><div className="card-head"><h3>{selectedProduct ? t('rawMaterials.productDetail', 'Producto') : selectedCategory ? t('rawMaterials.folderDetail', 'Carpeta') : t('rawMaterials.detail', 'Detalle')}</h3>{selectedProduct && <Button type="button" variant="ghost" size="sm" icon="edit" onClick={() => setProductModal({ product: selectedProduct })}>{t('common.edit', 'Editar')}</Button>}</div>{selectedProduct ? <div className="card-body"><div className="catalog-detail-title"><ProductThumb product={selectedProduct} size={selectedProduct.imageVersion != null ? 'full' : 'thumb'} className="catalog-product-icon catalog-product-photo" /><div><h3>{selectedProduct.name}</h3><span className="mono muted">{selectedProduct.sku}</span></div></div><div className="catalog-detail-section"><div className="catalog-detail-heading"><strong>{t('catalog.preciosPorProveedor', 'Precios por proveedor')}</strong><span className="badge accent">{selectedProduct.suppliers?.length || 0}</span></div>{selectedProduct.suppliers?.length ? [...selectedProduct.suppliers].sort((left, right) => Number(left.unitCost) - Number(right.unitCost)).map((supplier) => <div className="catalog-price-row" key={supplier.supplierId}><div><strong>{supplier.supplierName}</strong><small>{supplier.preferred ? t('catalog.proveedorPreferido', 'Proveedor preferido') : t('catalog.precioAsociado', 'Precio asociado')}</small></div><span className="mono">{Q(supplier.unitCost)}</span></div>) : <div className="catalog-empty-inline">{t('catalog.esteProductoAunNoTieneProveedor', 'Este producto aún no tiene proveedor asociado.')}</div>}<Button type="button" size="sm" variant="ghost" icon="plus" onClick={() => setSupplierModal({ product: selectedProduct })}>{t('catalog.asociarProveedor', 'Asociar proveedor')}</Button></div><div className="catalog-detail-section"><div className="catalog-detail-grid"><div><span>{t('catalog.carpeta', 'Carpeta')}</span><strong>{categoryPath(categories, selectedProduct.cat) || t('catalog.raiz', 'Raíz')}</strong></div><div><span>{t('common.type', 'Tipo')}</span><strong>{ITEM_TYPES[selectedProduct.itemType]?.label || t('common.product', 'Producto')}</strong></div><div><span>Stock</span><strong className="mono">{selectedProduct.stock ?? 0}</strong></div><div><span>{t('catalog.precioVenta', 'Precio venta')}</span><strong className="mono">{Q(selectedProduct.price)}</strong></div></div></div><div className="catalog-detail-section"><div className="catalog-inspector-note"><Icon name="info" size={15} />{t('catalog.mueveEsteProductoDirectamenteDesdeEl', 'Mueve este producto directamente desde el árbol para conservar su ID y sus proveedores.')}</div></div></div> : selectedCategory ? <div className="card-body"><div className="catalog-detail-title"><div className="catalog-product-icon"><Icon name="folder" size={20} /></div><div><h3>{selectedCategory.name}</h3><span className="muted">{categoryPath(categories, selectedCategory.id)}</span></div></div><div className="catalog-detail-section"><div className="catalog-detail-grid"><div><span>{t('catalog.productosDirectos', 'Productos directos')}</span><strong>{products.filter((product) => String(product.cat) === String(selectedCategory.id)).length}</strong></div><div><span>{t('catalog.subcarpetas', 'Subcarpetas')}</span><strong>{categories.filter((category) => String(category.parentId) === String(selectedCategory.id)).length}</strong></div></div></div><div className="catalog-detail-section catalog-inspector-actions"><Button type="button" size="sm" variant="ghost" icon="edit" onClick={() => setCategoryModal({ category: selectedCategory, parentId: selectedCategory.parentId })}>{t('catalog.renombrar', 'Renombrar')}</Button><Button type="button" size="sm" variant="ghost" icon="copy" onClick={() => copyCategoryAction(selectedCategory)}>{t('catalog.copiar', 'Copiar')}</Button><Button type="button" size="sm" variant="accent" icon="plus" onClick={() => openNewProduct()}>{t('catalog.productoAqui', 'Producto aquí')}</Button></div></div> : <div className="catalog-empty detail-empty"><span className="catalog-empty-icon"><Icon name="touch_app" size={28} /></span><strong>{t('rawMaterials.emptyTitle', 'Elige un producto o una carpeta')}</strong><span>{t('rawMaterials.emptyText', 'Aquí verás sus proveedores, costos y acciones.')}</span></div>}</aside></div>
     {productModal && <ProductModal product={productModal.product} categories={categories} suppliers={suppliers} selectedCategoryId={selectedCategoryId} onClose={() => setProductModal(null)} onSave={handleSaveProduct} onCreateSupplier={handleCreateSupplier} pushToast={pushToast} />}
     {supplierModal && <SupplierModal product={supplierModal.product} suppliers={suppliers} onClose={() => setSupplierModal(null)} onSave={handleSaveSuppliers} onCreateSupplier={handleCreateSupplier} pushToast={pushToast} />}
     {categoryModal && <CategoryModal category={categoryModal.category} initialParentId={categoryModal.parentId} categories={categories} onClose={() => setCategoryModal(null)} onSave={handleSaveCategory} />}

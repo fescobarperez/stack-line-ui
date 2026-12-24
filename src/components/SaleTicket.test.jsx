@@ -40,6 +40,15 @@ describe('SaleTicketPaper', () => {
     expect(screen.getByText(/CRÉDITO/)).toBeInTheDocument();
     expect(screen.getByText(/ABC123/)).toBeInTheDocument();
   });
+
+  it('una nota de crédito dice qué factura modifica y no da las gracias', () => {
+    render(<SaleTicketPaper ticket={{ ...TICKET, docType: 'NCRE', docNumber: 'NCR-000004', credit: true, paymentMethod: 'credito',
+      relatedDocNumber: 'FAC-000044', reason: 'Llegó golpeada' }} />);
+    expect(screen.getByText('FAC-000044')).toBeInTheDocument();
+    expect(screen.getByText(/Llegó golpeada/)).toBeInTheDocument();
+    expect(screen.getByText(/Devuelto en: SU CUENTA/)).toBeInTheDocument();
+    expect(screen.queryByText(/GRACIAS/)).toBeNull();
+  });
 });
 
 describe('SaleReceiptDialog', () => {

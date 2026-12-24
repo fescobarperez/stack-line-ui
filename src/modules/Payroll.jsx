@@ -1,5 +1,6 @@
 // Stackline — Payroll / Planilla module (Guatemala)
 import React, { useState, useMemo } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
@@ -9,6 +10,8 @@ import { useTranslation } from 'react-i18next';
 import { useEmployees, usePayrollPeriods } from '../hooks/usePayroll.js';
 import { generatePayroll, closePayroll, payrollIgssReport, payrollIsrReport, createEmployee } from '../api/wave3.js';
 import { hoyISO } from '../lib/fechas.js';
+import { nombreMes } from '../i18n/meses.js';
+import i18n from 'i18next';
 
 const Q = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -64,7 +67,7 @@ const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
 // (evita imprimir toda la app como un screenshot).
 function printHTML(title, innerHTML) {
   const w = window.open('', '_blank', 'width=980,height=680');
-  if (!w) { alert('Permite las ventanas emergentes para imprimir.'); return; }
+  if (!w) { alert(i18n.t('payroll.permiteLasVentanasEmergentesParaImprimir', 'Permite las ventanas emergentes para imprimir.')); return; }
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
     <style>
       *{box-sizing:border-box;} body{font-family:system-ui,-apple-system,Arial,sans-serif;color:#111;padding:26px;font-size:12px;margin:0;}
@@ -97,7 +100,9 @@ export default function Payroll({ pushToast }) {
   const now = new Date();
   const curMonth = now.getMonth();
   const curYear  = now.getFullYear();
-  const periodLabel = `${MONTHS[curMonth]} ${curYear}`;
+  // Con este nombre se guarda la planilla (siempre en español); `periodLabel` es el que se ve en pantalla.
+  const periodName = `${MONTHS[curMonth]} ${curYear}`;
+  const periodLabel = `${nombreMes(curMonth)} ${curYear}`;
 
   const activeEmps = EMPLOYEES.filter(e => e.status === 'active');
 
@@ -130,26 +135,26 @@ export default function Payroll({ pushToast }) {
   const handleGenerar = async () => {
     setGenBusy(true);
     try {
-      const period = await generatePayroll({ periodCode, name: periodLabel, month: curMonth + 1, year: curYear });
+      const period = await generatePayroll({ periodCode, name: periodName, month: curMonth + 1, year: curYear });
       setGenPeriod(period);
-      pushToast && pushToast(`Planilla ${periodLabel} generada — ${period.employeeCount} empleados procesados`, 'success');
+      pushToast && pushToast(t('payroll.planillaGeneradaEmpleadosProcesados', 'Planilla {{periodLabel}} generada — {{employeeCount}} empleados procesados', { periodLabel, employeeCount: period.employeeCount }), 'success');
       reloadHistory();
     } catch (err) {
-      pushToast && pushToast('No se pudo generar la planilla: ' + err.message, 'danger');
+      pushToast && pushToast(t('payroll.noSePudoGenerarLaPlanilla', 'No se pudo generar la planilla:') + ' ' + err.message, 'danger');
     } finally { setGenBusy(false); }
   };
 
   const handleCerrarPlanilla = async () => {
-    if (!genPeriod) { pushToast && pushToast('Primero genera la planilla', 'danger'); return; }
+    if (!genPeriod) { pushToast && pushToast(t('payroll.primeroGeneraLaPlanilla', 'Primero genera la planilla'), 'danger'); return; }
     setGenBusy(true);
     try {
       await closePayroll(genPeriod.id);
-      pushToast && pushToast(`Planilla ${periodLabel} cerrada y enviada a contabilidad`, 'success');
+      pushToast && pushToast(t('payroll.planillaCerradaYEnviadaAContabilidad', 'Planilla {{periodLabel}} cerrada y enviada a contabilidad', { periodLabel }), 'success');
       setShowGenModal(false);
       setGenPeriod(null);
       reloadHistory();
     } catch (err) {
-      pushToast && pushToast('No se pudo cerrar la planilla: ' + err.message, 'danger');
+      pushToast && pushToast(t('payroll.noSePudoCerrarLaPlanilla', 'No se pudo cerrar la planilla:') + ' ' + err.message, 'danger');
     } finally { setGenBusy(false); }
   };
 
@@ -159,7 +164,7 @@ export default function Payroll({ pushToast }) {
       const data = type === 'igss' ? await payrollIgssReport(periodId) : await payrollIsrReport(periodId);
       setReport({ type, data });
     } catch (err) {
-      pushToast && pushToast('No se pudo obtener el reporte: ' + err.message, 'danger');
+      pushToast && pushToast(t('payroll.noSePudoObtenerElReporte', 'No se pudo obtener el reporte:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -170,11 +175,11 @@ export default function Payroll({ pushToast }) {
         salary: Number(emp.salary || 0), status: 'active', hiredDate: emp.hired || null,
         dpi: emp.dpi, nit: emp.nit, bankName: emp.banco, bankAccount: emp.cuenta,
       });
-      pushToast && pushToast(`Empleado ${emp.name} creado`, 'success');
+      pushToast && pushToast(t('payroll.empleadoCreado', 'Empleado {{name}} creado', { name: emp.name }), 'success');
       setShowEmpModal(false);
       reloadEmployees();
     } catch (err) {
-      pushToast && pushToast('No se pudo crear el empleado: ' + err.message, 'danger');
+      pushToast && pushToast(t('payroll.noSePudoCrearElEmpleado', 'No se pudo crear el empleado:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -203,8 +208,8 @@ export default function Payroll({ pushToast }) {
       <td class="num">${Q(summary.totalNeto)}</td>
       <td class="num">${Q(summary.totalIgssP)}</td>
       <td class="num">${Q(summary.totalEmpresa)}</td></tr>`;
-    printHTML(`Planilla ${periodLabel}`, `
-      <h1>Planilla de sueldos — ${periodLabel}</h1>
+    printHTML(`Planilla ${periodName}`, `
+      <h1>Planilla de sueldos — ${periodName}</h1>
       <div class="sub">Cálculos según Decreto 295 (IGSS) y Ley del ISR de Guatemala</div>
       <table><thead><tr>${head.map((h, i) => `<th class="${i>= 2 ? 'num' : ''}">${h}</th>`).join('')}</tr></thead>
       <tbody>${body}</tbody><tfoot>${foot}</tfoot></table>`);
@@ -229,7 +234,7 @@ export default function Payroll({ pushToast }) {
     a.download = `planilla-${periodCode}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    pushToast && pushToast('Planilla exportada a CSV', 'success');
+    pushToast && pushToast(t('payroll.planillaExportadaACsv', 'Planilla exportada a CSV'), 'success');
   };
 
   // Desde "Planilla actual" (preview): asegura que el período del mes exista
@@ -239,13 +244,13 @@ export default function Payroll({ pushToast }) {
     try {
       let period = genPeriod;
       if (!period) {
-        period = await generatePayroll({ periodCode, name: periodLabel, month: curMonth + 1, year: curYear });
+        period = await generatePayroll({ periodCode, name: periodName, month: curMonth + 1, year: curYear });
         setGenPeriod(period);
         reloadHistory();
       }
       await openReport(period.id, type);
     } catch (err) {
-      pushToast && pushToast('No se pudo generar el reporte: ' + err.message, 'danger');
+      pushToast && pushToast(t('payroll.noSePudoGenerarElReporte', 'No se pudo generar el reporte:') + ' ' + err.message, 'danger');
     } finally { setGenBusy(false); }
   };
 
@@ -256,7 +261,7 @@ export default function Payroll({ pushToast }) {
         <div>
           <h1 className="page-title">{t('payroll.title', 'Planilla')} · {t('payroll.nomina', 'Nómina')}</h1>
           <div className="page-subtitle">
-            {t('payroll.currentPeriod', 'Período actual')}: {periodLabel} · {activeEmps.length} {t('payroll.activeEmployees', 'empleados activos')} · IGSS · ISR · {t('payroll.incentiveBonus', 'Bonificación incentivo')}
+            {t('payroll.currentPeriod', 'Período actual')}: {periodLabel} · {activeEmps.length} {t('payroll.activeEmployees', 'empleados activos')} {t('payroll.igssIsr', '· IGSS · ISR ·')} {t('payroll.incentiveBonus', 'Bonificación incentivo')}
           </div>
         </div>
         <div className="page-head-actions">
@@ -278,6 +283,7 @@ export default function Payroll({ pushToast }) {
           <button key={t2.id} className={`tab ${tab === t2.id ? 'active' : ''}`}
             onClick={() => setTab(t2.id)}>{t2.label}</button>
         ))}
+        <SlideIndicator />
       </div>
 
       {/* ── TAB: PLANILLA ACTUAL ── */}
@@ -557,7 +563,7 @@ export default function Payroll({ pushToast }) {
                 <tbody>
                   <tr><td>{t('payroll.employeeShareIvs', 'Cuota empleado (IVS)')}</td><td className="num">4.83%</td><td>{t('payroll.employee', 'Empleado')}</td></tr>
                   <tr><td>{t('payroll.employerShareIvs', 'Cuota patronal (IVS)')}</td><td className="num">10.67%</td><td>{t('payroll.company', 'Empresa')}</td></tr>
-                  <tr><td>{t('payroll.incentiveBonus', 'Bonificación incentivo')}</td><td className="num">Q 250.00/mes</td><td>{t('payroll.companyDecree', 'Empresa · Decreto 78-89')}</td></tr>
+                  <tr><td>{t('payroll.incentiveBonus', 'Bonificación incentivo')}</td><td className="num">{t('payroll.q25000Mes', 'Q 250.00/mes')}</td><td>{t('payroll.companyDecree', 'Empresa · Decreto 78-89')}</td></tr>
                 </tbody>
               </table>
               <div className="alert" style={{marginTop:12}}>
@@ -583,7 +589,7 @@ export default function Payroll({ pushToast }) {
               <div className="detail-row" style={{marginTop:12, padding:'8px 0', borderTop:'1px solid var(--border)'}}>
                 <span className="detail-label">{t('payroll.netFormula', 'Fórmula neta mensual')}</span>
                 <span style={{fontSize:11, fontFamily:'var(--font-mono)', color:'var(--text-2)'}}>
-                  Base + Bon − IGSS emp − ISR
+                  {t('payroll.baseBonIgssEmpIsr', 'Base + Bon − IGSS emp − ISR')}
                 </span>
               </div>
             </div>
@@ -601,7 +607,7 @@ export default function Payroll({ pushToast }) {
                     <th className="num">{t('payroll.headers.igssEmpShort', 'IGSS emp.')}</th>
                     <th className="num">{t('payroll.headers.monthlyIsr', 'ISR mensual')}</th>
                     <th className="num">{t('payroll.headers.netEmployee', 'Neto empleado')}</th>
-                    <th className="num">{t('payroll.headers.igssEmployer', 'IGSS patronal')}</th>
+                    <th className="num">{t('payroll.headers.igssEmployerShort', 'IGSS patronal')}</th>
                     <th className="num">{t('payroll.headers.companyCost', 'Costo empresa')}</th>
                   </tr>
                 </thead>
@@ -800,7 +806,7 @@ export default function Payroll({ pushToast }) {
       {showRecibo && (
         <div className="modal-overlay" onClick={() => setShowRecibo(null)}>
           <div style={{display:'flex', gap:20, alignItems:'flex-start'}} onClick={e => e.stopPropagation()}>
-            <ReciboSueldo emp={showRecibo} period={periodLabel}/>
+            <ReciboSueldo emp={showRecibo} period={periodName}/>
             <div style={{display:'flex', flexDirection:'column', gap:8, paddingTop:16}}>
               <Button icon="print" variant="tonal">{t('common.print', 'Imprimir')}</Button>
               <Button icon="download">PDF</Button>
@@ -861,12 +867,12 @@ function NewEmployeeModal({ onClose, onSave }) {
               <input className="field-input mono" placeholder="EMP-009" value={code} onChange={e => setCode(e.target.value)} />
             </div>
             <div className="field">
-              <label className="field-label">{t('payroll.headers.baseSalary', 'Salario base (Q) *')}</label>
+              <label className="field-label">{t('payroll.headers.baseSalaryRequired', 'Salario base (Q) *')}</label>
               <input className="field-input mono" type="number" min="0" step="0.01" placeholder="4500.00" value={salary} onChange={e => setSalary(e.target.value)} />
             </div>
             <div className="field span-2">
-              <label className="field-label">{t('common.name', 'Nombre completo *')}</label>
-              <input className="field-input" placeholder="Nombre y apellidos" value={name} onChange={e => setName(e.target.value)} />
+              <label className="field-label">{t('payroll.fullName', 'Nombre completo *')}</label>
+              <input className="field-input" placeholder={t('payroll.nombreYApellidos', 'Nombre y apellidos')} value={name} onChange={e => setName(e.target.value)} />
             </div>
             <div className="field">
               <label className="field-label">{t('payroll.headers.department', 'Departamento')}</label>
@@ -920,12 +926,13 @@ function NewEmployeeModal({ onClose, onSave }) {
 
 // ── Reporte de IGSS / SAT-ISR ────────────────────────────────────────────────
 function ReportModal({ report, Q, onClose }) {
+  const { t } = useTranslation();
   const { data, type } = report;
   const isIgss = type === 'igss';
-  const title = isIgss ? 'Planilla de IGSS' : 'Formulario SAT — Retención ISR';
+  const title = isIgss ? t('payroll.planillaDeIgss', 'Planilla de IGSS') : t('payroll.formularioSatRetencionIsr', 'Formulario SAT — Retención ISR');
   const subtitle = isIgss
-    ? 'Cuota laboral (4.83%) y patronal (10.67%) · Decreto 295'
-    : 'Retención de ISR en relación de dependencia · régimen general';
+    ? t('payroll.cuotaLaboral483YPatronal', 'Cuota laboral (4.83%) y patronal (10.67%) · Decreto 295')
+    : t('payroll.retencionDeIsrEnRelacionDe', 'Retención de ISR en relación de dependencia · régimen general');
 
   // Imprime SOLO la tabla del reporte.
   const onPrint = () => {
@@ -961,18 +968,18 @@ function ReportModal({ report, Q, onClose }) {
             <thead>
               {isIgss ? (
                 <tr>
-                  <th>Empleado</th><th>DPI</th><th>NIT</th>
-                  <th className="num">Salario base</th>
-                  <th className="num">IGSS laboral</th>
-                  <th className="num">IGSS patronal</th>
+                  <th>{t('payroll.headers.employee', 'Empleado')}</th><th>DPI</th><th>NIT</th>
+                  <th className="num">{t('payroll.headers.baseSalary', 'Salario base')}</th>
+                  <th className="num">{t('payroll.igssLaboral', 'IGSS laboral')}</th>
+                  <th className="num">{t('payroll.igssEmployer', 'IGSS patronal')}</th>
                 </tr>
               ) : (
                 <tr>
-                  <th>Empleado</th><th>NIT</th>
-                  <th className="num">Salario anual</th>
-                  <th className="num">Renta gravable</th>
-                  <th className="num">ISR anual</th>
-                  <th className="num">ISR mensual</th>
+                  <th>{t('payroll.headers.employee', 'Empleado')}</th><th>NIT</th>
+                  <th className="num">{t('payroll.salarioAnual', 'Salario anual')}</th>
+                  <th className="num">{t('payroll.rentaGravable', 'Renta gravable')}</th>
+                  <th className="num">{t('payroll.isrAnual', 'ISR anual')}</th>
+                  <th className="num">{t('payroll.headers.monthlyIsr', 'ISR mensual')}</th>
                 </tr>
               )}
             </thead>
@@ -997,20 +1004,20 @@ function ReportModal({ report, Q, onClose }) {
                 </tr>
               ))}
               {(data.lines || []).length === 0 && (
-                <tr><td colSpan={6} className="empty">Sin empleados en el período. Genera/procesa la planilla primero.</td></tr>
+                <tr><td colSpan={6} className="empty">{t('payroll.sinEmpleadosEnElPeriodoGenera', 'Sin empleados en el período. Genera/procesa la planilla primero.')}</td></tr>
               )}
             </tbody>
             <tfoot>
               {isIgss ? (
                 <tr style={{ fontWeight: 500, borderTop: '2px solid var(--border)' }}>
-                  <td colSpan={3}>Totales ({data.employeeCount || 0} empleados)</td>
+                  <td colSpan={3}>{t('payroll.totales', 'Totales (')}{data.employeeCount || 0} {t('payroll.empleados', 'empleados)')}</td>
                   <td className="num">{Q(data.totalBase)}</td>
                   <td className="num" style={{ color: 'var(--danger)' }}>{Q(data.totalLaboral)}</td>
                   <td className="num" style={{ color: 'var(--muted)' }}>{Q(data.totalPatronal)}</td>
                 </tr>
               ) : (
                 <tr style={{ fontWeight: 500, borderTop: '2px solid var(--border)' }}>
-                  <td colSpan={4}>Totales ({data.employeeCount || 0} empleados)</td>
+                  <td colSpan={4}>{t('payroll.totales', 'Totales (')}{data.employeeCount || 0} {t('payroll.empleados', 'empleados)')}</td>
                   <td className="num">{Q(data.totalIsrAnnual)}</td>
                   <td className="num" style={{ color: 'var(--danger)' }}>{Q(data.totalIsrMonthly)}</td>
                 </tr>
@@ -1019,13 +1026,13 @@ function ReportModal({ report, Q, onClose }) {
           </table>
           {isIgss && (
             <div style={{ marginTop: 12, padding: '10px 14px', background: 'var(--surface-2)', borderRadius: 'var(--r-md)', fontSize: 12 }}>
-              Total a enterar al IGSS (laboral + patronal): <strong className="mono">{Q(data.totalIgss)}</strong>
+              {t('payroll.totalAEnterarAlIgssLaboral', 'Total a enterar al IGSS (laboral + patronal):')} <strong className="mono">{Q(data.totalIgss)}</strong>
             </div>
           )}
         </div>
         <div className="modal-foot">
-          <Button variant="ghost" onClick={onClose}>Cerrar</Button>
-          <Button icon="print" onClick={onPrint}>Imprimir</Button>
+          <Button variant="ghost" onClick={onClose}>{t('common.close', 'Cerrar')}</Button>
+          <Button icon="print" onClick={onPrint}>{t('common.print', 'Imprimir')}</Button>
         </div>
       </div>
     </div>

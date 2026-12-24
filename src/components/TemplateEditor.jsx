@@ -9,6 +9,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from './Icon.jsx';
+import Switch from './Switch.jsx';
 import Button from './Button.jsx';
 import Autocomplete from './Autocomplete.jsx';
 import QuickRawMaterial from './QuickRawMaterial.jsx';
@@ -118,10 +119,9 @@ export default function TemplateEditor({ template, pushToast, onClose, onSaved }
                 <input className="field-input" value={f.description} onChange={(e) => setF((x) => ({ ...x, description: e.target.value }))} />
               </div>
             </div>
-            <label className="tpl-check">
-              <input type="checkbox" checked={f.active} onChange={(e) => setF((x) => ({ ...x, active: e.target.checked }))} />
+            <Switch checked={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))}>
               {t('templates.active', 'Activa (se puede usar al cotizar)')}
-            </label>
+            </Switch>
           </section>
 
           {/* ── Parámetros ── */}
@@ -143,7 +143,7 @@ export default function TemplateEditor({ template, pushToast, onClose, onSaved }
                 const k = `params.${p.key}`;
                 return (
                   <div className="tpl-row tpl-params" key={p.key}>
-                    <div>{input(`${k}.label`, p.label, (v) => fila('params', p.key, (r) => etiqueta(r, v)), { placeholder: 'Ancho', label: t('templates.label', 'Etiqueta') })}</div>
+                    <div>{input(`${k}.label`, p.label, (v) => fila('params', p.key, (r) => etiqueta(r, v)), { placeholder: t('templates.ancho', 'Ancho'), label: t('templates.label', 'Etiqueta') })}</div>
                     <div>{input(`${k}.code`, p.code, (v) => fila('params', p.key, () => ({ code: v })), { mono: true, label: t('templates.code', 'Código') })}</div>
                     <div>{input(`${k}.unit`, p.unit, (v) => fila('params', p.key, () => ({ unit: v })), { placeholder: 'm', label: t('templates.unit', 'Unidad') })}</div>
                     <div>{input(`${k}.min`, p.min, (v) => fila('params', p.key, () => ({ min: v })), { mono: true, inputMode: 'decimal', label: t('templates.min', 'Mín.') })}</div>
@@ -170,12 +170,11 @@ export default function TemplateEditor({ template, pushToast, onClose, onSaved }
               return (
                 <div className="tpl-option" key={o.key}>
                   <div className="tpl-row tpl-option-head">
-                    <div>{input(`${k}.label`, o.label, (v) => fila('options', o.key, (r) => etiqueta(r, v)), { placeholder: 'Techo', label: t('templates.optionLabel', 'Opción') })}</div>
+                    <div>{input(`${k}.label`, o.label, (v) => fila('options', o.key, (r) => etiqueta(r, v)), { placeholder: t('templates.techo', 'Techo'), label: t('templates.optionLabel', 'Opción') })}</div>
                     <div>{input(`${k}.code`, o.code, (v) => fila('options', o.key, () => ({ code: v })), { mono: true, label: t('templates.code', 'Código') })}</div>
-                    <label className="tpl-check">
-                      <input type="checkbox" checked={o.required} onChange={(e) => fila('options', o.key, () => ({ required: e.target.checked }))} />
+                    <Switch checked={o.required} onChange={(v) => fila('options', o.key, () => ({ required: v }))}>
                       {t('templates.required', 'Obligatoria')}
-                    </label>
+                    </Switch>
                     <div>{quitarBtn(() => quitar('options', o.key), t('templates.removeOption', 'Quitar opción'))}</div>
                   </div>
                   {err(`${k}.choices`) && <div className="tpl-err">{err(`${k}.choices`)}</div>}
@@ -239,13 +238,12 @@ export default function TemplateEditor({ template, pushToast, onClose, onSaved }
                     </div>
                     <div>
                       {input(`${k}.formula`, c.formula, (v) => fila('components', c.key, () => ({ formula: v })), { mono: true, placeholder: 'ancho*profundidad', label: t('templates.formula', 'Cantidad (fórmula)') })}
-                      <label className="tpl-check tpl-small">
-                        <input type="checkbox" checked={c.roundUp} onChange={(e) => fila('components', c.key, () => ({ roundUp: e.target.checked }))} />
+                      <Switch className="sm" checked={c.roundUp} onChange={(v) => fila('components', c.key, () => ({ roundUp: v }))}>
                         {t('templates.roundUp', 'Piezas enteras')}
-                      </label>
+                      </Switch>
                     </div>
                     <div>{input(`${k}.wastePct`, c.wastePct, (v) => fila('components', c.key, () => ({ wastePct: v })), { mono: true, inputMode: 'decimal', label: t('templates.waste', 'Merma %') })}</div>
-                    <div>{input(`${k}.group`, c.group, (v) => fila('components', c.key, () => ({ group: v })), { placeholder: 'Estructura', label: t('templates.group', 'Grupo') })}</div>
+                    <div>{input(`${k}.group`, c.group, (v) => fila('components', c.key, () => ({ group: v })), { placeholder: t('templates.estructura', 'Estructura'), label: t('templates.group', 'Grupo') })}</div>
                     <div>
                       <span className="tpl-cell-label">{t('templates.when', 'Solo si…')}</span>
                       <Autocomplete value={c.when} aria-label={t('templates.when', 'Solo si…')}
@@ -275,7 +273,7 @@ export default function TemplateEditor({ template, pushToast, onClose, onSaved }
                 return (
                   <div className="tpl-option" key={p.key}>
                     <div className="tpl-row tpl-option-head">
-                      <div>{input(`${k}.label`, p.label, (v) => fila('presets', p.key, (r) => etiqueta(r, v)), { placeholder: 'Recomendada', label: t('templates.presetLabel', 'Combinación') })}</div>
+                      <div>{input(`${k}.label`, p.label, (v) => fila('presets', p.key, (r) => etiqueta(r, v)), { placeholder: t('templates.recomendada', 'Recomendada'), label: t('templates.presetLabel', 'Combinación') })}</div>
                       <div>{input(`${k}.code`, p.code, (v) => fila('presets', p.key, () => ({ code: v })), { mono: true, label: t('templates.code', 'Código') })}</div>
                       <span />
                       <div>{quitarBtn(() => quitar('presets', p.key), t('templates.remove', 'Quitar'))}</div>

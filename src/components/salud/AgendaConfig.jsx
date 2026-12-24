@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../Button.jsx';
+import Switch from '../Switch.jsx';
 import Icon from '../Icon.jsx';
 import DataTable from '../DataTable.jsx';
 import Autocomplete from '../Autocomplete.jsx';
@@ -101,10 +102,9 @@ function ProfessionalDialog({ prof, resources, onSaved, onClose, pushToast }) {
           <label className="field-label" htmlFor="prof-color">{t('agenda.config.color', 'Color en la agenda')}</label>
           <input id="prof-color" className="field-input ag-color" type="color" value={f.color} onChange={(e) => setF((x) => ({ ...x, color: e.target.value }))} />
         </div>
-        <label className="salud-check">
-          <input type="checkbox" checked={f.active} onChange={(e) => setF((x) => ({ ...x, active: e.target.checked }))} />
+        <Switch checked={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))}>
           {t('agenda.config.activeProfessional', 'Atiende pacientes (aparece en la agenda)')}
-        </label>
+        </Switch>
       </div>
 
       <h4 className="salud-section-title">{t('agenda.config.schedule', 'Horario semanal')}</h4>
@@ -187,10 +187,9 @@ function ResourceDialog({ resource, onSaved, onClose, pushToast }) {
             options={RESOURCE_KINDS.map((k) => ({ id: k.id, name: t(`agenda.kinds.${k.id}`, k.label) }))}
             aria-label={t('agenda.config.kind', 'Tipo')} />
         </div>
-        <label className="salud-check span-2">
-          <input type="checkbox" checked={f.active} onChange={(e) => setF((x) => ({ ...x, active: e.target.checked }))} />
+        <Switch className="span-2" checked={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))}>
           {t('agenda.config.active', 'Activo')}
-        </label>
+        </Switch>
       </div>
     </Modal>
   );
@@ -260,14 +259,12 @@ function TypeDialog({ type, onSaved, onClose, pushToast }) {
           <input id="type-color" className="field-input ag-color" type="color" value={f.color} onChange={(e) => setF((x) => ({ ...x, color: e.target.value }))} />
         </div>
         <div className="salud-checks">
-          <label className="salud-check">
-            <input type="checkbox" checked={f.requiresResource} onChange={(e) => setF((x) => ({ ...x, requiresResource: e.target.checked }))} />
+          <Switch checked={f.requiresResource} onChange={(v) => setF((x) => ({ ...x, requiresResource: v }))}>
             {t('agenda.config.requiresResource', 'Necesita consultorio o recurso')}
-          </label>
-          <label className="salud-check">
-            <input type="checkbox" checked={f.active} onChange={(e) => setF((x) => ({ ...x, active: e.target.checked }))} />
+          </Switch>
+          <Switch checked={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))}>
             {t('agenda.config.active', 'Activo')}
-          </label>
+          </Switch>
         </div>
         <TypeKitEditor rows={kit ?? []} loading={kit == null} onChange={setKit} />
       </div>
@@ -343,11 +340,9 @@ export function RemindersCard({ canEdit, pushToast }) {
         )}
       </div>
       <div className="ag-config-box">
-        <label className="salud-check">
-          <input type="checkbox" checked={f.remindersEnabled} disabled={!canEdit}
-            onChange={(e) => setF((x) => ({ ...x, remindersEnabled: e.target.checked }))} />
+        <Switch checked={f.remindersEnabled} disabled={!canEdit} onChange={(v) => setF((x) => ({ ...x, remindersEnabled: v }))}>
           {t('agenda.reminder.enabled', 'Enviar recordatorio antes de cada cita')}
-        </label>
+        </Switch>
         <div className="field-group ag-config-when">
           <label className="field-label">{t('agenda.reminder.when', 'Cuándo')}</label>
           <Autocomplete value={Number(f.reminderHours)} allowClear={false} disabled={!canEdit || !f.remindersEnabled}
@@ -357,11 +352,9 @@ export function RemindersCard({ canEdit, pushToast }) {
         </div>
       </div>
       <div className="ag-config-box">
-        <label className="salud-check">
-          <input type="checkbox" checked={f.controlRemindersEnabled ?? true} disabled={!canEdit}
-            onChange={(e) => setF((x) => ({ ...x, controlRemindersEnabled: e.target.checked }))} />
+        <Switch checked={f.controlRemindersEnabled ?? true} disabled={!canEdit} onChange={(v) => setF((x) => ({ ...x, controlRemindersEnabled: v }))}>
           {t('agenda.reminder.controlEnabled', 'Antes de cada control pendiente, preguntar cómo sigue el paciente y ofrecer agendar')}
-        </label>
+        </Switch>
         <div className="field-group ag-config-when">
           <label className="field-label">{t('agenda.reminder.when', 'Cuándo')}</label>
           <Autocomplete value={Number(f.controlReminderDays ?? 2)} allowClear={false} disabled={!canEdit || f.controlRemindersEnabled === false}
@@ -383,11 +376,9 @@ export function RemindersCard({ canEdit, pushToast }) {
         )}
       </div>
       <div className="ag-config-box">
-        <label className="salud-check">
-          <input type="checkbox" checked={f.requireSuppliesClosed ?? true} disabled={!canEdit}
-            onChange={(e) => setF((x) => ({ ...x, requireSuppliesClosed: e.target.checked }))} />
+        <Switch checked={f.requireSuppliesClosed ?? true} disabled={!canEdit} onChange={(v) => setF((x) => ({ ...x, requireSuppliesClosed: v }))}>
           {t('cajaClinica.settings.requireSupplies', 'Facturar solo con la lista de insumos de la cita cerrada (con lo que se usó o «no se usaron insumos»)')}
-        </label>
+        </Switch>
         <div className="field-group ag-config-when">
           <label className="field-label">{t('cajaClinica.settings.billToDefault', 'A quién se factura por defecto')}</label>
           <Autocomplete value={f.billToDefault || 'responsable'} allowClear={false} disabled={!canEdit}
@@ -395,11 +386,9 @@ export function RemindersCard({ canEdit, pushToast }) {
             options={['responsable', 'paciente'].map((k) => ({ id: k, name: t(`cajaClinica.settings.billTo.${k}`, k === 'responsable' ? 'Al responsable de pago, si el paciente lo tiene' : 'Al paciente') }))}
             aria-label={t('cajaClinica.settings.billToDefault', 'A quién se factura por defecto')} />
         </div>
-        <label className="salud-check">
-          <input type="checkbox" checked={f.applyCreditDefault ?? true} disabled={!canEdit}
-            onChange={(e) => setF((x) => ({ ...x, applyCreditDefault: e.target.checked }))} />
+        <Switch checked={f.applyCreditDefault ?? true} disabled={!canEdit} onChange={(v) => setF((x) => ({ ...x, applyCreditDefault: v }))}>
           {t('cajaClinica.settings.applyCredit', 'Si el paciente tiene saldo a favor (anticipo), proponer pagar con él')}
-        </label>
+        </Switch>
       </div>
     </section>
     </>
@@ -463,10 +452,9 @@ function PackageDialog({ pkg, types, onSaved, onClose, pushToast }) {
             onChange={(e) => setF((x) => ({ ...x, validDays: e.target.value }))} />
         </div>
         <div className="salud-checks">
-          <label className="salud-check">
-            <input type="checkbox" checked={f.active} onChange={(e) => setF((x) => ({ ...x, active: e.target.checked }))} />
+          <Switch checked={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))}>
             {t('agenda.config.active', 'Activo')}
-          </label>
+          </Switch>
         </div>
       </div>
     </Modal>

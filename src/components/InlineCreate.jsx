@@ -1,8 +1,10 @@
 import React from 'react';
 import Button from './Button.jsx';
+import { useTranslation } from 'react-i18next';
 
 /** Formulario compacto de "crear y continuar" dentro del diálogo padre. */
-export default function InlineCreate({ title, children, onSubmit, onCancel, busy = false, submitLabel = 'Guardar' }) {
+export default function InlineCreate({ title, children, onSubmit, onCancel, busy = false, submitLabel }) {
+  const { t } = useTranslation();
   return (
     <div
       role="region"
@@ -17,7 +19,7 @@ export default function InlineCreate({ title, children, onSubmit, onCancel, busy
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
         <strong>{title}</strong>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancelar</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>{t('common.cancel', 'Cancelar')}</Button>
       </div>
       <div onKeyDown={(event) => {
         const tag = event.target.tagName;
@@ -28,7 +30,7 @@ export default function InlineCreate({ title, children, onSubmit, onCancel, busy
       }}>
         {children}
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-          <Button type="button" size="sm" variant="accent" onClick={onSubmit} disabled={busy}>{submitLabel}</Button>
+          <Button type="button" size="sm" variant="accent" onClick={onSubmit} disabled={busy}>{submitLabel ?? t('common.save', 'Guardar')}</Button>
         </div>
       </div>
     </div>

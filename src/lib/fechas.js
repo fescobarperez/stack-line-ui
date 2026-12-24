@@ -29,3 +29,20 @@ export function fechaHoraISO(d) {
 export function hoyISO() {
   return fechaISO(new Date());
 }
+
+/** El mes en curso como YYYY-MM en hora local. */
+export function mesActual() {
+  return hoyISO().slice(0, 7);
+}
+
+/** Los últimos `n` meses como YYYY-MM, el actual primero. */
+export function ultimosMeses(n) {
+  const hoy = new Date();
+  return Array.from({ length: n }, (_, i) => fechaISO(new Date(hoy.getFullYear(), hoy.getMonth() - i, 1)).slice(0, 7));
+}
+
+/** Primer y último día de un mes YYYY-MM, para pedir sus registros. */
+export function rangoDelMes(mes) {
+  const [a, m] = mes.split('-').map(Number);
+  return { from: `${mes}-01`, to: fechaISO(new Date(a, m, 0)) };
+}

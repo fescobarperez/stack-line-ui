@@ -8,6 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import TinoCharacter from './TinoCharacter.jsx';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import ChatColumn from './ChatColumn.jsx';
 import WorkPanel from './WorkPanel.jsx';
@@ -194,6 +195,7 @@ export default function AssistantWidget({ cliente, pushToast, cargarAjustes, sub
                 {etiqueta}
               </button>
             ))}
+            <SlideIndicator />
           </div>
         )}
         <ChatColumn

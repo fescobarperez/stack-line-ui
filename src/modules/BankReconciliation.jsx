@@ -44,15 +44,15 @@ export default function BankReconciliation({ pushToast }) {
 
   async function submitRec() {
     const bal = parseFloat(recForm.bankBalance);
-    if (Number.isNaN(bal)) { pushToast?.('Ingresa el saldo del extracto', 'danger'); return; }
+    if (Number.isNaN(bal)) { pushToast?.(t('bankrec.ingresaElSaldoDelExtracto', 'Ingresa el saldo del extracto'), 'danger'); return; }
     try {
       await reconcileBank(accountId, { statementDate: recForm.statementDate, bankBalance: bal, notes: recForm.notes || null });
       await loadDetail();
       setShowRec(false);
       setRecForm({ statementDate: hoyISO(), bankBalance: '', notes: '' });
-      pushToast?.('Conciliación registrada', 'success');
+      pushToast?.(t('bankrec.conciliacionRegistrada', 'Conciliación registrada'), 'success');
     } catch (err) {
-      pushToast?.('No se pudo conciliar: ' + err.message, 'danger');
+      pushToast?.(t('bankrec.noSePudoConciliar', 'No se pudo conciliar:') + ' ' + err.message, 'danger');
     }
   }
 
@@ -113,11 +113,11 @@ export default function BankReconciliation({ pushToast }) {
               <tr>
                 <th>{t('common.date', 'Fecha')}</th><th>{t('bankrec.descRef', 'Descripción / Ref.')}</th>
                 <th>{t('common.type', 'Tipo')}</th><th style={{ textAlign: 'right' }}>{t('common.amount', 'Monto')}</th>
-                <th style={{ textAlign: 'right' }}>{t('bankrec.balance', 'Saldo')}</th><th className="center">Conciliado</th>
+                <th style={{ textAlign: 'right' }}>{t('bankrec.balance', 'Saldo')}</th><th className="center">{t('bankrec.conciliado', 'Conciliado')}</th>
               </tr>
             </thead>
             <tbody>
-              {movements.length === 0 && <tr><td colSpan={6}><div className="empty" style={{ padding: 24 }}>Sin movimientos bancarios</div></td></tr>}
+              {movements.length === 0 && <tr><td colSpan={6}><div className="empty" style={{ padding: 24 }}>{t('bankrec.sinMovimientosBancarios', 'Sin movimientos bancarios')}</div></td></tr>}
               {movements.map((m) => (
                 <tr key={m.id}>
                   <td className="mono muted">{m.movementDate}</td>
@@ -147,14 +147,14 @@ export default function BankReconciliation({ pushToast }) {
             <thead>
               <tr>
                 <th>{t('bankrec.statementDate', 'Fecha extracto')}</th>
-                <th style={{ textAlign: 'right' }}>{t('bankrec.bookBalance', 'Saldo libros')}</th>
-                <th style={{ textAlign: 'right' }}>{t('bankrec.bankBalance', 'Saldo banco')}</th>
+                <th style={{ textAlign: 'right' }}>{t('bankrec.bookBalanceShort', 'Saldo libros')}</th>
+                <th style={{ textAlign: 'right' }}>{t('bankrec.bankBalanceShort', 'Saldo banco')}</th>
                 <th style={{ textAlign: 'right' }}>{t('bankrec.difference', 'Diferencia')}</th>
                 <th>{t('common.status', 'Estado')}</th><th>{t('common.notes', 'Notas')}</th>
               </tr>
             </thead>
             <tbody>
-              {recs.length === 0 && <tr><td colSpan={6}><div className="empty" style={{ padding: 20 }}>Sin conciliaciones registradas</div></td></tr>}
+              {recs.length === 0 && <tr><td colSpan={6}><div className="empty" style={{ padding: 20 }}>{t('bankrec.sinConciliacionesRegistradas', 'Sin conciliaciones registradas')}</div></td></tr>}
               {recs.map((r) => (
                 <tr key={r.id}>
                   <td className="mono">{r.statementDate}</td>
@@ -179,15 +179,15 @@ export default function BankReconciliation({ pushToast }) {
               <button className="icon-btn" onClick={() => setShowRec(false)}><Icon name="x" /></button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="muted" style={{ fontSize: 12 }}>Saldo en libros actual: <strong>{Q(account?.bookBalance)}</strong></div>
+              <div className="muted" style={{ fontSize: 12 }}>{t('bankrec.saldoEnLibrosActual', 'Saldo en libros actual:')} <strong>{Q(account?.bookBalance)}</strong></div>
               <div className="field">
-                <label>{t('bankrec.statementDate', 'Fecha del extracto')}</label>
+                <label>{t('bankrec.statementDateField', 'Fecha del extracto')}</label>
                 <DatePicker value={recForm.statementDate}
                   onChange={(iso) => setRecForm((f) => ({ ...f, statementDate: iso }))}
-                  aria-label="Fecha del estado" />
+                  aria-label={t('bankrec.fechaDelEstado', 'Fecha del estado')} />
               </div>
               <div className="field">
-                <label>{t('bankrec.bankBalance', 'Saldo según extracto bancario')}</label>
+                <label>{t('bankrec.statementBalance', 'Saldo según extracto bancario')}</label>
                 <input type="number" step="0.01" placeholder="0.00" value={recForm.bankBalance} onChange={(e) => setRecForm((f) => ({ ...f, bankBalance: e.target.value }))} autoFocus />
               </div>
               <div className="field">

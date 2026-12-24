@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import '../i18n/index.js';
 import i18n from 'i18next';
 import { ConfirmProvider } from '../components/ConfirmDialog.jsx';
@@ -14,15 +14,15 @@ vi.mock('../api/salud.js', () => ({
   createAppointmentType: vi.fn(), updateAppointmentType: vi.fn(), getSaludSettings: vi.fn(), saveSaludSettings: vi.fn(),
   openEncounter: vi.fn(), getEncounter: vi.fn(), searchCie10: vi.fn(),
   listPlans: vi.fn(), listPackages: vi.fn(), createPackage: vi.fn(), updatePackage: vi.fn(), getAppointment: vi.fn(),
-  getChargeOptions: vi.fn(), chargeAppointment: vi.fn(), voidCharge: vi.fn(),
+  getChargeOptions: vi.fn(), chargeAppointment: vi.fn(), voidCharge: vi.fn(), getSupplies: vi.fn(),
 }));
 vi.mock('../api/auth.js', () => ({ sessionUser: vi.fn() }));
 vi.mock('../hooks/useLayout.js', () => ({ useLayout: () => 'desktop', useMediaQuery: () => true }));
 
 import {
   listProfessionals, listResources, listAppointmentTypes, listAppointments, listBlocks, getAvailability,
-  changeAppointmentStatus, createAppointment, getSaludSettings, saveSaludSettings, openEncounter,
-  listPlans, listPackages, getChargeOptions, chargeAppointment, getAppointment,
+  changeAppointmentStatus, createAppointment, getSaludSettings, saveSaludSettings, openEncounter, listPlans,
+  listPackages, getSupplies,
 } from '../api/salud.js';
 import { sessionUser } from '../api/auth.js';
 import { todayGt, toInstant } from '../lib/agenda.js';
@@ -38,9 +38,16 @@ const CITA = {
   status: 'confirmada', source: 'recepcion', nextStatuses: ['en_sala', 'cancelada', 'no_asistio'],
 };
 
+/** Deja ver a dónde navegó la agenda. */
+function Ruta() {
+  const { pathname, state } = useLocation();
+  return <output data-testid="ruta">{pathname} {JSON.stringify(state)}</output>;
+}
+
 const montar = () => render(
   <MemoryRouter initialEntries={['/agenda']}>
     <ConfirmProvider><Agenda pushToast={vi.fn()} /></ConfirmProvider>
+    <Ruta />
   </MemoryRouter>,
 );
 
@@ -58,6 +65,7 @@ describe('Agenda', () => {
     getAvailability.mockResolvedValue({ slots: [{ startsAt: toInstant(HOY, '10:00'), endsAt: toInstant(HOY, '10:30'), resourceId: null }] });
     listPlans.mockResolvedValue([]);
     listPackages.mockResolvedValue([]);
+    getSupplies.mockResolvedValue({ status: 'pendiente', items: [], total: 0, editable: false, canReopen: false });
   });
 
   it('pinta la columna del profesional con su cita y abre el detalle', async () => {
@@ -69,20 +77,14 @@ describe('Agenda', () => {
     expect(screen.getByRole('button', { name: /Reprogramar/ })).toBeInTheDocument();
   });
 
-  it('una cita atendida sin cobro se cobra desde el detalle', async () => {
+  it('cobrar una cita atendida lleva a la caja de la clínica con esa cita', async () => {
     listAppointments.mockResolvedValue([{ ...CITA, status: 'completada', nextStatuses: [], price: 200 }]);
-    getChargeOptions.mockResolvedValue({ appointmentId: 50, appointmentStatus: 'completada', patientId: 7, patientName: 'Ana López',
-      typeId: 1, typeName: 'Consulta', price: 200, creditBalance: 0, packages: [], cashRegisterOpen: true });
-    chargeAppointment.mockResolvedValue({ id: 1 });
-    getAppointment.mockResolvedValue({ ...CITA, status: 'completada', nextStatuses: [], chargeId: 1, chargeMethod: 'venta', chargeTotal: 200 });
     montar();
     expect(await screen.findByText('Por cobrar')).toBeInTheDocument();
     fireEvent.click(await screen.findByText('Ana López'));
     expect(await screen.findByText('Pendiente de cobro')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Cobrar Q 200.00' }));
-    await waitFor(() => expect(chargeAppointment).toHaveBeenCalledWith(50, expect.objectContaining({ price: 200, paymentMethod: 'efectivo' })));
-    expect(await screen.findByText('Cobrada')).toBeInTheDocument();
+    expect(screen.getByTestId('ruta')).toHaveTextContent('/salud_billing {"appointmentId":50}');
   });
 
   it('marcar la llegada manda el estado al backend', async () => {
@@ -152,13 +154,14 @@ describe('Agenda', () => {
     saveSaludSettings.mockResolvedValue({ remindersEnabled: false, reminderHours: 24 });
     montar();
     fireEvent.click(await screen.findByRole('button', { name: 'Configuración' }));
-    const check = await screen.findByLabelText('Enviar recordatorio antes de cada cita');
+    const check = await screen.findByRole('switch', { name: 'Enviar recordatorio antes de cada cita' });
     expect(check).toBeChecked();
     expect(screen.queryByRole('button', { name: /Guardar/ })).toBeNull();
     fireEvent.click(check);
     fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
     await waitFor(() => expect(saveSaludSettings).toHaveBeenCalledWith({
       remindersEnabled: false, reminderHours: 24, controlRemindersEnabled: true, controlReminderDays: 2,
+      requireSuppliesClosed: true, billToDefault: 'responsable', applyCreditDefault: true,
     }));
   });
 

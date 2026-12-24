@@ -4,6 +4,7 @@
 // (Inventario y Catálogo).
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import Switch from './Switch.jsx';
 
 const CAMPOS = [
   ['height', 'dimensions.height', 'Alto'],
@@ -26,10 +27,9 @@ export default function DimensionsFields({ value, onChange, className = 'field s
       <div className="body-small muted">
         {t('dimensions.hint', 'Para muebles: el asistente la ofrece como medida estándar y marca como «medida especial» la que pida el cliente.')}
       </div>
-      <label className="body-small" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
-        <input type="checkbox" checked={Boolean(value?.madeToOrder)} onChange={(e) => onChange('madeToOrder', e.target.checked)} />
+      <Switch checked={value?.madeToOrder} onChange={(v) => onChange('madeToOrder', v)}>
         {t('dimensions.madeToOrder', 'Se fabrica bajo pedido (no controla existencias)')}
-      </label>
+      </Switch>
     </div>
   );
 }

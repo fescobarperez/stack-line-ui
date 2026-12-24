@@ -12,7 +12,9 @@
 // nota: se cierra y se reabre aparte de la firma.
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import SlideIndicator from '../SlideIndicator.jsx';
 import Button from '../Button.jsx';
+import Switch from '../Switch.jsx';
 import Icon from '../Icon.jsx';
 import Autocomplete from '../Autocomplete.jsx';
 import RowsEditor from './RowsEditor.jsx';
@@ -68,7 +70,7 @@ function Area({ label, value, onChange, readOnly, rows = 3, placeholder }) {
 
 function Segmented({ options, value, onChange, readOnly, label }) {
   return (
-    <div className="ag-segment" role="radiogroup" aria-label={label}>
+    <div className="slide-seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button key={o.id} type="button" role="radio" aria-checked={value === o.id} disabled={readOnly && value !== o.id}
           className={`chip${value === o.id ? ' active' : ''}`}
@@ -76,6 +78,7 @@ function Segmented({ options, value, onChange, readOnly, label }) {
           {o.label}
         </button>
       ))}
+      <SlideIndicator />
     </div>
   );
 }
@@ -339,7 +342,7 @@ export default function EncounterEditor({ encounterId, initial, types: typesProp
                         <li key={i}>
                           <strong>{p.medication}</strong>
                           {p.quantity && <span className="muted"> — {p.quantity}</span>}
-                          <div>{[p.dose, p.route && `vía ${p.route}`, p.frequency, p.durationDays && `por ${p.durationDays} días`].filter(Boolean).join(' · ')}</div>
+                          <div>{[p.dose, p.route && t('clinical.rxRoute', 'vía {{via}}', { via: p.route }), p.frequency, p.durationDays && t('clinical.rxDays', 'por {{n}} días', { n: p.durationDays })].filter(Boolean).join(' · ')}</div>
                           {p.instructions && <div className="muted">{p.instructions}</div>}
                         </li>
                       ))}
@@ -452,19 +455,19 @@ export default function EncounterEditor({ encounterId, initial, types: typesProp
                 </div>
               ) : (
                 <>
-                  <label className="salud-check">
-                    <input type="checkbox" checked={form.followUp} onChange={(e) => set('followUp', e.target.checked)} />
+                  <Switch checked={form.followUp} onChange={(v) => set('followUp', v)}>
                     {t('clinical.followUp.enable', 'Programar control')}
-                  </label>
+                  </Switch>
                   {form.followUp && (
                     <>
-                      <div className="ag-segment">
+                      <div className="slide-seg">
                         {FOLLOW_UP_PRESETS.map((d) => (
                           <button key={d} type="button" className={`chip${String(form.followUpDays) === String(d) ? ' active' : ''}`}
                             onClick={() => set('followUpDays', String(d))}>
                             {t('clinical.followUp.days', '{{count}} días', { count: d })}
                           </button>
                         ))}
+                        <SlideIndicator />
                       </div>
                       <div className="form-grid">
                         <div className="field-group">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  certificadosEl, diaDte, estadoFel, filtrarVentas, indicadores, libroCsv, libroDeVentas, mesesConDte, unirVentasYFel,
+  certificadosEl, diaDte, estadoFel, felDeTicket, filtrarVentas, indicadores, libroCsv, libroDeVentas, mesesConDte, unirVentasYFel,
 } from './billing.js';
 
 const SALES = [
@@ -56,9 +56,9 @@ describe('facturación unificada', () => {
     expect(k.montoAnulado).toBe(224);
   });
 
-  it('libro de ventas: autorizados del mes, sin notas de crédito', () => {
+  it('libro de ventas: autorizados del mes', () => {
     const docs = [...FEL, { id: 12, status: 'autorizado', dteType: 'NCRE', issuedAt: '2026-11-28T12:00:00Z' }];
-    expect(libroDeVentas(docs, '2026-11').map((d) => d.id)).toEqual([9, 10]);
+    expect(libroDeVentas(docs, '2026-11').map((d) => d.id)).toEqual([9, 10, 12]);
     expect(libroDeVentas(docs, '2026-10')).toEqual([]);
     expect(mesesConDte(docs)).toEqual(['2026-11']);
   });
@@ -88,5 +88,35 @@ describe('facturación unificada', () => {
     expect(lineas[0]).toContain('UUID');
     expect(lineas).toHaveLength(4);
     expect(lineas[3]).toContain('TOTALES');
+  });
+});
+
+describe('felDeTicket', () => {
+  it('traduce el estado del último DTE del ticket', () => {
+    expect(felDeTicket('autorizado').felState).toBe('certified');
+    expect(felDeTicket('anulado').felState).toBe('annulled');
+    expect(felDeTicket('error')).toEqual({ fel: { status: 'error' }, felState: 'other' });
+  });
+
+  it('sin DTE es «none»; si el ERP no lo dice, null', () => {
+    expect(felDeTicket('none')).toEqual({ fel: null, felState: 'none' });
+    expect(felDeTicket(undefined)).toBeNull();
+  });
+
+  it('una nota de crédito resta y no cuenta como venta', () => {
+    const conNota = unirVentasYFel([...SALES,
+      { id: 4, docNumber: 'NCR-1', docType: 'NCRE', clientName: 'Ana', paymentMethod: 'efectivo', total: 56, tax: 6, status: 'paid', saleDate: '2026-11-29T10:00:00Z' },
+    ], FEL);
+    expect(conNota[3]).toMatchObject({ nota: true, total: -56, tax: -6 });
+    expect(indicadores(conNota)).toMatchObject({ facturado: 112, iva: 12, vigentes: 2, notas: 1, documentos: 3, total: 4 });
+  });
+
+  it('el libro de ventas resta las notas de crédito, también en el CSV', () => {
+    const nota = { id: 12, status: 'autorizado', dteType: 'NCRE', series: 'A', number: '112', taxableAmount: 50, exemptAmount: 0, tax: 6, total: 56, issuedAt: '2026-11-29T10:00:00Z' };
+    const libro = libroDeVentas([FEL[0], nota], '2026-11');
+    expect(libro.map((d) => d.total)).toEqual([112, -56]);
+    const csv = libroCsv(libro).split('\n');
+    expect(csv[2]).toContain('-50.00,0.00,-6.00,-56.00');
+    expect(csv[3]).toContain('TOTALES,50.00,0.00,6.00,56.00');
   });
 });

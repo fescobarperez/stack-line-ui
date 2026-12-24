@@ -32,6 +32,7 @@ function Casilla({ estado, onChange, title }) {
 // `sections`: el catálogo del ERP (usePermissionCatalog); sin él, PERM_SECTIONS.
 export default function PermissionMatrix({ matriz, onChange, readOnly = false, sections = PERM_SECTIONS }) {
   const { t } = useTranslation();
+  const nombreAccion = (a) => t(`users.permActions.${a}`, a);
   const [abiertas, setAbiertas] = useState(() => new Set());
   const ids = idsOf(sections);
 
@@ -86,7 +87,7 @@ export default function PermissionMatrix({ matriz, onChange, readOnly = false, s
             {PRESETS.filter((p) => !p.module || moduleEnabled(p.module)).map((p) => (
               <button key={p.id} type="button" className="perm-preset"
                 onClick={() => onChange(aplicarPreset(p, ids))}>
-                {p.label}
+                {t(`users.presets.${p.id}`, p.label)}
               </button>
             ))}
           </div>
@@ -95,7 +96,7 @@ export default function PermissionMatrix({ matriz, onChange, readOnly = false, s
 
       <div className="perm-cols">
         <span />
-        {ACTIONS.map((a) => <span key={a} className="perm-col">{a}</span>)}
+        {ACTIONS.map((a) => <span key={a} className="perm-col">{nombreAccion(a)}</span>)}
       </div>
 
       {sectionsInPlan(sections).map(({ section, items }) => {
@@ -114,21 +115,21 @@ export default function PermissionMatrix({ matriz, onChange, readOnly = false, s
                   return s;
                 })}>
                 <Icon name={abierta ? 'chevronDown' : 'chevronRight'} size={14} />
-                <span className="perm-section-name">{section}</span>
+                <span className="perm-section-name">{t(`nav.sections.${section.toUpperCase()}`, section)}</span>
                 {/* El contador es lo que permite dejarlas plegadas: de un
                     vistazo se ve qué tiene el rol sin abrir nada. */}
                 <span className="perm-section-count">{conVer}/{ids.length}</span>
               </button>
               {ACTIONS.map((a) => (
                 <Casilla key={a} estado={estadoSeccion(items, a)}
-                  title={`${a} · toda la sección`}
+                  title={t('users.todaLaSeccion', '{{a}} · toda la sección', { a })}
                   onChange={() => alternarSeccion(items, a)} />
               ))}
             </div>
 
             {abierta && items.map((item) => (
               <div key={item.id} className="perm-row">
-                <span className="perm-item">{item.label}</span>
+                <span className="perm-item">{t(`nav.${item.id}`, item.label)}</span>
                 {item.exento ? (
                   <span className="perm-always">{t('users.alwaysVisible', 'siempre visible')}</span>
                 ) : ACTIONS.map((a) => (

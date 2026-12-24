@@ -9,10 +9,14 @@ import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import { useCostCenters } from '../hooks/useMasters.js';
 import { createCostCenter, updateCostCenter } from '../api/wave2.js';
+import i18n from 'i18next';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const GROUPS = ['Sucursales', 'Administración', 'Operación'];
-const TYPE_LABEL = { profit: 'Centro de Utilidad', cost: 'Centro de Costo' };
+/** El grupo se guarda como texto; los de fábrica se muestran en el idioma activo. */
+const GROUP_KEYS = { 'Sucursales': 'costcenters.groupBranches', 'Administración': 'costcenters.groupAdmin', 'Operación': 'costcenters.groupOperations' };
+const groupLabel = (g) => (GROUP_KEYS[g] ? i18n.t(GROUP_KEYS[g], g) : g);
+const TYPE_LABEL = { get profit() { return i18n.t('costcenters.typeProfit', 'Centro de Utilidad'); }, get cost() { return i18n.t('costcenters.typeCost', 'Centro de Costo'); } };
 const TYPE_CLASS = { profit: 'success', cost: '' };
 
 function CenterModal({ center, onSave, onClose }) {
@@ -40,8 +44,8 @@ function CenterModal({ center, onSave, onClose }) {
                 onChange={(id) => set('type', id == null ? '' : String(id))}
                 options={[{ id: 'cost', name: t('costcenters.typeCost', 'Centro de Costo') }, { id: 'profit', name: t('costcenters.typeProfit', 'Centro de Utilidad') }]}
                 allowClear={false}
-                emptyText="Sin coincidencias"
-                aria-label="Tipo" />
+                emptyText={t('common.noMatches', 'Sin coincidencias')}
+                aria-label={t('common.type', 'Tipo')} />
             </div>
           </div>
           <div className="field-group">
@@ -51,8 +55,8 @@ function CenterModal({ center, onSave, onClose }) {
           <div className="field-group">
             <label className="field-label">{t('costcenters.group', 'Grupo')}</label>
             <Autocomplete value={form.group} onChange={(id) => set('group', id == null ? '' : String(id))}
-              options={GROUPS.map((g) => ({ id: g, name: g }))}
-              allowClear={false} emptyText="Sin grupos" aria-label="Grupo" />
+              options={GROUPS.map((g) => ({ id: g, name: groupLabel(g) }))}
+              allowClear={false} emptyText={t('costcenters.sinGrupos', 'Sin grupos')} aria-label={t('costcenters.group', 'Grupo')} />
           </div>
           <div className="field-group">
             <label className="field-label">{t('costcenters.monthlyBudget', 'Presupuesto mensual (Q)')}</label>
@@ -97,10 +101,12 @@ export default function CostCenters({ pushToast }) {
       if (editTarget) await updateCostCenter(editTarget.id, toApi(form));
       else await createCostCenter(toApi(form));
       await reload();
-      pushToast(`Centro "${form.name}" ${editTarget ? 'actualizado' : 'creado'}`, 'success');
+      pushToast(editTarget
+        ? t('costcenters.updated', 'Centro "{{name}}" actualizado', { name: form.name })
+        : t('costcenters.created', 'Centro "{{name}}" creado', { name: form.name }), 'success');
       setShowModal(false);
     } catch (err) {
-      pushToast('No se pudo guardar el centro: ' + err.message, 'danger');
+      pushToast(t('costcenters.noSePudoGuardarElCentro', 'No se pudo guardar el centro:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -109,7 +115,7 @@ export default function CostCenters({ pushToast }) {
       await updateCostCenter(c.id, toApi({ ...c, active: !c.active }));
       await reload();
     } catch (err) {
-      pushToast('No se pudo cambiar el estado: ' + err.message, 'danger');
+      pushToast(t('costcenters.noSePudoCambiarElEstado', 'No se pudo cambiar el estado:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -137,7 +143,7 @@ export default function CostCenters({ pushToast }) {
         <StatCard icon="cash"
           label={t('costcenters.totalBudget', 'Presupuesto total')}
           value={Q(totalBudget)}
-          foot="mensual · centros activos"
+          foot={t('costcenters.mensualCentrosActivos', 'mensual · centros activos')}
         />
       </div>
 
@@ -150,13 +156,13 @@ export default function CostCenters({ pushToast }) {
               <th className="hide-tablet">{t('costcenters.group', 'Grupo')}</th>
               <th>{t('common.type', 'Tipo')}</th>
               <th className="hide-tablet">{t('costcenters.responsible', 'Responsable')}</th>
-              <th className="r">{t('costcenters.monthlyBudget', 'Presupuesto / mes')}</th>
+              <th className="r">{t('costcenters.budgetPerMonth', 'Presupuesto / mes')}</th>
               <th>{t('common.status', 'Estado')}</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {centers.length === 0 && <tr><td colSpan={8}><div className="tbl-empty">Sin centros de costo</div></td></tr>}
+            {centers.length === 0 && <tr><td colSpan={8}><div className="tbl-empty">{t('costcenters.sinCentrosDeCosto', 'Sin centros de costo')}</div></td></tr>}
             {groups.map((grp) => (
               <React.Fragment key={grp}>
                 <tr className="section"><td colSpan={8}>{grp.toUpperCase()}</td></tr>
@@ -164,7 +170,7 @@ export default function CostCenters({ pushToast }) {
                   <tr key={c.id} style={{ opacity: c.active ? 1 : 0.55 }}>
                     <td><strong className="num">{c.code}</strong></td>
                     <td><span className="nm">{c.name}</span></td>
-                    <td className="hide-tablet" style={{ color: 'var(--muted)' }}>{c.group}</td>
+                    <td className="hide-tablet" style={{ color: 'var(--muted)' }}>{groupLabel(c.group)}</td>
                     <td><span className={`badge-m3 ${c.type === 'profit' ? 'success' : ''}`}>{TYPE_LABEL[c.type] || c.type}</span></td>
                     <td className="hide-tablet">{c.responsible || '—'}</td>
                     <td className="r num">{Q(c.budget)}</td>

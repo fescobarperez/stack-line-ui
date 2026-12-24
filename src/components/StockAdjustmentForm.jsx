@@ -5,6 +5,7 @@
 // que se elija.
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import SlideIndicator from './SlideIndicator.jsx';
 import Button from './Button.jsx';
 import Autocomplete from './Autocomplete.jsx';
 import DatePicker from './DatePicker.jsx';
@@ -116,13 +117,14 @@ export default function StockAdjustmentForm({ products = [], branches = [], loca
           </div>
           <div className="field">
             <label>{t('lots.adjust.direction', 'Movimiento')}</label>
-            <div className="row gap-6">
+            <div className="slide-seg">
               {['out', 'in'].map((d) => (
                 <button key={d} type="button" className={`chip ${f.direction === d ? 'active' : ''}`}
                   onClick={() => setF((x) => ({ ...x, direction: d, reason: REASONS[d][0], lotId: '' }))}>
                   {d === 'out' ? t('lots.adjust.out', 'Salida') : t('lots.adjust.in', 'Entrada')}
                 </button>
               ))}
+              <SlideIndicator />
             </div>
           </div>
           <div className="field">

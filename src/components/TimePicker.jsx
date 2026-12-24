@@ -10,6 +10,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
+import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 
 const dos = (n) => String(n).padStart(2, '0');
 export const aMinutos = (hhmm) => {
@@ -56,10 +58,10 @@ export function ajustar(min, desde, hasta, paso) {
 }
 
 const MOMENTOS = [
-  { id: 'madrugada', label: 'Madrugada', de: 0, a: 5 },
-  { id: 'manana', label: 'Mañana', de: 6, a: 11 },
-  { id: 'tarde', label: 'Tarde', de: 12, a: 17 },
-  { id: 'noche', label: 'Noche', de: 18, a: 23 },
+  { id: 'madrugada', get label() { return i18n.t('dates.madrugada', 'Madrugada'); }, de: 0, a: 5 },
+  { id: 'manana', get label() { return i18n.t('dates.manana', 'Mañana'); }, de: 6, a: 11 },
+  { id: 'tarde', get label() { return i18n.t('dates.tarde', 'Tarde'); }, de: 12, a: 17 },
+  { id: 'noche', get label() { return i18n.t('dates.noche', 'Noche'); }, de: 18, a: 23 },
 ];
 
 export default function TimePicker({
@@ -75,6 +77,7 @@ export default function TimePicker({
   className = '',
   'aria-label': ariaLabel,
 }) {
+  const { t } = useTranslation();
   const desde = aMinutos(from) ?? 0;
   const hasta = aMinutos(to) ?? 23 * 60 + 59;
   const [abierto, setAbierto] = useState(false);
@@ -222,7 +225,7 @@ export default function TimePicker({
         />
         {value && <span className="timepicker-ampm">{hora12(value).split(' ').slice(1).join(' ')}</span>}
         {allowClear && value && !disabled && (
-          <button type="button" className="timepicker-clear" aria-label="Quitar hora"
+          <button type="button" className="timepicker-clear" aria-label={t('dates.quitarHora', 'Quitar hora')}
             onClick={(e) => { e.stopPropagation(); emitir(null); }}>
             <Icon name="close" size={13} />
           </button>
@@ -231,21 +234,21 @@ export default function TimePicker({
 
       {abierto && caja && createPortal(
         <div className="timepicker-panel" ref={panel} style={{ position: 'fixed', ...caja }} role="dialog"
-          aria-label={ariaLabel || 'Elegir hora'}
+          aria-label={ariaLabel || t('dates.elegirHora', 'Elegir hora')}
           // Que un clic en el panel no le quite el foco al campo (y no confirme a medias).
           onMouseDown={(e) => e.preventDefault()}>
           <div className="timepicker-readout">
             <button type="button" className={`timepicker-seg${vista === 'hora' ? ' is-active' : ''}`}
-              onClick={() => setVista('hora')} aria-label="Cambiar la hora">
+              onClick={() => setVista('hora')} aria-label={t('dates.cambiarLaHora', 'Cambiar la hora')}>
               {horaVista != null ? dos(horaVista) : '--'}
             </button>
             <span className="timepicker-colon">:</span>
             <button type="button" className={`timepicker-seg${vista === 'minutos' ? ' is-active' : ''}`}
               disabled={horaVista == null} onClick={() => { setHora(horaVista); setVista('minutos'); }}
-              aria-label="Cambiar los minutos">
+              aria-label={t('dates.cambiarLosMinutos', 'Cambiar los minutos')}>
               {minVista != null ? dos(minVista) : '--'}
             </button>
-            <span className="timepicker-readout-12">{value ? hora12(value) : 'Elige la hora'}</span>
+            <span className="timepicker-readout-12">{value ? hora12(value) : t('dates.eligeLaHora', 'Elige la hora')}</span>
           </div>
 
           {vista === 'hora' ? (
@@ -267,7 +270,7 @@ export default function TimePicker({
             </div>
           ) : (
             <div className="timepicker-body">
-              <span className="timepicker-group-label">Minutos de las {dos(hora)}</span>
+              <span className="timepicker-group-label">{t('dates.minutosDeLas', 'Minutos de las')} {dos(hora)}</span>
               <div className={`timepicker-grid ${pasoMinutos.length > 6 ? 'timepicker-grid--many' : 'timepicker-grid--mins'}`}>
                 {pasoMinutos.map((m) => {
                   const ok = minutosDe(hora).includes(m);
@@ -287,14 +290,14 @@ export default function TimePicker({
           <div className="timepicker-foot">
             {vista === 'minutos' && (
               <button type="button" className="timepicker-link" onClick={() => setVista('hora')}>
-                <Icon name="chevronLeft" size={14} /> Hora
+                <Icon name="chevronLeft" size={14} /> {t('dates.hora', 'Hora')}
               </button>
             )}
             <span className="timepicker-spacer" />
-            <button type="button" className="timepicker-link" onClick={ahora}>Ahora</button>
+            <button type="button" className="timepicker-link" onClick={ahora}>{t('dates.ahora', 'Ahora')}</button>
             {allowClear && (
               <button type="button" className="timepicker-link" onClick={() => { emitir(null); setAbierto(false); }}>
-                Limpiar
+                {t('common.clear', 'Limpiar')}
               </button>
             )}
           </div>

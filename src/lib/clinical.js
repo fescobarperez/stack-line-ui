@@ -1,6 +1,7 @@
 // Atención clínica (fase 6): de la consulta del backend al formulario y de
 // vuelta, validación previa a la firma y formatos. Sin React, para probarlo
 // solo. El backend vuelve a validar todo.
+import i18n from 'i18next';
 
 export const RESPONSES = [
   { id: 'mejoro', label: 'Mejoró', badge: 'success' },
@@ -122,12 +123,13 @@ export function vitalsErrors(vitals) {
   VITALS.forEach((x) => {
     const n = numero(vitals[x.key]);
     if (n == null) return;
-    if (Number.isNaN(n) || n < x.min || n > x.max) out[x.key] = `${x.label}: de ${x.min} a ${x.max} ${x.unit}`;
+    if (Number.isNaN(n) || n < x.min || n > x.max) out[x.key] = i18n.t('clinical.errors.range', '{{campo}}: de {{min}} a {{max}} {{unidad}}',
+      { campo: i18n.t(`clinical.vitals.${x.key}`, x.label), min: x.min, max: x.max, unidad: x.unit });
   });
   const sis = numero(vitals.bpSystolic);
   const dia = numero(vitals.bpDiastolic);
   if (!out.bpDiastolic && sis != null && dia != null && !Number.isNaN(sis) && !Number.isNaN(dia) && dia >= sis) {
-    out.bpDiastolic = 'La diastólica debe ser menor que la sistólica';
+    out.bpDiastolic = i18n.t('clinical.errors.diastolic', 'La diastólica debe ser menor que la sistólica');
   }
   return out;
 }
@@ -135,15 +137,15 @@ export function vitalsErrors(vitals) {
 /** Lo que falta para firmar (las mismas reglas que el backend), en orden. */
 export function signErrors(f) {
   const errs = [];
-  if (!texto(f.subjective)) errs.push('Escribe el motivo de consulta.');
-  if (f.diagnoses.length === 0 && !texto(f.assessment)) errs.push('Agrega un diagnóstico o escribe el análisis.');
+  if (!texto(f.subjective)) errs.push(i18n.t('clinical.errors.reason', 'Escribe el motivo de consulta.'));
+  if (f.diagnoses.length === 0 && !texto(f.assessment)) errs.push(i18n.t('clinical.errors.diagnosis', 'Agrega un diagnóstico o escribe el análisis.'));
   if (f.caseMode === 'existing' ? (f.caseId === '' || f.caseId == null) : !texto(f.newCaseTitle)) {
-    errs.push('Indica a qué caso pertenece la consulta.');
+    errs.push(i18n.t('clinical.errors.case', 'Indica a qué caso pertenece la consulta.'));
   }
-  if (Object.keys(vitalsErrors(f.vitals)).length) errs.push('Revisa los signos vitales marcados.');
+  if (Object.keys(vitalsErrors(f.vitals)).length) errs.push(i18n.t('clinical.errors.vitals', 'Revisa los signos vitales marcados.'));
   if (f.followUp) {
     const d = numero(f.followUpDays);
-    if (d == null || Number.isNaN(d) || d < 1 || d > 365) errs.push('El control va de 1 a 365 días.');
+    if (d == null || Number.isNaN(d) || d < 1 || d > 365) errs.push(i18n.t('clinical.errors.followUp', 'El control va de 1 a 365 días.'));
   }
   return errs;
 }
@@ -201,10 +203,9 @@ export function painTrend(encounters) {
 
 /** «Vence en 3 días», «Vence hoy», «Venció hace 2 días». */
 export function dueLabel(daysLeft) {
-  if (daysLeft === 0) return 'Vence hoy';
-  if (daysLeft > 0) return `Vence en ${daysLeft} ${daysLeft === 1 ? 'día' : 'días'}`;
-  const n = Math.abs(daysLeft);
-  return `Venció hace ${n} ${n === 1 ? 'día' : 'días'}`;
+  if (daysLeft === 0) return i18n.t('clinical.due.today', 'Vence hoy');
+  if (daysLeft > 0) return i18n.t('clinical.due.in', 'Vence en {{count}} días', { count: daysLeft });
+  return i18n.t('clinical.due.ago', 'Venció hace {{count}} días', { count: Math.abs(daysLeft) });
 }
 
 /** Fecha para agendar un control: la fecha límite, o hoy si ya pasó. */

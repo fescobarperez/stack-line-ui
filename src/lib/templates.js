@@ -2,6 +2,8 @@
 // valida antes de mandarlo. El backend valida lo mismo (TemplateService);
 // aquí se adelanta para marcar el campo exacto en vez de un error genérico.
 
+import i18n from 'i18next';
+
 const FUNCIONES = new Set(['ceil', 'floor', 'round', 'min', 'max', 'abs', 'sqrt']);
 
 /** Código a partir de una etiqueta: «Profundidad (m)» → «profundidad_m». */
@@ -92,33 +94,33 @@ const esNumero = (v) => v === '' || v == null || /^-?\d+(\.\d+)?$/.test(String(v
  */
 export function validateTemplate(f) {
   const e = {};
-  if (!f.productId) e.productId = 'Elige el producto';
-  if (!f.name.trim()) e.name = 'El nombre es obligatorio';
-  if (!f.params.length) e.params = 'Agrega al menos un parámetro (p. ej. ancho)';
+  if (!f.productId) e.productId = i18n.t('templates.errors.product', 'Elige el producto');
+  if (!f.name.trim()) e.name = i18n.t('templates.errors.name', 'El nombre es obligatorio');
+  if (!f.params.length) e.params = i18n.t('templates.errors.params', 'Agrega al menos un parámetro (p. ej. ancho)');
   const codigos = new Set();
   f.params.forEach((p) => {
     const k = `params.${p.key}`;
-    if (!p.label.trim()) e[`${k}.label`] = 'Obligatorio';
-    if (!CODIGO.test(p.code)) e[`${k}.code`] = 'Minúsculas, números y _';
-    else if (codigos.has(p.code)) e[`${k}.code`] = 'Repetido';
+    if (!p.label.trim()) e[`${k}.label`] = i18n.t('templates.errors.required', 'Obligatorio');
+    if (!CODIGO.test(p.code)) e[`${k}.code`] = i18n.t('templates.errors.code', 'Minúsculas, números y _');
+    else if (codigos.has(p.code)) e[`${k}.code`] = i18n.t('templates.errors.repeated', 'Repetido');
     codigos.add(p.code);
-    ['min', 'max', 'defaultValue'].forEach((x) => { if (!esNumero(p[x])) e[`${k}.${x}`] = 'Número'; });
-    if (esNumero(p.min) && esNumero(p.max) && p.min !== '' && p.max !== '' && Number(p.min) > Number(p.max)) e[`${k}.max`] = 'Menor que el mínimo';
+    ['min', 'max', 'defaultValue'].forEach((x) => { if (!esNumero(p[x])) e[`${k}.${x}`] = i18n.t('templates.errors.number', 'Número'); });
+    if (esNumero(p.min) && esNumero(p.max) && p.min !== '' && p.max !== '' && Number(p.min) > Number(p.max)) e[`${k}.max`] = i18n.t('templates.errors.belowMin', 'Menor que el mínimo');
   });
   const elecciones = {};
   f.options.forEach((o) => {
     const k = `options.${o.key}`;
-    if (!o.label.trim()) e[`${k}.label`] = 'Obligatorio';
-    if (!CODIGO.test(o.code)) e[`${k}.code`] = 'Minúsculas, números y _';
-    else if (codigos.has(o.code) || elecciones[o.code]) e[`${k}.code`] = 'Repetido';
-    if (!o.choices.length) e[`${k}.choices`] = 'Agrega al menos una elección';
-    if (o.choices.filter((c) => c.isDefault).length > 1) e[`${k}.choices`] = 'Solo una por defecto';
+    if (!o.label.trim()) e[`${k}.label`] = i18n.t('templates.errors.required', 'Obligatorio');
+    if (!CODIGO.test(o.code)) e[`${k}.code`] = i18n.t('templates.errors.code', 'Minúsculas, números y _');
+    else if (codigos.has(o.code) || elecciones[o.code]) e[`${k}.code`] = i18n.t('templates.errors.repeated', 'Repetido');
+    if (!o.choices.length) e[`${k}.choices`] = i18n.t('templates.errors.choices', 'Agrega al menos una elección');
+    if (o.choices.filter((c) => c.isDefault).length > 1) e[`${k}.choices`] = i18n.t('templates.errors.oneDefault', 'Solo una por defecto');
     const cs = new Set();
     o.choices.forEach((c) => {
       const kc = `${k}.${c.key}`;
-      if (!c.label.trim()) e[`${kc}.label`] = 'Obligatorio';
-      if (!CODIGO.test(c.code)) e[`${kc}.code`] = 'Minúsculas, números y _';
-      else if (cs.has(c.code)) e[`${kc}.code`] = 'Repetido';
+      if (!c.label.trim()) e[`${kc}.label`] = i18n.t('templates.errors.required', 'Obligatorio');
+      if (!CODIGO.test(c.code)) e[`${kc}.code`] = i18n.t('templates.errors.code', 'Minúsculas, números y _');
+      else if (cs.has(c.code)) e[`${kc}.code`] = i18n.t('templates.errors.repeated', 'Repetido');
       cs.add(c.code);
     });
     elecciones[o.code] = cs;
@@ -129,27 +131,27 @@ export function validateTemplate(f) {
     return Boolean(elecciones[option]?.has(choice));
   };
   const formula = (k, expr) => {
-    if (!String(expr || '').trim()) { e[k] = 'Obligatoria'; return; }
+    if (!String(expr || '').trim()) { e[k] = i18n.t('templates.errors.requiredFem', 'Obligatoria'); return; }
     const extra = formulaVars(expr).filter((v) => !codigos.has(v));
-    if (extra.length) e[k] = `No es parámetro: ${extra.join(', ')}`;
+    if (extra.length) e[k] = i18n.t('templates.errors.notParam', 'No es parámetro: {{lista}}', { lista: extra.join(', ') });
   };
-  if (!f.components.length) e.components = 'Agrega al menos un componente';
+  if (!f.components.length) e.components = i18n.t('templates.errors.components', 'Agrega al menos un componente');
   f.components.forEach((c) => {
     const k = `components.${c.key}`;
-    if (!c.productId) e[`${k}.productId`] = 'Elige la materia prima';
+    if (!c.productId) e[`${k}.productId`] = i18n.t('templates.errors.rawMaterial', 'Elige la materia prima');
     formula(`${k}.formula`, c.formula);
     const w = Number(c.wastePct || 0);
-    if (!esNumero(c.wastePct) || w < 0 || w > 100) e[`${k}.wastePct`] = '0 a 100';
-    if (!valeCuando(c.when)) e[`${k}.when`] = 'Esa elección ya no existe';
+    if (!esNumero(c.wastePct) || w < 0 || w > 100) e[`${k}.wastePct`] = i18n.t('templates.errors.percent', '0 a 100');
+    if (!valeCuando(c.when)) e[`${k}.when`] = i18n.t('templates.errors.choiceGone', 'Esa elección ya no existe');
   });
   const ps = new Set();
   f.presets.forEach((p) => {
     const k = `presets.${p.key}`;
-    if (!p.label.trim()) e[`${k}.label`] = 'Obligatorio';
-    if (!CODIGO.test(p.code)) e[`${k}.code`] = 'Minúsculas, números y _';
-    else if (ps.has(p.code)) e[`${k}.code`] = 'Repetido';
+    if (!p.label.trim()) e[`${k}.label`] = i18n.t('templates.errors.required', 'Obligatorio');
+    if (!CODIGO.test(p.code)) e[`${k}.code`] = i18n.t('templates.errors.code', 'Minúsculas, números y _');
+    else if (ps.has(p.code)) e[`${k}.code`] = i18n.t('templates.errors.repeated', 'Repetido');
     ps.add(p.code);
-    Object.entries(p.choices).forEach(([o, c]) => { if (c && !elecciones[o]?.has(c)) e[`${k}.choices`] = 'Usa una elección que ya no existe'; });
+    Object.entries(p.choices).forEach(([o, c]) => { if (c && !elecciones[o]?.has(c)) e[`${k}.choices`] = i18n.t('templates.errors.presetGone', 'Usa una elección que ya no existe'); });
   });
   return e;
 }

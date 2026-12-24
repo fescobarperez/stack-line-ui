@@ -1,5 +1,5 @@
 // Stackline — App shell (ES module)
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { usePendingAuthorizations } from './hooks/useOperations.js';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +18,7 @@ import Logo from './components/Logo.jsx';
 import { useNotifications, NotificationsPanel } from './components/NotificationsPanel.jsx';
 import GlobalSearch from './components/GlobalSearch.jsx';
 import TopbarMoreMenu from './components/TopbarMoreMenu.jsx';
+import FelModeBadge from './components/FelModeBadge.jsx';
 import { useLayout, useMediaQuery } from './hooks/useLayout.js';
 import { sidebarMode } from './lib/breakpoints.js';
 import { vigilarTablasApiladas } from './lib/stackLabels.js';
@@ -208,6 +209,8 @@ export default function App({ session, onLogout }) {
   const route = location.pathname.slice(1) || 'dashboard';
   // Pendientes reales por opción del menú (GET /api/nav/counters).
   const { counters: navCounters } = useNavCounters(route);
+  // Cómo se certifica, según el ERP; sin FEL en el plan no se avisa nada.
+  const felMode = screenEnabled('fel', session.enabledModules) ? navCounters?.felMode ?? null : null;
 
   const [toasts, setToasts] = useState([]);
   const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
@@ -236,9 +239,12 @@ export default function App({ session, onLogout }) {
   const puedeVer = (id) => canView(id, perms) || (id === 'billing' && canView('fel', perms));
   // Lo que el usuario puede abrir: arma el menú y filtra la campana.
   const puedeAbrir = (id) => puedeVer(id) && screenEnabled(id, session.enabledModules);
-  const { notifications, unreadCount, markRead, markAllRead } = useNotifications(puedeAbrir);
+  const { notifications, unreadCount, markRead, markAllRead, arrived, clearArrived } = useNotifications(puedeAbrir, route);
 
   const toggleLang = () => i18n.changeLanguage(i18n.language === 'es' ? 'en' : 'es');
+
+  const abrirBusqueda = useCallback(() => setShowSearch(true), []);
+  const cerrarBusqueda = useCallback(() => setShowSearch(false), []);
 
   // Atajo ⌘K / Ctrl+K para abrir búsqueda global
   useEffect(() => {
@@ -324,7 +330,7 @@ export default function App({ session, onLogout }) {
           <button
             className="icon-btn sidebar-toggle"
             style={{ marginLeft: 'auto' }}
-            title={menu === 'drawer' ? t('shell.closeMenu', 'Cerrar menú') : sidebarCollapsed ? 'Expandir sidebar' : 'Colapsar sidebar'}
+            title={menu === 'drawer' ? t('shell.closeMenu', 'Cerrar menú') : sidebarCollapsed ? t('app.expandirSidebar', 'Expandir sidebar') : t('app.colapsarSidebar', 'Colapsar sidebar')}
             aria-label={menu === 'drawer' ? t('shell.closeMenu', 'Cerrar menú') : undefined}
             onClick={alternarMenu}
           >
@@ -366,7 +372,7 @@ export default function App({ session, onLogout }) {
                     onClick={() => navigate('/' + it.id)}
                     onMouseEnter={enRiel && conHover ? (e) => {
                       const r = e.currentTarget.getBoundingClientRect();
-                      setNavTooltip({ label: it.label, y: r.top + r.height / 2 });
+                      setNavTooltip({ label: t(`nav.${it.id}`, it.label), y: r.top + r.height / 2 });
                     } : undefined}
                     onMouseLeave={enRiel && conHover ? () => setNavTooltip(null) : undefined}
                   >
@@ -410,17 +416,22 @@ export default function App({ session, onLogout }) {
               <Icon name="menu" size={24} />
             </button>
           )}
-          <div className="topbar-search" role="button" tabIndex={0} onClick={() => setShowSearch(true)} onKeyDown={e => e.key === 'Enter' && setShowSearch(true)}>
-            <Icon name="search" className="icon" size={24} />
-            <span style={{ flex: 1, color: 'var(--md-sys-color-on-surface-variant)' }}>{t('shell.searchPlaceholder')}</span>
-            <span className="kbd">⌘K</span>
-          </div>
+          <GlobalSearch
+            open={showSearch}
+            navItems={visibleNav.flatMap(sec => sec.items.map(i => ({
+              ...i,
+              label: t(`nav.${i.id}`, i.label),
+              section: t(`nav.sections.${sec.section}`, sec.section),
+              // Se encuentra por su nombre en cualquiera de los dos idiomas.
+              otroNombre: i.label,
+            })))}
+            onOpen={abrirBusqueda}
+            onClose={cerrarBusqueda}
+            onNavigate={(route) => navigate('/' + route)}
+          />
           <div className="topbar-spacer"></div>
           <div className="topbar-actions">
-            <span className="badge-m3 success topbar-status" style={{ marginRight: 4 }}>
-              <span className="dot" />
-              {t('shell.satOnline')}
-            </span>
+            <FelModeBadge mode={felMode} className="topbar-status" />
             <Button variant="ghost" className="topbar-lang" title={t('common.language')} onClick={toggleLang} style={{ minWidth: 44, padding: '0 10px' }}>
               {i18n.language === 'es' ? 'ES' : 'EN'}
             </Button>
@@ -446,6 +457,8 @@ export default function App({ session, onLogout }) {
               unreadCount={unreadCount}
               onMarkRead={markRead}
               onMarkAllRead={markAllRead}
+              arrived={arrived}
+              onClearArrived={clearArrived}
             />
             <button
               className="icon-btn topbar-theme"
@@ -465,6 +478,7 @@ export default function App({ session, onLogout }) {
               user={{ name: session.user.name, initials: session.user.initials, role: session.user.role, branch }}
               language={i18n.language === 'en' ? 'en' : 'es'}
               theme={tweaks.theme}
+              felMode={felMode}
               onToggleLanguage={toggleLang}
               onToggleTheme={() => setTweak('theme', tweaks.theme === 'dark' ? 'light' : 'dark')}
               onLogout={onLogout}
@@ -499,17 +513,6 @@ export default function App({ session, onLogout }) {
         </div>
       )}
 
-      {/* Búsqueda global */}
-      {showSearch && (
-        <GlobalSearch
-          navItems={visibleNav.flatMap(s =>
-            s.items.map(i => ({ ...i, label: i.label, section: s.section }))
-          )}
-          onClose={() => setShowSearch(false)}
-          onNavigate={(route) => navigate('/' + route)}
-        />
-      )}
-
       {/* Asistente comercial: flota sobre cualquier módulo */}
       {moduleEnabled('ai', session.enabledModules) && <AssistantWidget pushToast={pushToast} />}
 
@@ -526,34 +529,34 @@ export default function App({ session, onLogout }) {
 
       {/* Tweaks panel (sólo desarrollo) */}
       {import.meta.env.DEV && (
-        <TweaksPanel title="Tweaks · Stackline">
-          <TweakSection label="Tema">
+        <TweaksPanel title={t('app.tweaksStackline', 'Tweaks · Stackline')}>
+          <TweakSection label={t('common.theme', 'Tema')}>
             <TweakRadio
-              label="Modo"
+              label={t('app.modo', 'Modo')}
               value={tweaks.theme}
               onChange={(v) => setTweak('theme', v)}
               options={[
-                { value: 'light', label: 'Claro' },
-                { value: 'dark', label: 'Oscuro' },
+                { value: 'light', label: t('app.claro', 'Claro') },
+                { value: 'dark', label: t('app.oscuro', 'Oscuro') },
               ]}
             />
           </TweakSection>
-          <TweakSection label="Variaciones de estilo">
+          <TweakSection label={t('app.variacionesDeEstilo', 'Variaciones de estilo')}>
             <TweakRadio
-              label="Estilo visual"
+              label={t('app.estiloVisual', 'Estilo visual')}
               value={tweaks.style || 'editorial'}
               onChange={(v) => setTweak('style', v)}
               options={[
-                { value: 'editorial', label: 'Editorial denso' },
-                { value: 'spacious', label: 'Espaciado' },
+                { value: 'editorial', label: t('app.editorialDenso', 'Editorial denso') },
+                { value: 'spacious', label: t('app.espaciado', 'Espaciado') },
               ]}
             />
           </TweakSection>
-          <TweakSection label="Atajos">
-            <TweakButton label="→ Dashboard" onClick={() => navigate('/dashboard')} />
-            <TweakButton label="→ Punto de venta" onClick={() => navigate('/pos')} />
-            <TweakButton label="→ Inventario" onClick={() => navigate('/inventory')} />
-            <TweakButton label="→ Reportería" onClick={() => navigate('/reports')} />
+          <TweakSection label={t('app.atajos', 'Atajos')}>
+            <TweakButton label={t('app.dashboard', '→ Dashboard')} onClick={() => navigate('/dashboard')} />
+            <TweakButton label={t('app.puntoDeVenta', '→ Punto de venta')} onClick={() => navigate('/pos')} />
+            <TweakButton label={t('app.inventario', '→ Inventario')} onClick={() => navigate('/inventory')} />
+            <TweakButton label={t('app.reporteria', '→ Reportería')} onClick={() => navigate('/reports')} />
           </TweakSection>
         </TweaksPanel>
       )}

@@ -8,6 +8,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
+import SlideIndicator from '../components/SlideIndicator.jsx';
+import Switch from '../components/Switch.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
@@ -213,6 +215,7 @@ export default function Agenda({ pushToast }) {
         <div className="tabs">
           <button type="button" className={`tab ag-tab${tab === 'agenda' ? ' active' : ''}`} onClick={() => setTab('agenda')}>{t('agenda.tabs.agenda', 'Agenda')}</button>
           <button type="button" className={`tab ag-tab${tab === 'config' ? ' active' : ''}`} onClick={() => setTab('config')}>{t('agenda.tabs.config', 'Configuración')}</button>
+          <SlideIndicator />
         </div>
       )}
 
@@ -233,7 +236,7 @@ export default function Agenda({ pushToast }) {
             </div>
           )}
 
-          <div className="stat-grid">
+          <div className="stat-grid ag-stats">
             <StatCard icon="calendar" tone="pri" label={t('agenda.kpis.today', 'Citas del día')} value={resumen.total} />
             <StatCard icon="clock" tone="ter" label={t('agenda.kpis.toConfirm', 'Por confirmar')} value={resumen.porConfirmar}
               valueColor={resumen.porConfirmar ? 'var(--warning)' : undefined} />
@@ -253,13 +256,14 @@ export default function Agenda({ pushToast }) {
               <div className="ag-date"><DatePicker value={date} onChange={(iso) => iso && setDate(iso)} /></div>
             </div>
             {!telefono && (
-              <div className="ag-segment" role="radiogroup" aria-label={t('agenda.view', 'Vista')}>
+              <div className="slide-seg" role="radiogroup" aria-label={t('agenda.view', 'Vista')}>
                 {['day', 'week', 'month'].map((v) => (
                   <button key={v} type="button" role="radio" aria-checked={view === v}
                     className={`chip${view === v ? ' active' : ''}`} onClick={() => setView(v)}>
                     {t(`agenda.views.${v}`, { day: 'Día', week: 'Semana', month: 'Mes' }[v])}
                   </button>
                 ))}
+                <SlideIndicator />
               </div>
             )}
             <div className="ag-filter">
@@ -270,10 +274,9 @@ export default function Agenda({ pushToast }) {
                   ...activos.map((p) => ({ id: p.userId, name: p.name }))]}
                 aria-label={t('agenda.filterProfessional', 'Filtrar por profesional')} />
             </div>
-            <label className="salud-check">
-              <input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} />
+            <Switch checked={showCancelled} onChange={setShowCancelled}>
               {t('agenda.showCancelled', 'Ver canceladas')}
-            </label>
+            </Switch>
           </div>
 
           {telefono ? (

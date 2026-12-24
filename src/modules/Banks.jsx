@@ -6,6 +6,7 @@
 // El catálogo de bancos (con SWIFT/país) NO lo modela el backend: el banco es texto
 // libre en la cuenta, por eso ese tab está oculto (pendiente backend).
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
@@ -15,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { useBankAccounts } from '../hooks/useOperations.js';
 import { createBankAccount, bankMovements, addBankMovement } from '../api/wave3.js';
 import { hoyISO } from '../lib/fechas.js';
+import i18n from 'i18next';
 
 const Qf = (n) => 'Q ' + Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const USDf = (n) => '$ ' + Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -53,7 +55,7 @@ function mapMovement(m, accountId) {
 }
 
 const TIPO_PILL  = { deposito:'success', retiro:'danger', transferencia:'accent', debito:'warning', interes:'info', impuesto:'' };
-const TIPO_LABEL = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia', debito:'Débito auto.', interes:'Interés', impuesto:'Impuesto' };
+const TIPO_LABEL = { get deposito() { return i18n.t('banks.deposito', 'Depósito'); }, get retiro() { return i18n.t('banks.retiro', 'Retiro'); }, get transferencia() { return i18n.t('banks.newTransfer', 'Transferencia'); }, get debito() { return i18n.t('banks.debitoAuto', 'Débito auto.'); }, get interes() { return i18n.t('banks.interes', 'Interés'); }, get impuesto() { return i18n.t('common.tax', 'Impuesto'); } };
 
 const EMPTY_CTA = { banco:'', tipo:'monetaria', moneda:'GTQ', numero:'', alias:'', saldo:'' };
 const EMPTY_TRF = { origen:'', destino:'', monto:'', concepto:'', fecha:'' };
@@ -227,13 +229,14 @@ export default function Banks({ pushToast }) {
         <div className={`tab ${tab === 'transferencias' ? 'active' : ''}`} onClick={() => setTab('transferencias')}>
           {t('banks.tabs.transfers', 'Transferencias')} <span className="count">{transfers.length}</span>
         </div>
+        <SlideIndicator />
       </div>
 
       {/* ── Cuentas ────────────────────────────────────────────── */}
       {tab === 'cuentas' && (
         <>
           {loading && accounts.length === 0 && <div className="empty" style={{ padding: 24 }}>{t('common.loading', 'Cargando…')}</div>}
-          {!loading && accounts.length === 0 && <div className="empty" style={{ padding: 24 }}>{t('banks.noAccounts', 'Sin cuentas bancarias. Crea la primera con “Nueva cuenta”.')}</div>}
+          {!loading && accounts.length === 0 && <div className="empty" style={{ padding: 24 }}>{t('banks.noAccountsHint', 'Sin cuentas bancarias. Crea la primera con “Nueva cuenta”.')}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
             {accounts.map(a => {
               const diff = Math.abs(a.saldo - a.saldoContable);
@@ -252,8 +255,8 @@ export default function Banks({ pushToast }) {
                       </div>
                     </div>
                     {a.estado === 'inactiva'
-                      ? <span className="badge-m3">{t('common.inactive', 'Inactiva')}</span>
-                      : <span className="badge-m3 success"><span className="dot" />{t('common.active', 'Activa')}</span>}
+                      ? <span className="badge-m3">{t('banks.accountInactive', 'Inactiva')}</span>
+                      : <span className="badge-m3 success"><span className="dot" />{t('banks.accountActive', 'Activa')}</span>}
                   </div>
                   <div className="code" style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
                     {a.numero}
@@ -296,7 +299,7 @@ export default function Banks({ pushToast }) {
             <Autocomplete value={filterTipo} onChange={(id) => setFilterTipo(id == null ? '' : String(id))}
               options={Object.entries(TIPO_LABEL).map(([k, v]) => ({ id: k, name: v }))}
               placeholder={t('banks.allTypes', 'Todos los tipos')}
-              emptyText="Sin coincidencias" aria-label="Tipo" />
+              emptyText={t('common.noMatches', 'Sin coincidencias')} aria-label={t('common.type', 'Tipo')} />
             <Button icon="download" variant="ghost" size="sm">{t('common.export', 'Exportar')}</Button>
           </div>
           <table className="mtable tbl-stack">
@@ -343,7 +346,7 @@ export default function Banks({ pushToast }) {
         <div className="card">
           <div className="card-head">
             <h3>{t('banks.transferHistory', 'Historial de transferencias')}</h3>
-            <Button icon="plus" variant="accent" size="sm" onClick={() => { setFormTrf(EMPTY_TRF); setShowNuevaTransferencia(true); }}>{t('banks.newTransfer', 'Nueva transferencia')}
+            <Button icon="plus" variant="accent" size="sm" onClick={() => { setFormTrf(EMPTY_TRF); setShowNuevaTransferencia(true); }}>{t('banks.newTransferTitle', 'Nueva transferencia')}
             </Button>
           </div>
           <table className="mtable tbl-stack">
@@ -472,8 +475,8 @@ export default function Banks({ pushToast }) {
                     onChange={(id) => setFormCuenta(f => ({ ...f, tipo: id == null ? '' : String(id) }))}
                     options={[{ id: 'monetaria', name: t('banks.types.monetary', 'Monetaria') }, { id: 'ahorro', name: t('banks.types.savings', 'Ahorro') }, { id: 'inversion', name: t('banks.types.investment', 'Inversión') }]}
                     allowClear={false}
-                    emptyText="Sin coincidencias"
-                    aria-label="Tipo de cuenta" />
+                    emptyText={t('common.noMatches', 'Sin coincidencias')}
+                    aria-label={t('banks.tipoDeCuenta', 'Tipo de cuenta')} />
                 </div>
                 <div className="field">
                   <label>{t('banks.accountNumber', 'N.° de cuenta')}</label>
@@ -487,10 +490,10 @@ export default function Banks({ pushToast }) {
                   <label>{t('banks.currency', 'Moneda')}</label>
                   <Autocomplete value={formCuenta.moneda}
                     onChange={(id) => setFormCuenta(f => ({ ...f, moneda: id == null ? '' : String(id) }))}
-                    options={[{ id: 'GTQ', name: 'GTQ — Quetzal' }, { id: 'USD', name: 'USD — Dólar' }]}
+                    options={[{ id: 'GTQ', name: 'GTQ — Quetzal' }, { id: 'USD', name: t('banks.usd', 'USD — Dólar') }]}
                     allowClear={false}
-                    emptyText="Sin coincidencias"
-                    aria-label="Tipo de movimiento" />
+                    emptyText={t('common.noMatches', 'Sin coincidencias')}
+                    aria-label={t('banks.tipoDeMovimiento', 'Tipo de movimiento')} />
                 </div>
                 <div className="field span-2">
                   <label>{t('banks.openingBalance', 'Saldo inicial')}</label>
@@ -520,7 +523,7 @@ export default function Banks({ pushToast }) {
         <div className="modal-overlay" onClick={() => setShowNuevaTransferencia(false)}>
           <div className="modal" style={{ width: 440 }} onClick={e => e.stopPropagation()}>
             <div className="modal-head">
-              <span>{t('banks.newTransfer', 'Nueva transferencia')}</span>
+              <span>{t('banks.newTransferTitle', 'Nueva transferencia')}</span>
               <button className="icon-btn" aria-label={t('common.close', 'Cerrar')} onClick={() => setShowNuevaTransferencia(false)}><Icon name="close" /></button>
             </div>
             <div className="modal-body">

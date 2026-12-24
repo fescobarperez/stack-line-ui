@@ -4,6 +4,7 @@
 // abierto de quien cobra.
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import SlideIndicator from '../SlideIndicator.jsx';
 import Button from '../Button.jsx';
 import DataTable from '../DataTable.jsx';
 import Autocomplete from '../Autocomplete.jsx';
@@ -24,11 +25,12 @@ const CR_LABEL = { anticipo: 'Anticipo recibido', aplicado: 'Aplicado a cita', r
 function PayChips({ value, onChange }) {
   const { t } = useTranslation();
   return (
-    <div className="ag-segment" role="radiogroup" aria-label={t('caja.paymentMethod', 'Forma de pago')}>
+    <div className="slide-seg" role="radiogroup" aria-label={t('caja.paymentMethod', 'Forma de pago')}>
       {PAYMENT_METHODS.map((p) => (
         <button key={p.id} type="button" role="radio" aria-checked={value === p.id}
           className={`chip${value === p.id ? ' active' : ''}`} onClick={() => onChange(p.id)}>{t(`caja.pay.${p.id}`, p.label)}</button>
       ))}
+      <SlideIndicator />
     </div>
   );
 }
@@ -101,7 +103,7 @@ export default function PatientAccount({ patientId, canCreate, pushToast }) {
               <div className="field-group span-2">
                 <label className="field-label">{t('caja.package', 'Paquete *')}</label>
                 <Autocomplete value={form.packageId} onChange={(id) => setForm((f) => ({ ...f, packageId: id ?? '' }))}
-                  options={catalogo.map((p) => ({ id: p.id, name: `${p.name} · ${p.sessions} ses. · ${Q(p.price)}` }))}
+                  options={catalogo.map((p) => ({ id: p.id, name: t('caja.ses', '{{name}} · {{sessions}} ses. · {{price}}', { name: p.name, sessions: p.sessions, price: Q(p.price) }) }))}
                   emptyText={t('caja.noPackages', 'No hay paquetes; créalos en Agenda → Configuración')}
                   aria-label={t('caja.package', 'Paquete *')} />
                 {elegido && (

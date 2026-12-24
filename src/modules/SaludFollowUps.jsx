@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Button from '../components/Button.jsx';
 import Icon from '../components/Icon.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -48,11 +49,12 @@ function FeedbackDialog({ item, onSaved, onClose, pushToast }) {
           <button className="icon-btn" type="button" onClick={onClose} aria-label={t('common.close', 'Cerrar')}><Icon name="close" /></button>
         </div>
         <div className="modal-body salud-stack">
-          <div className="ag-segment" role="radiogroup" aria-label={t('followups.feeling', 'Cómo se siente')}>
+          <div className="slide-seg" role="radiogroup" aria-label={t('followups.feeling', 'Cómo se siente')}>
             {Object.entries(FEELINGS).map(([id, f]) => (
               <button key={id} type="button" role="radio" aria-checked={feeling === id}
                 className={`chip${feeling === id ? ' active' : ''}`} onClick={() => setFeeling(id)}>{t(`caja.feeling.${id}`, f.label)}</button>
             ))}
+            <SlideIndicator />
           </div>
           <div className="field-group">
             <label className="field-label">{t('followups.note', 'Lo que contó el paciente')}</label>
@@ -175,13 +177,14 @@ export default function SaludFollowUps({ pushToast }) {
       </div>
 
       <div className="toolbar ag-toolbar">
-        <div className="ag-segment" role="radiogroup" aria-label={t('followups.horizon', 'Horizonte')}>
+        <div className="slide-seg" role="radiogroup" aria-label={t('followups.horizon', 'Horizonte')}>
           {HORIZONTES.map((d) => (
             <button key={d} type="button" role="radio" aria-checked={days === d}
               className={`chip${days === d ? ' active' : ''}`} onClick={() => setDays(d)}>
               {t('followups.nextDays', 'Próximos {{count}} días', { count: d })}
             </button>
           ))}
+          <SlideIndicator />
         </div>
         <div className="ag-filter">
           <Autocomplete value={professionalId || 'all'} allowClear={false}

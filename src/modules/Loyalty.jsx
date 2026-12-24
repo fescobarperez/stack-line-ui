@@ -1,5 +1,6 @@
 // Stackline — Fidelización / Puntos
 import React, { useState, useMemo, useEffect } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
@@ -7,7 +8,9 @@ import DataTable from '../components/DataTable.jsx';
 import { useTranslation } from 'react-i18next';
 import { listSettings, putSetting } from '../api/wave2.js';
 import { useLoyalty } from '../hooks/useLoyalty.js';
+import { mesActual } from '../lib/fechas.js';
 import { addLoyaltyMovement } from '../api/wave3.js';
+import i18n from 'i18next';
 
 const Q  = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const Qs = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -28,19 +31,19 @@ const CONFIG_KEYS = {
 };
 
 const TIERS = [
-  { id: 'basico',  nombre: 'Básico',  min: 0,    max: 499,        pill: '',        bonus: 1.0,  icon: '⬡' },
-  { id: 'plata',   nombre: 'Plata',   min: 500,  max: 1999,       pill: 'info',    bonus: 1.25, icon: '◈' },
-  { id: 'oro',     nombre: 'Oro',     min: 2000, max: 4999,       pill: 'warning', bonus: 1.5,  icon: '★' },
-  { id: 'platino', nombre: 'Platino', min: 5000, max: Infinity,   pill: 'accent',  bonus: 2.0,  icon: '✦' },
+  { id: 'basico',  get nombre() { return i18n.t('loyalty.basico', 'Básico'); },  min: 0,    max: 499,        pill: '',        bonus: 1.0,  icon: '⬡' },
+  { id: 'plata',   get nombre() { return i18n.t('loyalty.plata', 'Plata'); },   min: 500,  max: 1999,       pill: 'info',    bonus: 1.25, icon: '◈' },
+  { id: 'oro',     get nombre() { return i18n.t('loyalty.oro', 'Oro'); },     min: 2000, max: 4999,       pill: 'warning', bonus: 1.5,  icon: '★' },
+  { id: 'platino', get nombre() { return i18n.t('loyalty.platino', 'Platino'); }, min: 5000, max: Infinity,   pill: 'accent',  bonus: 2.0,  icon: '✦' },
 ];
 
 const tierOf = (pts) => TIERS.findLast(t => pts >= t.min) ?? TIERS[0];
 
 const TYPE_META = {
-  earned:   { label:'Acumulado',  pill:'success', icon:'↑' },
-  redeemed: { label:'Canjeado',   pill:'danger',  icon:'↓' },
-  bonus:    { label:'Bono',       pill:'warning', icon:'★' },
-  ajuste:   { label:'Ajuste',     pill:'',        icon:'⟳' },
+  earned:   { get label() { return i18n.t('loyalty.acumulado', 'Acumulado'); },  pill:'success', icon:'↑' },
+  redeemed: { get label() { return i18n.t('loyalty.canjeado', 'Canjeado'); },   pill:'danger',  icon:'↓' },
+  bonus:    { get label() { return i18n.t('loyalty.bono', 'Bono'); },       pill:'warning', icon:'★' },
+  ajuste:   { get label() { return i18n.t('loyalty.typeAdjustment', 'Ajuste'); },     pill:'',        icon:'⟳' },
 };
 
 // ── Componente ─────────────────────────────────────────────────────────────
@@ -94,7 +97,7 @@ export default function Loyalty({ pushToast }) {
   const totalMembers   = members.length;
   const totalPoints    = members.reduce((s, m) => s + m.points, 0);
   const totalRedeemed  = members.reduce((s, m) => s + m.redeemed, 0);
-  const activeThisMonth = members.filter(m => m.lastPurchase >= '2026-05-01').length;
+  const activeThisMonth = members.filter(m => m.lastPurchase >= `${mesActual()}-01`).length;
 
   // Filtered members
   const filteredMembers = useMemo(() => {
@@ -117,7 +120,7 @@ export default function Loyalty({ pushToast }) {
     { key: 'nombre', header: t('common.client', 'Cliente'), sortable: true, card: 'title', render: (m) => (
       <div className="cell-stack"><span className="nm">{m.nombre}</span><span className="sku">{m.nit}</span></div>
     ) },
-    { key: 'nivel', header: 'Nivel', card: 'badge', render: (m) => {
+    { key: 'nivel', header: t('loyalty.nivel', 'Nivel'), card: 'badge', render: (m) => {
       const tier = tierOf(m.points);
       const next = TIERS.find(ti => ti.min > tier.min);
       const pctNext = next ? Math.min((m.points / next.min) * 100, 100) : 100;
@@ -127,46 +130,47 @@ export default function Loyalty({ pushToast }) {
           {next && (
             <div style={{ marginTop: 4, width: 90 }}>
               <div className="prog" style={{ height: 3 }}><i style={{ width: `${pctNext}%` }} /></div>
-              <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>{next.min - m.points} pts para {next.nombre}</div>
+              <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>{next.min - m.points} {t('loyalty.ptsPara', 'pts para')} {next.nombre}</div>
             </div>
           )}
         </div>
       );
     } },
-    { key: 'points', header: 'Puntos actuales', align: 'right', sortable: true, card: 'amount', render: (m) => <span className="num" style={{ fontWeight: 500, color: 'var(--accent)' }}>{pts(m.points)}</span> },
-    { key: 'earned', header: 'Total acumulado', align: 'right', sortable: true, hideOnTablet: true, render: (m) => <span className="num">{pts(m.earned)}</span> },
-    { key: 'totalSpent', header: 'Total gastado', align: 'right', sortable: true, render: (m) => <span className="num">{Qs(m.totalSpent)}</span> },
-    { key: 'lastPurchase', header: 'Último movimiento', hideOnTablet: true, render: (m) => <span className="sku">{m.lastPurchase}</span> },
+    { key: 'points', header: t('loyalty.puntosActuales', 'Puntos actuales'), align: 'right', sortable: true, card: 'amount', render: (m) => <span className="num" style={{ fontWeight: 500, color: 'var(--accent)' }}>{pts(m.points)}</span> },
+    { key: 'earned', header: t('loyalty.totalAcumulado', 'Total acumulado'), align: 'right', sortable: true, hideOnTablet: true, render: (m) => <span className="num">{pts(m.earned)}</span> },
+    { key: 'totalSpent', header: t('loyalty.totalGastado', 'Total gastado'), align: 'right', sortable: true, render: (m) => <span className="num">{Qs(m.totalSpent)}</span> },
+    { key: 'lastPurchase', header: t('loyalty.ultimoMovimiento', 'Último movimiento'), hideOnTablet: true, render: (m) => <span className="sku">{m.lastPurchase}</span> },
   ];
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="page-title">{t('loyalty.title', 'Programa de Fidelización')} · Programa de Puntos</div>
+          <div className="page-title">{t('loyalty.title', 'Programa de Fidelización')} {t('loyalty.programaDePuntos', '· Programa de Puntos')}</div>
           <div className="muted" style={{fontSize:12}}>
-            {CONFIG.puntosXQ10} punto por cada Q10 · Valor de canje Q{CONFIG.valorPunto.toFixed(2)} / punto
+            {CONFIG.puntosXQ10} {t('loyalty.puntoPorCadaQ10ValorDe', 'punto por cada Q10 · Valor de canje Q')}{CONFIG.valorPunto.toFixed(2)} {t('loyalty.punto', '/ punto')}
           </div>
         </div>
         <div className="row gap-8">
-          <Button icon="download" onClick={() => pushToast?.('Exportando…', '')}>{t('common.export', 'Exportar')}
+          <Button icon="download" onClick={() => pushToast?.(t('loyalty.exportando', 'Exportando…'), '')}>{t('common.export', 'Exportar')}
           </Button>
-          <Button icon="plus" variant="accent" onClick={() => pushToast?.('Redirigiendo a Clientes…', '')}>{t('loyalty.tabs.members', 'Nuevo miembro')}
+          <Button icon="plus" variant="accent" onClick={() => pushToast?.(t('loyalty.redirigiendoAClientes', 'Redirigiendo a Clientes…'), '')}>{t('loyalty.newMember', 'Nuevo miembro')}
           </Button>
         </div>
       </div>
 
       <div className="tabs" style={{marginBottom:20}}>
         {[
-          { id:'resumen',    label:'Resumen' },
+          { id:'resumen',    label:t('loyalty.resumen', 'Resumen') },
           { id:'clientes',   label:t('loyalty.tabs.members', 'Miembros') },
-          { id:'movimientos',label:'Movimientos' },
-          { id:'config',     label:'Configuración' },
+          { id:'movimientos',label:t('loyalty.movimientos', 'Movimientos') },
+          { id:'config',     label:t('loyalty.configuracion', 'Configuración') },
         ].map(tabItem => (
           <button key={tabItem.id} className={`tab ${tab===tabItem.id?'active':''}`} onClick={() => setTab(tabItem.id)}>
             {tabItem.label}
           </button>
         ))}
+        <SlideIndicator />
       </div>
 
       {/* ── RESUMEN ──────────────────────────────────────────────────────── */}
@@ -175,34 +179,34 @@ export default function Loyalty({ pushToast }) {
           <div className="stat-grid" style={{marginBottom:20}}>
             <StatCard icon="users"
               tone="pri"
-              label="Total miembros"
+              label={t('loyalty.totalMiembros', 'Total miembros')}
               value={totalMembers}
-              trend={{ dir: 'up', label: <>{activeThisMonth} activos este mes</> }}
+              trend={{ dir: 'up', label: <>{activeThisMonth} {t('loyalty.activosEsteMes', 'activos este mes')}</> }}
             />
             <StatCard icon="tag"
               tone="ter"
-              label="Puntos vigentes"
+              label={t('loyalty.puntosVigentes', 'Puntos vigentes')}
               value={totalPoints.toLocaleString('es-GT')}
-              trend={{ dir: 'up', label: <>≈ {Q(totalPoints * CONFIG.valorPunto)} en circulación</> }}
+              trend={{ dir: 'up', label: <>≈ {Q(totalPoints * CONFIG.valorPunto)} {t('loyalty.enCirculacion', 'en circulación')}</> }}
             />
             <StatCard icon="check"
               tone="sec"
-              label="Puntos canjeados (total)"
+              label={t('loyalty.puntosCanjeadosTotal', 'Puntos canjeados (total)')}
               value={totalRedeemed.toLocaleString('es-GT')}
-              trend={{ dir: 'up', label: <>{Q(totalRedeemed * CONFIG.valorPunto)} en descuentos</> }}
+              trend={{ dir: 'up', label: <>{Q(totalRedeemed * CONFIG.valorPunto)} {t('loyalty.enDescuentos', 'en descuentos')}</> }}
             />
             <StatCard icon="chart"
               tone="err"
-              label="Tasa de canje"
+              label={t('loyalty.tasaDeCanje', 'Tasa de canje')}
               value={<>{members.reduce((s,m)=>s+m.earned,0) > 0 ? ((totalRedeemed/members.reduce((s,m)=>s+m.earned,0))*100).toFixed(1) : 0}%</>}
-              foot="Pts canjeados / emitidos"
+              foot={t('loyalty.ptsCanjeadosEmitidos', 'Pts canjeados / emitidos')}
             />
           </div>
 
           {/* Distribución por tier */}
           <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:16, marginBottom:20}}>
             <div className="card" style={{padding:16}}>
-              <div style={{fontWeight: 500, fontSize: 14, marginBottom:14}}>Distribución por nivel</div>
+              <div style={{fontWeight: 500, fontSize: 14, marginBottom:14}}>{t('loyalty.distribucionPorNivel', 'Distribución por nivel')}</div>
               {TIERS.map(tierItem => {
                 const count = members.filter(m => tierOf(m.points).id === tierItem.id).length;
                 const pct   = totalMembers > 0 ? (count / totalMembers) * 100 : 0;
@@ -212,7 +216,7 @@ export default function Loyalty({ pushToast }) {
                       <span style={{display:'flex', alignItems:'center', gap:6}}>
                         <span className={`badge-m3 ${tierItem.pill}`}>{tierItem.icon} {tierItem.nombre}</span>
                       </span>
-                      <span className="muted" style={{fontFamily:'var(--font-mono)', fontSize:11}}>{count} miembros · {pct.toFixed(0)}%</span>
+                      <span className="muted" style={{fontFamily:'var(--font-mono)', fontSize:11}}>{count} {t('loyalty.miembros', 'miembros ·')} {pct.toFixed(0)}%</span>
                     </div>
                     <div style={{height:5, background:'var(--border)', borderRadius:3}}>
                       <div style={{height:'100%', width:`${pct}%`, background:'var(--accent)', borderRadius:3}}/>
@@ -223,7 +227,7 @@ export default function Loyalty({ pushToast }) {
             </div>
 
             <div className="card" style={{padding:16}}>
-              <div style={{fontWeight: 500, fontSize: 14, marginBottom:14}}>Actividad reciente</div>
+              <div style={{fontWeight: 500, fontSize: 14, marginBottom:14}}>{t('loyalty.actividadReciente', 'Actividad reciente')}</div>
               {txns.slice(0, 7).map(tx => {
                 const meta = TYPE_META[tx.type];
                 return (
@@ -276,7 +280,7 @@ export default function Loyalty({ pushToast }) {
             empty={t('common.noResults', 'Sin resultados')}
             actions={(m) => (
               <Button variant="ghost" size="sm" onClick={() => { setShowAjuste(m); setAjustePts(''); setAjusteNota(''); }}>
-                Ajustar
+                {t('loyalty.ajustar', 'Ajustar')}
               </Button>
             )}
           />
@@ -299,8 +303,8 @@ export default function Loyalty({ pushToast }) {
                   <th>ID</th>
                   <th>{t('common.client', 'Cliente')}</th>
                   <th>{t('common.type', 'Tipo')}</th>
-                  <th className="num">Puntos</th>
-                  <th className="num">Valor Q</th>
+                  <th className="num">{t('loyalty.puntos', 'Puntos')}</th>
+                  <th className="num">{t('loyalty.valorQ', 'Valor Q')}</th>
                   <th>{t('common.reference', 'Referencia')}</th>
                   <th>{t('common.date', 'Fecha')}</th>
                 </tr>
@@ -334,32 +338,32 @@ export default function Loyalty({ pushToast }) {
       {tab === 'config' && (
         <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:16}}>
           <div className="card" style={{padding:20}}>
-            <div style={{fontWeight: 500, fontSize: 14, marginBottom:16}}>Reglas de acumulación</div>
+            <div style={{fontWeight: 500, fontSize: 14, marginBottom:16}}>{t('loyalty.reglasDeAcumulacion', 'Reglas de acumulación')}</div>
             <div className="field" style={{marginBottom:12}}>
-              <label>Puntos por cada Q10 gastados</label>
+              <label>{t('loyalty.puntosPorCadaQ10Gastados', 'Puntos por cada Q10 gastados')}</label>
               <input type="number" value={CONFIG.puntosXQ10} onChange={e => setConfig(c => ({ ...c, puntosXQ10: parseFloat(e.target.value) || 0 }))} style={{fontFamily:'var(--font-mono)'}}/>
             </div>
             <div className="field" style={{marginBottom:12}}>
-              <label>Valor de 1 punto al canjear (Q)</label>
+              <label>{t('loyalty.valorDe1PuntoAlCanjear', 'Valor de 1 punto al canjear (Q)')}</label>
               <input type="number" value={CONFIG.valorPunto} step="0.01" onChange={e => setConfig(c => ({ ...c, valorPunto: parseFloat(e.target.value) || 0 }))} style={{fontFamily:'var(--font-mono)'}}/>
             </div>
             <div className="field" style={{marginBottom:16}}>
-              <label>Expiración por inactividad (meses)</label>
+              <label>{t('loyalty.expiracionPorInactividadMeses', 'Expiración por inactividad (meses)')}</label>
               <input type="number" value={CONFIG.expiracionMeses} onChange={e => setConfig(c => ({ ...c, expiracionMeses: parseFloat(e.target.value) || 0 }))} style={{fontFamily:'var(--font-mono)'}}/>
             </div>
-            <Button icon="check" variant="accent" full disabled={savingCfg} onClick={saveConfig}>{t('common.save', 'Guardar')} cambios
+            <Button icon="check" variant="accent" full disabled={savingCfg} onClick={saveConfig}>{t('common.save', 'Guardar')} {t('loyalty.cambios', 'cambios')}
             </Button>
           </div>
 
           <div className="card" style={{padding:20}}>
-            <div style={{fontWeight: 500, fontSize: 14, marginBottom:16}}>Niveles de fidelización</div>
+            <div style={{fontWeight: 500, fontSize: 14, marginBottom:16}}>{t('loyalty.nivelesDeFidelizacion', 'Niveles de fidelización')}</div>
             <table className="mtable tbl-stack">
               <thead>
                 <tr>
-                  <th>Nivel</th>
-                  <th className="num">Desde</th>
-                  <th className="num">Hasta</th>
-                  <th className="num">Multiplicador</th>
+                  <th>{t('loyalty.nivel', 'Nivel')}</th>
+                  <th className="num">{t('loyalty.desde', 'Desde')}</th>
+                  <th className="num">{t('loyalty.hasta', 'Hasta')}</th>
+                  <th className="num">{t('loyalty.multiplicador', 'Multiplicador')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -374,18 +378,17 @@ export default function Loyalty({ pushToast }) {
               </tbody>
             </table>
             <div style={{marginTop:12, padding:'10px 12px', background:'var(--surface-2)', borderRadius:'var(--r-md)', fontSize:11, color:'var(--muted)'}}>
-              El multiplicador se aplica sobre los puntos base al momento de la compra.
-              Ejemplo: Oro compra Q200 → 20 pts base × 1.5 = <strong>30 pts</strong>.
+              {t('loyalty.elMultiplicadorSeAplicaSobreLos', 'El multiplicador se aplica sobre los puntos base al momento de la compra. Ejemplo: Oro compra Q200 → 20 pts base × 1.5 =')} <strong>{t('loyalty.n30Pts', '30 pts')}</strong>.
             </div>
           </div>
 
           <div className="card" style={{padding:20, gridColumn:'1/-1'}}>
-            <div style={{fontWeight: 500, fontSize: 14, marginBottom:14}}>Bonificaciones especiales</div>
+            <div style={{fontWeight: 500, fontSize: 14, marginBottom:14}}>{t('loyalty.bonificacionesEspeciales', 'Bonificaciones especiales')}</div>
             <div style={{display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:12}}>
               {[
-                { label:'Doble puntos fin de semana', activo:true,  desc:'Sáb y Dom — 2× sobre base' },
-                { label:'Cumpleaños del cliente',      activo:true,  desc:'3× el día del cumpleaños' },
-                { label:'Primera compra del mes',      activo:false, desc:'1.5× en la primera compra mensual' },
+                { label:t('loyalty.doblePuntosFinDeSemana', 'Doble puntos fin de semana'), activo:true,  desc:t('loyalty.sabYDom2SobreBase', 'Sáb y Dom — 2× sobre base') },
+                { label:t('loyalty.cumpleanosDelCliente', 'Cumpleaños del cliente'),      activo:true,  desc:t('loyalty.n3ElDiaDelCumpleanos', '3× el día del cumpleaños') },
+                { label:t('loyalty.primeraCompraDelMes', 'Primera compra del mes'),      activo:false, desc:t('loyalty.n15EnLaPrimeraCompra', '1.5× en la primera compra mensual') },
               ].map((b, i) => (
                 <div key={i} className="card" style={{padding:14, display:'flex', gap:12, alignItems:'flex-start'}}>
                   <div style={{marginTop:2}}>
@@ -413,7 +416,7 @@ export default function Loyalty({ pushToast }) {
             <div className="drawer-head">
               <div>
                 <div style={{fontWeight: 500, fontSize: 16}}>{drawer.nombre}</div>
-                <div className="muted" style={{fontSize:11}}>NIT {drawer.nit} · Desde {drawer.joinDate}</div>
+                <div className="muted" style={{fontSize:11}}>NIT {drawer.nit} {t('loyalty.desde2', '· Desde')} {drawer.joinDate}</div>
               </div>
               <button className="icon-btn" onClick={() => setDrawer(null)}><Icon name="x"/></button>
             </div>
@@ -433,15 +436,15 @@ export default function Loyalty({ pushToast }) {
                         {drawer.points.toLocaleString('es-GT')} pts
                       </div>
                       <div style={{fontSize:12, color:'var(--muted)'}}>
-                        ≈ {Q(drawer.points * CONFIG.valorPunto)} disponibles para canje
+                        ≈ {Q(drawer.points * CONFIG.valorPunto)} {t('loyalty.disponiblesParaCanje', 'disponibles para canje')}
                       </div>
                     </div>
 
                     {next && (
                       <div className="card" style={{padding:12, marginBottom:16}}>
                         <div style={{display:'flex', justifyContent:'space-between', fontSize:11, marginBottom:6}}>
-                          <span>Progreso a <strong>{next.nombre}</strong></span>
-                          <span className="muted">{next.min - drawer.points} pts restantes</span>
+                          <span>{t('loyalty.progresoA', 'Progreso a')} <strong>{next.nombre}</strong></span>
+                          <span className="muted">{next.min - drawer.points} {t('loyalty.ptsRestantes', 'pts restantes')}</span>
                         </div>
                         <div style={{height:7, background:'var(--border)', borderRadius:4}}>
                           <div style={{height:'100%', width:`${pctNext}%`, background:'var(--accent)', borderRadius:4}}/>
@@ -451,9 +454,9 @@ export default function Loyalty({ pushToast }) {
 
                     <div style={{display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:10, marginBottom:20}}>
                       {[
-                        { label:'Acumulados', val:pts(drawer.earned) },
-                        { label:'Canjeados',  val:pts(drawer.redeemed) },
-                        { label:'Total gastado', val:Qs(drawer.totalSpent) },
+                        { label:t('loyalty.acumulados', 'Acumulados'), val:pts(drawer.earned) },
+                        { label:t('loyalty.canjeados', 'Canjeados'),  val:pts(drawer.redeemed) },
+                        { label:t('loyalty.totalGastado', 'Total gastado'), val:Qs(drawer.totalSpent) },
                       ].map(s => (
                         <div key={s.label} className="card" style={{padding:10, textAlign:'center'}}>
                           <div style={{fontSize: 11, color:'var(--muted)', marginBottom:4}}>{s.label}</div>
@@ -463,9 +466,9 @@ export default function Loyalty({ pushToast }) {
                     </div>
 
                     <div style={{fontSize:11, color:'var(--muted)', textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:8, fontFamily:'var(--font-mono)'}}>
-                      Últimos movimientos
+                      {t('loyalty.ultimosMovimientos', 'Últimos movimientos')}
                     </div>
-                    {memberTxns.length === 0 && <div className="muted" style={{fontSize:12}}>Sin movimientos registrados.</div>}
+                    {memberTxns.length === 0 && <div className="muted" style={{fontSize:12}}>{t('loyalty.sinMovimientosRegistrados', 'Sin movimientos registrados.')}</div>}
                     {memberTxns.slice(0,5).map(tx => {
                       const meta = TYPE_META[tx.type];
                       return (
@@ -484,7 +487,7 @@ export default function Loyalty({ pushToast }) {
                     })}
 
                     <Button style={{width:'100%', marginTop:16 }} onClick={() => { setDrawer(null); setShowAjuste(drawer); setAjustePts(''); setAjusteNota(''); }}>
-                      Ajustar puntos manualmente
+                      {t('loyalty.ajustarPuntosManualmente', 'Ajustar puntos manualmente')}
                     </Button>
                   </>
                 );
@@ -499,32 +502,32 @@ export default function Loyalty({ pushToast }) {
         <div className="modal-overlay" onClick={() => setShowAjuste(null)}>
           <div className="modal" style={{width:420}} onClick={e => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>Ajuste de puntos</h3>
+              <h3>{t('loyalty.ajusteDePuntos', 'Ajuste de puntos')}</h3>
               <button className="icon-btn" onClick={() => setShowAjuste(null)}><Icon name="x"/></button>
             </div>
             <div className="modal-body">
               <div style={{padding:'10px 14px', background:'var(--surface-2)', borderRadius:'var(--r-md)', marginBottom:14, fontSize:12}}>
                 <strong>{showAjuste.nombre}</strong>
-                <span className="muted" style={{marginLeft:8}}>Saldo actual: <strong>{pts(showAjuste.points)}</strong></span>
+                <span className="muted" style={{marginLeft:8}}>{t('loyalty.saldoActual', 'Saldo actual:')} <strong>{pts(showAjuste.points)}</strong></span>
               </div>
               <div className="field" style={{marginBottom:12}}>
-                <label>Puntos (positivo = agregar, negativo = descontar)</label>
+                <label>{t('loyalty.puntosPositivoAgregarNegativoDescontar', 'Puntos (positivo = agregar, negativo = descontar)')}</label>
                 <input
                   type="number"
                   value={ajustePts}
                   onChange={e => setAjustePts(e.target.value)}
-                  placeholder="Ej. +50 o -20"
+                  placeholder={t('loyalty.ej50O20', 'Ej. +50 o -20')}
                   style={{fontFamily:'var(--font-mono)'}}
                 />
               </div>
               <div className="field">
-                <label>Motivo del ajuste</label>
+                <label>{t('loyalty.motivoDelAjuste', 'Motivo del ajuste')}</label>
                 <input type="text" value={ajusteNota} onChange={e => setAjusteNota(e.target.value)}
-                  placeholder="Ej. Compensación por error en caja"/>
+                  placeholder={t('loyalty.ejCompensacionPorErrorEnCaja', 'Ej. Compensación por error en caja')}/>
               </div>
               {ajustePts && (
                 <div style={{marginTop:12, padding:'10px 14px', background:'var(--surface-2)', borderRadius:'var(--r-md)', fontSize:12}}>
-                  Nuevo saldo: <strong style={{fontFamily:'var(--font-mono)'}}>
+                  {t('loyalty.nuevoSaldo', 'Nuevo saldo:')} <strong style={{fontFamily:'var(--font-mono)'}}>
                     {pts(Math.max(0, showAjuste.points + (parseInt(ajustePts) || 0)))}
                   </strong>
                 </div>
@@ -532,7 +535,7 @@ export default function Loyalty({ pushToast }) {
             </div>
             <div className="modal-foot">
               <Button onClick={() => setShowAjuste(null)}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" onClick={async () => { const p = parseInt(ajustePts) || 0; try { await addLoyaltyMovement(showAjuste.backendId, { movementType: p >= 0 ? 'bonus' : 'redeemed', points: p, reference: ajusteNota || 'Ajuste manual', amount: 0, }); pushToast?.(`Ajuste de ${ajustePts} pts aplicado a ${showAjuste.nombre}`, 'success'); setShowAjuste(null); reload(); } catch (err) { pushToast?.('No se pudo aplicar el ajuste: ' + err.message, 'danger'); } }}>{t('common.apply', 'Aplicar')} ajuste
+              <Button icon="check" variant="accent" onClick={async () => { const p = parseInt(ajustePts) || 0; try { await addLoyaltyMovement(showAjuste.backendId, { movementType: p >= 0 ? 'bonus' : 'redeemed', points: p, reference: ajusteNota || 'Ajuste manual', amount: 0, }); pushToast?.(t('loyalty.ajusteDePtsAplicadoA', 'Ajuste de {{ajustePts}} pts aplicado a {{nombre}}', { ajustePts, nombre: showAjuste.nombre }), 'success'); setShowAjuste(null); reload(); } catch (err) { pushToast?.(t('loyalty.noSePudoAplicarElAjuste', 'No se pudo aplicar el ajuste:') + ' ' + err.message, 'danger'); } }}>{t('common.apply', 'Aplicar')} {t('loyalty.ajuste', 'ajuste')}
               </Button>
             </div>
           </div>

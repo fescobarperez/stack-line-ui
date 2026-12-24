@@ -73,3 +73,33 @@ export function siguienteCodigo(padre, cuentas) {
   const siguiente = Math.max(0, ...sufijos.filter((s) => s.length === largo).map(Number)) + 1;
   return siguiente < 10 ** largo ? base + String(siguiente).padStart(largo, '0') : '';
 }
+
+/** Suspendida: conserva su historia, pero no entra en partidas nuevas. */
+export const estaSuspendida = (cuenta) => cuenta?.active === false;
+
+/** ¿Se puede elegir en una partida? Solo las de detalle y habilitadas. */
+export const aceptaPartidas = (cuenta) => !!cuenta?.allowsEntries && !estaSuspendida(cuenta);
+
+/** ¿Se le puede colgar una subcuenta? Sí, salvo que esté suspendida, no tenga nivel válido o ya sea el último. */
+export function admiteSubcuentas(cuenta) {
+  const n = nivelDe(cuenta);
+  return n !== null && n >= 1 && n < NIVEL_MAXIMO && !estaSuspendida(cuenta);
+}
+
+/**
+ * El formulario de una cuenta que cuelga de otra: nivel siguiente, código
+ * libre y el saldo normal del padre. Si es de detalle o agrupadora se copia de
+ * sus hermanas; sin ellas, el detalle empieza en el nivel 4 (subcuenta).
+ */
+export function nuevaSubcuenta(padre, cuentas) {
+  const nivel = nivelDe(padre) + 1;
+  const hermanas = (cuentas ?? []).filter((c) => c.parentId === padre.id);
+  return {
+    code: siguienteCodigo(padre, cuentas),
+    parentCode: padre.code,
+    name: '',
+    level: String(nivel),
+    normalBalance: padre.normalBalance ?? 'debit',
+    allowsEntries: hermanas.length ? hermanas.some((c) => c.allowsEntries) : nivel >= 4,
+  };
+}

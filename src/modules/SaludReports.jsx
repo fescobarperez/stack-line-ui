@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import DataTable from '../components/DataTable.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import StatCard from '../components/StatCard.jsx';
@@ -83,13 +84,14 @@ export default function SaludReports({ pushToast }) {
       </div>
 
       <div className="toolbar ag-toolbar">
-        <div className="ag-segment" role="radiogroup" aria-label={t('saludReports.period', 'Periodo')}>
+        <div className="slide-seg" role="radiogroup" aria-label={t('saludReports.period', 'Periodo')}>
           {PRESETS.map((p) => (
             <button key={p.id} type="button" role="radio" aria-checked={preset === p.id}
               className={`chip${preset === p.id ? ' active' : ''}`} onClick={() => elegir(p.id)}>
               {t(`saludReports.presets.${p.id}`, p.label)}
             </button>
           ))}
+          <SlideIndicator />
         </div>
         <div className="cj-range">
           <DatePicker value={range.from} onChange={(iso) => { if (iso) { setPreset(''); setRange((r) => ({ ...r, from: iso })); } }} />
@@ -147,13 +149,14 @@ export default function SaludReports({ pushToast }) {
           <p className="muted cj-note">
             {t('saludReports.supplies.help', 'Citas del periodo con la lista de insumos cerrada. Costo: al costo promedio del día en que se cerró. Valor de venta: al precio registrado, que es lo que se cobra. Costo por cita: el costo entre todas las citas, también las que no usaron insumos.')}
           </p>
-          <div className="ag-segment rep-segment" role="radiogroup" aria-label={t('saludReports.supplies.view', 'Ver consumo')}>
+          <div className="slide-seg rep-segment" role="radiogroup" aria-label={t('saludReports.supplies.view', 'Ver consumo')}>
             {VISTAS_CONSUMO.map((v) => (
               <button key={v.id} type="button" role="radio" aria-checked={vista === v.id}
                 className={`chip${vista === v.id ? ' active' : ''}`} onClick={() => setVista(v.id)}>
                 {t(`saludReports.supplies.views.${v.id}`, v.label)}
               </button>
             ))}
+            <SlideIndicator />
           </div>
           {vista === 'product' ? (
             <DataTable

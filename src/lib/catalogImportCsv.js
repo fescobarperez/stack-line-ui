@@ -1,3 +1,5 @@
+import i18n from 'i18next';
+
 // Parser CSV RFC 4180 mínimo para la carga de catálogos.
 // Conserva el nombre original y la URL de categoría; el backend decide el match.
 
@@ -41,7 +43,7 @@ const number = (value) => {
 
 export function parseCatalogCsv(text) {
   const rows = parseCsvRows(text);
-  if (rows.length < 2) throw new Error('El CSV no tiene encabezados y filas de productos.');
+  if (rows.length < 2) throw new Error(i18n.t('catalogImport.elCsvNoTieneEncabezadosY', 'El CSV no tiene encabezados y filas de productos.'));
   const headers = rows[0].map((header) => clean(header).toLowerCase());
   const index = (names) => names.map((name) => headers.indexOf(name)).find((value) => value >= 0);
   const indexes = {
@@ -51,7 +53,7 @@ export function parseCatalogCsv(text) {
     cost: index(['precio_gtq', 'precio', 'price', 'unit_cost']),
     sourceUrl: index(['url_fuente', 'source_url', 'url']),
   };
-  if (indexes.name == null) throw new Error('El CSV debe tener una columna producto o name.');
+  if (indexes.name == null) throw new Error(i18n.t('catalogImport.elCsvDebeTenerUnaColumna', 'El CSV debe tener una columna producto o name.'));
 
   return rows.slice(1).map((values, rowIndex) => {
     const name = clean(values[indexes.name]);

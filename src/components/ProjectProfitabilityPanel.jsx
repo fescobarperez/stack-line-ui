@@ -10,17 +10,20 @@ import StatCard from './StatCard.jsx';
 import { getProjectProfitability } from '../api/reports.js';
 import { CompositionBars, DistributionChart, CashflowSeriesChart } from './ProjectInsightCharts.jsx';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const PCT = (v) => `${Number(v || 0).toFixed(1)}%`;
 
 const ESTADOS = [
-  { value: 'closed', label: 'Solo finalizados' },
-  { value: 'closed,open', label: 'Finalizados y en curso' },
-  { value: 'all', label: 'Todos' },
+  { value: 'closed', get label() { return i18n.t('profitability.soloFinalizados', 'Solo finalizados'); } },
+  { value: 'closed,open', get label() { return i18n.t('profitability.finalizadosYEnCurso', 'Finalizados y en curso'); } },
+  { value: 'all', get label() { return i18n.t('common.all', 'Todos'); } },
 ];
 
 export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [filtros, setFiltros] = useState({ limit: 5, orderBy: 'amount', status: 'closed' });
   const [datos, setDatos] = useState(null);
@@ -37,9 +40,9 @@ export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
       // llamada ni duplicar los filtros.
       onDatos?.(d);
     }
-    catch (error) { pushToast?.(`No se pudo cargar la rentabilidad: ${error.message}`, 'danger'); }
+    catch (error) { pushToast?.(t('profitability.noSePudoCargarLaRentabilidad', 'No se pudo cargar la rentabilidad: {{message}}', { message: error.message }), 'danger'); }
     finally { setCargando(false); }
-  }, [filtros, pushToast, onDatos]);
+  }, [filtros, pushToast, onDatos, t]);
 
   useEffect(() => { cargar(); }, [cargar]);
 
@@ -54,16 +57,16 @@ export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
       <div className="card-body flush">
         <table className="mtable">
           <thead><tr>
-            <th>Proyecto</th>
-            <th>Cliente</th>
-            <th className="r">Contratado</th>
-            <th className="r">Ejecutado</th>
-            <th className="r">Margen</th>
+            <th>{t('common.project', 'Proyecto')}</th>
+            <th>{t('common.client', 'Cliente')}</th>
+            <th className="r">{t('profitability.contratado', 'Contratado')}</th>
+            <th className="r">{t('profitability.ejecutado', 'Ejecutado')}</th>
+            <th className="r">{t('common.margin', 'Margen')}</th>
             <th className="r">%</th>
           </tr></thead>
           <tbody>
             {filas.length === 0 && (
-              <tr><td colSpan={6}><div className="empty" style={{ padding: 20 }}>Sin proyectos que cumplan el filtro</div></td></tr>
+              <tr><td colSpan={6}><div className="empty" style={{ padding: 20 }}>{t('profitability.sinProyectosQueCumplanElFiltro', 'Sin proyectos que cumplan el filtro')}</div></td></tr>
             )}
             {filas.map((f) => (
               <tr key={f.projectId} style={{ cursor: 'pointer' }} onClick={() => abrirProyecto(f)}>
@@ -92,38 +95,38 @@ export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
     <>
       <div className="toolbar rentab-toolbar">
         <div className="field-group">
-          <label className="field-label">Ordenar por</label>
+          <label className="field-label">{t('profitability.ordenarPor', 'Ordenar por')}</label>
           <Autocomplete value={filtros.orderBy}
             onChange={(id) => set('orderBy', id == null ? '' : String(id))}
-            options={[{ id: 'amount', name: 'Ganancia en quetzales' }, { id: 'percent', name: 'Margen porcentual' }]}
+            options={[{ id: 'amount', name: t('profitability.gananciaEnQuetzales', 'Ganancia en quetzales') }, { id: 'percent', name: t('profitability.margenPorcentual', 'Margen porcentual') }]}
             allowClear={false}
-            emptyText="Sin coincidencias"
-            aria-label="Ordenar por" />
+            emptyText={t('common.noMatches', 'Sin coincidencias')}
+            aria-label={t('profitability.ordenarPor', 'Ordenar por')} />
         </div>
         <div className="field-group">
-          <label className="field-label">Proyectos</label>
+          <label className="field-label">{t('profitability.proyectos', 'Proyectos')}</label>
           <Autocomplete value={filtros.status} onChange={(id) => set('status', id == null ? '' : String(id))}
             options={ESTADOS.map((o) => ({ id: o.value, name: o.label }))}
-            allowClear={false} emptyText="Sin opciones" aria-label="Proyectos" />
+            allowClear={false} emptyText={t('profitability.sinOpciones', 'Sin opciones')} aria-label={t('profitability.proyectos', 'Proyectos')} />
         </div>
         <div className="field-group">
-          <label className="field-label">Cuántos</label>
+          <label className="field-label">{t('profitability.cuantos', 'Cuántos')}</label>
           <Autocomplete value={String(filtros.limit)} onChange={(id) => set('limit', Number(id) || 5)}
             options={[3, 5, 10, 20].map((n) => ({ id: String(n), name: `Top ${n}` }))}
-            allowClear={false} emptyText="Sin opciones" aria-label="Cuántos" />
+            allowClear={false} emptyText={t('profitability.sinOpciones', 'Sin opciones')} aria-label={t('profitability.cuantos', 'Cuántos')} />
         </div>
       </div>
 
-      {cargando && <div className="muted body-small" style={{ padding: '8px 0' }}>Cargando rentabilidad…</div>}
+      {cargando && <div className="muted body-small" style={{ padding: '8px 0' }}>{t('profitability.cargandoRentabilidad', 'Cargando rentabilidad…')}</div>}
 
       {!cargando && datos && (
         <>
           <div className="stat-grid">
-            <StatCard icon="box" tone="pri" label="Proyectos evaluados" value={datos.evaluated}
-              foot={datos.statusFilter === 'closed' ? 'Solo finalizados' : datos.statusFilter === 'all' ? 'Todos los estados' : datos.statusFilter} />
-            <StatCard icon="cash" tone="sec" label="Margen acumulado" value={Q(datos.totalMargin)}
+            <StatCard icon="box" tone="pri" label={t('profitability.proyectosEvaluados', 'Proyectos evaluados')} value={datos.evaluated}
+              foot={datos.statusFilter === 'closed' ? t('profitability.soloFinalizados', 'Solo finalizados') : datos.statusFilter === 'all' ? t('profitability.todosLosEstados', 'Todos los estados') : datos.statusFilter} />
+            <StatCard icon="cash" tone="sec" label={t('profitability.margenAcumulado', 'Margen acumulado')} value={Q(datos.totalMargin)}
               valueColor={Number(datos.totalMargin) < 0 ? 'var(--danger)' : 'var(--success)'} />
-            <StatCard icon="chart" tone="ter" label="Margen promedio" value={PCT(datos.avgMarginPct)} />
+            <StatCard icon="chart" tone="ter" label={t('profitability.margenPromedio', 'Margen promedio')} value={PCT(datos.avgMarginPct)} />
           </div>
 
           {/* Un proyecto sin monto contratado no compite: el porcentaje seria una
@@ -131,15 +134,13 @@ export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
               de su costo. Se avisa para que su ausencia no parezca un error. */}
           {datos.evaluated === 0 && (
             <div className="cfg-hint" style={{ marginBottom: 16 }}>
-              Ningún proyecto cumple el filtro. Por defecto solo entran los finalizados, porque un
-              proyecto en curso tiene el margen a medio cocinar. Cambia el filtro para incluir los
-              que están en marcha.
+              {t('profitability.ningunProyectoCumpleElFiltroPor', 'Ningún proyecto cumple el filtro. Por defecto solo entran los finalizados, porque un proyecto en curso tiene el margen a medio cocinar. Cambia el filtro para incluir los que están en marcha.')}
             </div>
           )}
 
           <div className="grid-2 rentab-grid">
-            {tabla(porPorcentaje ? 'Mejor margen %' : 'Donde más gané', 'chart', 'var(--success)', datos.best || [])}
-            {tabla(porPorcentaje ? 'Peor margen %' : 'Donde menos gané', 'alert', 'var(--warning)', datos.worst || [])}
+            {tabla(porPorcentaje ? t('profitability.bestPct', 'Mejor margen %') : t('profitability.best', 'Donde más gané'), 'chart', 'var(--success)', datos.best || [])}
+            {tabla(porPorcentaje ? t('profitability.worstPct', 'Peor margen %') : t('profitability.worst', 'Donde menos gané'), 'alert', 'var(--warning)', datos.worst || [])}
           </div>
 
           {/* Las tablas dicen QUIÉN; estas tres dicen POR QUÉ: en qué se fue el
@@ -147,19 +148,19 @@ export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
               proyectos se está financiando solo. */}
           <div className="grid-2 rentab-grid" style={{ marginTop: 12 }}>
             <div className="card">
-              <div className="card-head"><h3>En qué se fue el gasto</h3></div>
+              <div className="card-head"><h3>{t('profitability.enQueSeFueElGasto', 'En qué se fue el gasto')}</h3></div>
               <div className="card-body"><CompositionBars slices={datos.composition} /></div>
             </div>
             <div className="card">
-              <div className="card-head"><h3>Cómo se reparten los márgenes</h3></div>
+              <div className="card-head"><h3>{t('profitability.comoSeRepartenLosMargenes', 'Cómo se reparten los márgenes')}</h3></div>
               <div className="card-body"><DistributionChart buckets={datos.distribution} /></div>
             </div>
           </div>
 
           <div className="card" style={{ marginTop: 12 }}>
             <div className="card-head">
-              <h3>Cobros contra gastos</h3>
-              <span className="body-small muted">Acumulado de todos los proyectos del filtro</span>
+              <h3>{t('profitability.cobrosContraGastos', 'Cobros contra gastos')}</h3>
+              <span className="body-small muted">{t('profitability.acumuladoDeTodosLosProyectosDel', 'Acumulado de todos los proyectos del filtro')}</span>
             </div>
             <div className="card-body"><CashflowSeriesChart points={datos.cashflow} /></div>
           </div>

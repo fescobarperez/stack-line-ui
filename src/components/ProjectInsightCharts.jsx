@@ -9,6 +9,8 @@
 // material planificado, la gráfica contradiría la tarjeta de arriba, que es el
 // problema que este módulo ya tuvo una vez.
 import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const Qk = (v) => {
@@ -20,10 +22,10 @@ const Qk = (v) => {
 const APROBADAS = new Set(['aprobada', 'convertida']);
 
 const ETIQUETA_ORIGEN = {
-  material: 'Materiales consumidos',
-  labor: 'Mano de obra',
-  purchase: 'Compras',
-  other: 'Otros',
+  get material() { return i18n.t('profitability.materialesConsumidos', 'Materiales consumidos'); },
+  get labor() { return i18n.t('profitability.manoDeObra', 'Mano de obra'); },
+  get purchase() { return i18n.t('profitability.compras', 'Compras'); },
+  get other() { return i18n.t('profitability.otros', 'Otros'); },
 };
 
 const PALETA = [
@@ -45,12 +47,12 @@ function composicion(project) {
   };
 
   for (const costo of project.costs || []) {
-    suma(ETIQUETA_ORIGEN[costo.source] || 'Otros', costo.amount);
+    suma(ETIQUETA_ORIGEN[costo.source] || i18n.t('insights.other', 'Otros'), costo.amount);
   }
   for (const cot of project.quotes || []) {
     if (!APROBADAS.has(String(cot.status || '').toLowerCase())) continue;
     for (const cargo of cot.charges || []) {
-      suma(cargo.category || 'Cargos de cotización', cargo.computedAmount);
+      suma(cargo.category || i18n.t('insights.quoteCharges', 'Cargos de cotización'), cargo.computedAmount);
     }
   }
   return [...partes.entries()]
@@ -59,11 +61,12 @@ function composicion(project) {
 }
 
 export function CostCompositionChart({ project }) {
+  const { t } = useTranslation();
   const partes = useMemo(() => composicion(project), [project]);
   const total = partes.reduce((s, p) => s + p.value, 0);
 
   if (total <= 0) {
-    return <div className="chart-empty">Todavía no hay gasto ejecutado que desglosar.</div>;
+    return <div className="chart-empty">{t('profitability.todaviaNoHayGastoEjecutadoQue', 'Todavía no hay gasto ejecutado que desglosar.')}</div>;
   }
 
   let acumulado = 0;
@@ -75,7 +78,7 @@ export function CostCompositionChart({ project }) {
 
   return (
     <>
-      <div className="comp-bar" role="img" aria-label={`Composición del gasto, total ${Q(total)}`}>
+      <div className="comp-bar" role="img" aria-label={t('profitability.composicionDelGastoTotal', 'Composición del gasto, total {{total}}', { total: Q(total) })}>
         {segmentos.map((s) => (
           <span key={s.label} className="comp-seg" title={`${s.label}: ${Q(s.value)}`}
             style={{ left: `${s.inicio}%`, width: `${s.ancho}%`, background: s.color }} />
@@ -109,10 +112,11 @@ export function CostCompositionChart({ project }) {
  * barra vertical sin volverse ilegibles.
  */
 export function DistributionChart({ buckets }) {
+  const { t } = useTranslation();
   const filas = buckets || [];
   const max = Math.max(1, ...filas.map((b) => Number(b.count || 0)));
   if (filas.every((b) => Number(b.count || 0) === 0)) {
-    return <div className="chart-empty">Sin proyectos que distribuir con el filtro actual.</div>;
+    return <div className="chart-empty">{t('profitability.sinProyectosQueDistribuirConEl', 'Sin proyectos que distribuir con el filtro actual.')}</div>;
   }
   return (
     <ul className="dist-list">
@@ -133,9 +137,10 @@ export function DistributionChart({ buckets }) {
 
 /** Igual que CostCompositionChart pero sobre porciones ya agregadas. */
 export function CompositionBars({ slices }) {
+  const { t } = useTranslation();
   const partes = (slices || []).map((s) => ({ label: s.label, value: Number(s.amount || 0) }));
   const total = partes.reduce((s, p) => s + p.value, 0);
-  if (total <= 0) return <div className="chart-empty">Sin gasto ejecutado en el período.</div>;
+  if (total <= 0) return <div className="chart-empty">{t('profitability.sinGastoEjecutadoEnElPeriodo', 'Sin gasto ejecutado en el período.')}</div>;
 
   let acumulado = 0;
   const segmentos = partes.map((p, i) => {
@@ -145,7 +150,7 @@ export function CompositionBars({ slices }) {
   });
   return (
     <>
-      <div className="comp-bar" role="img" aria-label={`Composición del gasto, total ${Q(total)}`}>
+      <div className="comp-bar" role="img" aria-label={t('profitability.composicionDelGastoTotal', 'Composición del gasto, total {{total}}', { total: Q(total) })}>
         {segmentos.map((s) => (
           <span key={s.label} className="comp-seg" title={`${s.label}: ${Q(s.value)}`}
             style={{ left: `${s.inicio}%`, width: `${s.ancho}%`, background: s.color }} />
@@ -195,6 +200,7 @@ export function CashflowChart({ project, height = 200 }) {
 
 /** Dibujo compartido: dos líneas acumuladas, cobros en verde y gastos en rojo. */
 function LineasFlujo({ serie, height }) {
+  const { t } = useTranslation();
   const w = 800, pad = { l: 44, r: 12, t: 12, b: 26 };
   const innerW = w - pad.l - pad.r;
   const innerH = height - pad.t - pad.b;
@@ -203,8 +209,8 @@ function LineasFlujo({ serie, height }) {
     return (
       <div className="chart-empty">
         {serie.length === 0
-          ? 'Sin cobros ni gastos registrados todavía.'
-          : 'Hace falta más de un movimiento para dibujar la evolución.'}
+          ? t('profitability.sinCobrosNiGastosRegistradosTodavia', 'Sin cobros ni gastos registrados todavía.')
+          : t('profitability.haceFaltaMasDeUnMovimiento', 'Hace falta más de un movimiento para dibujar la evolución.')}
       </div>
     );
   }
@@ -250,8 +256,8 @@ function LineasFlujo({ serie, height }) {
         ))}
       </svg>
       <div className="chart-legend">
-        <span><i style={{ background: 'var(--success)' }} /> Cobrado {Q(serie[serie.length - 1].cobro)}</span>
-        <span><i style={{ background: 'var(--danger)' }} /> Gastado {Q(serie[serie.length - 1].gasto)}</span>
+        <span><i style={{ background: 'var(--success)' }} /> {t('profitability.cobrado', 'Cobrado')} {Q(serie[serie.length - 1].cobro)}</span>
+        <span><i style={{ background: 'var(--danger)' }} /> {t('profitability.gastado', 'Gastado')} {Q(serie[serie.length - 1].gasto)}</span>
       </div>
     </>
   );

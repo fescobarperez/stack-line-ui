@@ -24,6 +24,9 @@ export const COLORES_CATEGORIA = [
 
 const sinAcentos = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+/** Clave de traducción de un ícono: su nombre sin tildes ni espacios. */
+const claveIcono = (nombre) => sinAcentos(nombre).replace(/[^a-z0-9]+/g, '_');
+
 /**
  * Elige el ícono (del set a color, o un emoji / nombre de Material Symbols
  * escrito a mano) y el color de fondo de una categoría.
@@ -36,12 +39,14 @@ export default function CategoryIconPicker({ icon, color, onChange }) {
   const elegido = claveEmoji(icon);
   const delSet = iconos?.porEmoji.get(elegido);
 
+  const nombreIcono = (i) => t(`maintenance.icons.${claveIcono(i.nombre)}`, i.nombre);
+
   const grupos = useMemo(() => {
     if (!iconos) return [];
     const q = sinAcentos(buscar.trim());
     if (!q) return iconos.grupos;
     const hallados = iconos.grupos.flatMap((g) => g.iconos.filter((i) =>
-      sinAcentos(`${i.nombre} ${i.palabras} ${g.nombre}`).includes(q)));
+      sinAcentos(`${i.nombre} ${i.palabras} ${g.nombre} ${t(`maintenance.icons.${claveIcono(i.nombre)}`, i.nombre)}`).includes(q)));
     return [{ id: 'resultados', nombre: t('maintenance.iconPicker.results', 'Resultados'), iconos: hallados }];
   }, [iconos, buscar, t]);
 
@@ -53,7 +58,7 @@ export default function CategoryIconPicker({ icon, color, onChange }) {
       <div className="cat-picker-head">
         <CategoryIcon value={icon} color={color} fallback="📦" size={48} />
         <div className="cat-picker-sel">
-          <div className="nm">{delSet?.nombre || otro || t('maintenance.iconPicker.none', 'Sin ícono')}</div>
+          <div className="nm">{(delSet && nombreIcono(delSet)) || otro || t('maintenance.iconPicker.none', 'Sin ícono')}</div>
           <div className="body-small muted">{t('maintenance.iconPicker.hint', 'Así se verá en el punto de venta.')}</div>
         </div>
         {icon && (
@@ -89,7 +94,7 @@ export default function CategoryIconPicker({ icon, color, onChange }) {
               : (
                 <div className="cat-picker-grid">
                   {g.iconos.map((i) => (
-                    <button key={i.emoji} type="button" title={i.nombre} aria-label={i.nombre}
+                    <button key={i.emoji} type="button" title={nombreIcono(i)} aria-label={nombreIcono(i)}
                       aria-pressed={claveEmoji(i.emoji) === elegido}
                       className={`cat-picker-opt ${claveEmoji(i.emoji) === elegido ? 'on' : ''}`}
                       onClick={() => onChange({ icon: i.emoji })}>

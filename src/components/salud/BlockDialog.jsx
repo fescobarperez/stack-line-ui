@@ -3,6 +3,7 @@
 // el backend no deja bloquear y dice cuántas son.
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import SlideIndicator from '../SlideIndicator.jsx';
 import Button from '../Button.jsx';
 import Icon from '../Icon.jsx';
 import Autocomplete from '../Autocomplete.jsx';
@@ -52,13 +53,14 @@ export default function BlockDialog({ professionals, resources, initial = {}, on
         </div>
         <div className="modal-body">
           <div className="form-grid">
-            <div className="span-2 ag-segment" role="radiogroup">
+            <div className="span-2 slide-seg" role="radiogroup">
               {['professional', 'resource'].map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={f.target === k}
                   className={`chip${f.target === k ? ' active' : ''}`} onClick={() => set('target', k)}>
                   {k === 'professional' ? t('agenda.block.professional', 'Un profesional') : t('agenda.block.resource', 'Un recurso')}
                 </button>
               ))}
+              <SlideIndicator />
             </div>
             <div className="field-group span-2">
               <label className="field-label">{f.target === 'professional' ? t('agenda.form.professional', 'Profesional *') : t('agenda.block.resourceLabel', 'Recurso *')}</label>

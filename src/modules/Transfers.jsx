@@ -10,6 +10,7 @@ import { useProducts } from '../hooks/useCatalog.js';
 import { createTransfer, dispatchTransfer, receiveTransfer } from '../api/transfers.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
+import i18n from 'i18next';
 
 // Backend Transfer.Response → forma de la UI. Si ya es shape de UI (fallback mock), lo deja igual.
 function mapTransfer(r) {
@@ -26,7 +27,7 @@ function mapTransfer(r) {
   };
 }
 
-const STATUS_LABEL = { draft: 'Borrador', in_transit: 'En tránsito', completed: 'Completada', cancelled: 'Cancelada' };
+const STATUS_LABEL = { get draft() { return i18n.t('common.draft', 'Borrador'); }, get in_transit() { return i18n.t('transfers.enTransito', 'En tránsito'); }, get completed() { return i18n.t('transfers.completada', 'Completada'); }, get cancelled() { return i18n.t('transfers.cancelada', 'Cancelada'); } };
 const STATUS_CLASS  = { draft: 'neutral', in_transit: 'warning', completed: 'success', cancelled: 'neutral' };
 const FLOW = ['draft', 'in_transit', 'completed'];
 
@@ -73,10 +74,10 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
           <div className="modal-body">
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'end', marginBottom: 16 }}>
               <div className="field">
-                <label className="field-label">Sucursal origen *</label>
+                <label className="field-label">{t('transfers.sucursalOrigen', 'Sucursal origen *')}</label>
                 <Autocomplete value={fromBranch} onChange={(id) => setFrom(id == null ? '' : String(id))}
                   options={branches.filter((b) => b.status === 'active').map((b) => ({ id: b.name, name: b.name }))}
-                  placeholder="Seleccionar..."
+                  placeholder={t('transfers.seleccionar', 'Seleccionar...')}
                   emptyText={t('common.noBranches', 'Sin sucursales')}
                   aria-label={t('transfers.from', 'Sucursal origen')} />
               </div>
@@ -84,10 +85,10 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
                 <Icon name="transfer" size={20} />
               </div>
               <div className="field">
-                <label className="field-label">Sucursal destino *</label>
+                <label className="field-label">{t('transfers.sucursalDestino', 'Sucursal destino *')}</label>
                 <Autocomplete value={toBranch} onChange={(id) => setTo(id == null ? '' : String(id))}
                   options={branches.filter((b) => b.status === 'active' && b.name !== fromBranch).map((b) => ({ id: b.name, name: b.name }))}
-                  placeholder="Seleccionar..."
+                  placeholder={t('transfers.seleccionar', 'Seleccionar...')}
                   emptyText={t('common.noBranches', 'Sin sucursales')}
                   aria-label={t('transfers.to', 'Sucursal destino')} />
               </div>
@@ -95,15 +96,15 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
 
             <div className="field" style={{ marginBottom: 16 }}>
               <label className="field-label">{t('inventory.transfer.carrier', 'Transportista / chofer')}</label>
-              <input className="field-input" value={transporter} onChange={e => setTrans(e.target.value)} placeholder={t('inventory.transfer.carrierPlaceholder', 'Nombre del conductor o mensajero...')} />
+              <input className="field-input" value={transporter} onChange={e => setTrans(e.target.value)} placeholder={t('transfers.driverPlaceholder', 'Nombre del conductor o mensajero…')} />
             </div>
 
-            <div style={{ fontWeight: 500, fontSize: 12, marginBottom: 8 }}>Productos a transferir</div>
+            <div style={{ fontWeight: 500, fontSize: 12, marginBottom: 8 }}>{t('transfers.productosATransferir', 'Productos a transferir')}</div>
 
             <div style={{ position: 'relative', marginBottom: 12 }}>
               <div className="search-wrap">
                 <Icon name="search" className="icon" size={13} />
-                <input className="search-input" placeholder={t('transfers.searchPlaceholder', 'Buscar producto para agregar…')} value={search} onChange={e => setSearch(e.target.value)} />
+                <input className="search-input" placeholder={t('transfers.searchProduct', 'Buscar producto para agregar…')} value={search} onChange={e => setSearch(e.target.value)} />
               </div>
               {matched.length > 0 && (
                 <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--shape-sm)', boxShadow: 'var(--shadow-md)', zIndex: 50, maxHeight: 200, overflowY: 'auto' }}>
@@ -112,7 +113,7 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
                       onClick={() => selectProduct(items.length - 1, p)}>
                       <span style={{ fontWeight: 500 }}>{p.name}</span>
                       <span className="mono muted" style={{ fontSize: 11, marginLeft: 8 }}>{p.sku}</span>
-                      <span className="mono" style={{ float: 'right', color: 'var(--muted)', fontSize: 11 }}>Stock: {p.stock}</span>
+                      <span className="mono" style={{ float: 'right', color: 'var(--muted)', fontSize: 11 }}>{t('transfers.stock', 'Stock:')} {p.stock}</span>
                     </div>
                   ))}
                 </div>
@@ -137,7 +138,7 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
                           <div className="mono muted" style={{ fontSize: 11 }}>{item.sku}</div>
                         </div>
                       ) : (
-                        <input className="field-input" style={{ fontSize: 12 }} placeholder="SKU o seleccionar arriba..."
+                        <input className="field-input" style={{ fontSize: 12 }} placeholder={t('transfers.skuOSeleccionarArriba', 'SKU o seleccionar arriba...')}
                           value={item.sku} onChange={e => setItem(idx, 'sku', e.target.value)} />
                       )}
                     </td>
@@ -156,7 +157,7 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
                 ))}
               </tbody>
             </table>
-            <Button size="sm" icon="plus" type="button" onClick={addItem}>Agregar línea
+            <Button size="sm" icon="plus" type="button" onClick={addItem}>{t('transfers.agregarLinea', 'Agregar línea')}
             </Button>
           </div>
           <div className="modal-foot">
@@ -185,8 +186,8 @@ function TransferDetail({ transfer, onClose, onDispatch, onReceive }) {
           <div className="muted" style={{ fontSize: 12 }}>{transfer.date} · {transfer.fromBranch} → {transfer.toBranch}</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          {canDispatch && <Button icon="truck" variant="accent" onClick={() => onDispatch(transfer)}>Despachar</Button>}
-          {canReceive  && <Button icon="check" variant="accent" onClick={() => onReceive(transfer)}>Recibir</Button>}
+          {canDispatch && <Button icon="truck" variant="accent" onClick={() => onDispatch(transfer)}>{t('transfers.despachar', 'Despachar')}</Button>}
+          {canReceive  && <Button icon="check" variant="accent" onClick={() => onReceive(transfer)}>{t('transfers.recibir', 'Recibir')}</Button>}
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
       </div>
@@ -216,11 +217,11 @@ function TransferDetail({ transfer, onClose, onDispatch, onReceive }) {
 
         <div className="detail-grid" style={{ marginBottom: 16 }}>
           <div className="detail-row">
-            <span className="detail-label">Origen</span>
+            <span className="detail-label">{t('transfers.origin', 'Origen')}</span>
             <span style={{ fontWeight: 500 }}>{transfer.fromBranch}</span>
           </div>
           <div className="detail-row">
-            <span className="detail-label">Destino</span>
+            <span className="detail-label">{t('transfers.destino', 'Destino')}</span>
             <span style={{ fontWeight: 500 }}>{transfer.toBranch}</span>
           </div>
           {transfer.transporter && (
@@ -240,7 +241,7 @@ function TransferDetail({ transfer, onClose, onDispatch, onReceive }) {
             <tr>
               <th>{t('common.product', 'Producto')}</th>
               <th className="right">{t('common.quantity', 'Cantidad')}</th>
-              {transfer.status === 'completed' && <th className="right">Recibido</th>}
+              {transfer.status === 'completed' && <th className="right">{t('transfers.recibido', 'Recibido')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -301,7 +302,7 @@ export default function Transfers({ pushToast }) {
       .map(i => ({ productId: PRODUCTS.find(p => p.sku === i.sku)?.id, quantity: Number(i.qty) }))
       .filter(l => l.productId && l.quantity > 0);
     if (!fromBranchId || !toBranchId || lines.length === 0) {
-      pushToast?.('Datos incompletos para el traslado', 'danger');
+      pushToast?.(t('transfers.datosIncompletosParaElTraslado', 'Datos incompletos para el traslado'), 'danger');
       return;
     }
     try {
@@ -311,9 +312,9 @@ export default function Transfers({ pushToast }) {
       });
       await reload();
       setShowNew(false);
-      pushToast?.('Transferencia creada', 'success');
+      pushToast?.(t('transfers.transferenciaCreada', 'Transferencia creada'), 'success');
     } catch (err) {
-      pushToast?.('No se pudo crear el traslado: ' + err.message, 'danger');
+      pushToast?.(t('transfers.noSePudoCrearElTraslado', 'No se pudo crear el traslado:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -322,9 +323,9 @@ export default function Transfers({ pushToast }) {
       await dispatchTransfer(transfer.apiId);
       await reload();
       setSelected(null);
-      pushToast?.(`${transfer.id} despachada`, 'success');
+      pushToast?.(t('transfers.despachada', '{{id}} despachada', { id: transfer.id }), 'success');
     } catch (err) {
-      pushToast?.('No se pudo despachar: ' + err.message, 'danger');
+      pushToast?.(t('transfers.noSePudoDespachar', 'No se pudo despachar:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -333,9 +334,9 @@ export default function Transfers({ pushToast }) {
       await receiveTransfer(transfer.apiId);
       await reload();
       setSelected(null);
-      pushToast?.(`${transfer.id} recibida y stock actualizado`, 'success');
+      pushToast?.(t('transfers.recibidaYStockActualizado', '{{id}} recibida y stock actualizado', { id: transfer.id }), 'success');
     } catch (err) {
-      pushToast?.('No se pudo recibir: ' + err.message, 'danger');
+      pushToast?.(t('transfers.noSePudoRecibir', 'No se pudo recibir:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -346,7 +347,7 @@ export default function Transfers({ pushToast }) {
       <div className="page-head">
         <div>
           <h1 className="page-title">{t('transfers.title', 'Transferencias entre sucursales')}</h1>
-          <div className="page-subtitle">{transfers.length} transferencias · {inTransit.length} en tránsito</div>
+          <div className="page-subtitle">{transfers.length} {t('transfers.transferencias', 'transferencias ·')} {inTransit.length} {t('transfers.enTransito2', 'en tránsito')}</div>
         </div>
         <div className="page-head-actions">
           <Button icon="plus" variant="accent" onClick={() => setShowNew(true)}>{t('transfers.newTransfer', 'Nueva transferencia')}
@@ -358,28 +359,28 @@ export default function Transfers({ pushToast }) {
       <div className="stat-grid">
         <StatCard
           icon="transfer" tone="pri"
-          label="Total transferencias"
+          label={t('transfers.totalTransferencias', 'Total transferencias')}
           value={transfers.length}
-          foot={<>{transfers.filter(t => t.status === 'completed').length} completadas</>}
+          foot={<>{transfers.filter(t => t.status === 'completed').length} {t('transfers.completadas', 'completadas')}</>}
         />
         <StatCard
           icon="truck" tone="ter"
-          label="En tránsito"
+          label={t('transfers.enTransito', 'En tránsito')}
           valueColor={inTransit.length > 0 ? 'var(--warning)' : undefined}
           value={inTransit.length}
-          foot="Pendiente de confirmación en destino"
+          foot={t('transfers.pendienteDeConfirmacionEnDestino', 'Pendiente de confirmación en destino')}
         />
         <StatCard
           icon="edit" tone="sec"
-          label="Borradores"
+          label={t('transfers.borradores', 'Borradores')}
           value={drafts.length}
-          foot="Sin despachar aún"
+          foot={t('transfers.sinDespacharAun', 'Sin despachar aún')}
         />
         <StatCard
           icon="branch" tone="err"
-          label="Sucursales activas"
+          label={t('transfers.sucursalesActivas', 'Sucursales activas')}
           value={BRANCHES.filter(b => b.status === 'active').length}
-          foot={<>de {BRANCHES.length} totales</>}
+          foot={<>{t('common.of', 'de')} {BRANCHES.length} {t('transfers.totales', 'totales')}</>}
         />
       </div>
 
@@ -392,18 +393,18 @@ export default function Transfers({ pushToast }) {
         </div>
         <Autocomplete value={statusFilter}
           onChange={(id) => setStatus(id == null || id === '' ? 'all' : String(id))}
-          options={[{ id: 'all', name: `${t('common.all', 'Todos')} los estados` }, { id: 'draft', name: t('common.draft', 'Borrador') }, { id: 'in_transit', name: 'En tránsito' }, { id: 'completed', name: t('common.completed', 'Completado') }, { id: 'cancelled', name: t('common.cancelled', 'Cancelado') }]}
+          options={[{ id: 'all', name: t('transfers.losEstados', 'Todos los estados') }, { id: 'draft', name: t('common.draft', 'Borrador') }, { id: 'in_transit', name: t('transfers.enTransito', 'En tránsito') }, { id: 'completed', name: t('common.completed', 'Completado') }, { id: 'cancelled', name: t('common.cancelled', 'Cancelado') }]}
           allowClear={false}
-          emptyText="Sin coincidencias"
-          aria-label="Estado" />
+          emptyText={t('common.noMatches', 'Sin coincidencias')}
+          aria-label={t('common.status', 'Estado')} />
         <Autocomplete value={branchFilter}
           onChange={(id) => setBranch(id == null || id === '' ? 'all' : String(id))}
-          options={[{ id: 'all', name: `${t('common.allFem', 'Todas')} las sucursales` },
+          options={[{ id: 'all', name: t('transfers.lasSucursales', 'Todas las sucursales') },
             ...BRANCHES.map((b) => ({ id: b.name, name: b.name }))]}
           allowClear={false}
           emptyText={t('common.noBranches', 'Sin sucursales')}
           aria-label={t('common.branch', 'Sucursal')} />
-        <span className="muted" style={{ fontSize: 12 }}>{filtered.length} resultado{filtered.length !== 1 ? 's' : ''}</span>
+        <span className="muted" style={{ fontSize: 12 }}>{t('common.results', '{{count}} resultados', { count: filtered.length })}</span>
       </div>
 
       <div className="table-wrap">
@@ -412,10 +413,10 @@ export default function Transfers({ pushToast }) {
             <tr>
               <th>ID</th>
               <th>{t('common.date', 'Fecha')}</th>
-              <th>Origen</th>
-              <th>Destino</th>
+              <th>{t('transfers.origin', 'Origen')}</th>
+              <th>{t('transfers.destino', 'Destino')}</th>
               <th className="hide-tablet">{t('inventory.transfer.carrier', 'Transportista / chofer')}</th>
-              <th className="right hide-tablet">Ítems</th>
+              <th className="right hide-tablet">{t('transfers.items', 'Ítems')}</th>
               <th>{t('common.status', 'Estado')}</th>
               <th>{t('common.actions', 'Acciones')}</th>
             </tr>
@@ -423,22 +424,22 @@ export default function Transfers({ pushToast }) {
           <tbody>
             {filtered.length === 0 ? (
               <tr><td colSpan={8} className="empty">{t('common.noResults', 'Sin resultados')}</td></tr>
-            ) : filtered.map(t => (
-              <tr key={t.id} className="clickable" onClick={() => setSelected(t)}>
-                <td className="mono" style={{ fontWeight: 500 }}>{t.id}</td>
-                <td className="mono muted">{t.date}</td>
-                <td>{t.fromBranch}</td>
-                <td>{t.toBranch}</td>
-                <td className="muted hide-tablet">{t.transporter || '—'}</td>
-                <td className="right mono hide-tablet">{t.items.length}</td>
-                <td><span className={`badge-m3 ${STATUS_CLASS[t.status]}`}>{STATUS_LABEL[t.status]}</span></td>
+            ) : filtered.map((tr) => (
+              <tr key={tr.id} className="clickable" onClick={() => setSelected(tr)}>
+                <td className="mono" style={{ fontWeight: 500 }}>{tr.id}</td>
+                <td className="mono muted">{tr.date}</td>
+                <td>{tr.fromBranch}</td>
+                <td>{tr.toBranch}</td>
+                <td className="muted hide-tablet">{tr.transporter || '—'}</td>
+                <td className="right mono hide-tablet">{tr.items.length}</td>
+                <td><span className={`badge-m3 ${STATUS_CLASS[tr.status]}`}>{STATUS_LABEL[tr.status]}</span></td>
                 <td className="stack-actions">
-                  {t.status === 'draft' && (
-                    <Button size="sm" icon="truck" onClick={e => { e.stopPropagation(); setSelected(t); handleDispatch(t); }}>Despachar
+                  {tr.status === 'draft' && (
+                    <Button size="sm" icon="truck" onClick={e => { e.stopPropagation(); setSelected(tr); handleDispatch(tr); }}>{t('transfers.despachar', 'Despachar')}
                     </Button>
                   )}
-                  {t.status === 'in_transit' && (
-                    <Button size="sm" icon="check" variant="accent" onClick={e => { e.stopPropagation(); setSelected(t); handleReceive(t); }}>Recibir
+                  {tr.status === 'in_transit' && (
+                    <Button size="sm" icon="check" variant="accent" onClick={e => { e.stopPropagation(); setSelected(tr); handleReceive(tr); }}>{t('transfers.recibir', 'Recibir')}
                     </Button>
                   )}
                 </td>

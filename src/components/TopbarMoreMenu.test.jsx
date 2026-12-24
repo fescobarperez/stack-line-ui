@@ -1,13 +1,13 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import '../i18n/index.js';
 import i18n from 'i18next';
 import TopbarMoreMenu from './TopbarMoreMenu.jsx';
 
 /**
- * Menú ⋮ del teléfono: junta lo que no cabe en la barra superior (estado
- * SAT, idioma, tema, ayuda, usuario y cerrar sesión).
+ * Menú ⋮ del teléfono: junta lo que no cabe en la barra superior (aviso
+ * de FEL, idioma, tema, ayuda, usuario y cerrar sesión).
  */
 function montar(props = {}) {
   const acciones = { onToggleLanguage: vi.fn(), onToggleTheme: vi.fn(), onHelp: vi.fn(), onLogout: vi.fn() };
@@ -28,6 +28,16 @@ describe('TopbarMoreMenu', () => {
     expect(screen.getByText('Admin · Central')).toBeInTheDocument();
     expect(screen.getByText('Español')).toBeInTheDocument();
     expect(screen.getByText('Claro')).toBeInTheDocument();
+  });
+
+  it('muestra el aviso de FEL solo si el ERP dice cómo se certifica', () => {
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+    expect(screen.queryByText(/FEL/)).not.toBeInTheDocument();
+    cleanup();
+    montar({ felMode: 'simulado' });
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+    expect(screen.getByText('FEL simulado')).toBeInTheDocument();
   });
 
   it('cada opción ejecuta su acción y cierra el menú', () => {

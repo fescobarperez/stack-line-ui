@@ -60,6 +60,19 @@ describe('Pacientes', () => {
     expect(await screen.findByText('O+')).toBeInTheDocument();
   });
 
+  it('lo registrado de noche sale con el día de Guatemala, y el nacimiento no se corre', async () => {
+    // 20:30 del 30/10 en Guatemala: en UTC ya es 31/10.
+    getPatient.mockResolvedValue({ ...DETALLE,
+      patient: { ...DETALLE.patient, createdAt: '2026-10-31T02:30:00Z' },
+      consents: [{ id: 1, kind: 'datos', granted: true, signedAt: '2026-11-15T02:30:00Z' }] });
+    montar();
+    fireEvent.click(await screen.findByText('Ana López'));
+    expect(await screen.findByText('30/10/2026')).toBeInTheDocument();
+    expect(screen.getByText('01/02/2015')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Consentimientos/ }));
+    expect(await screen.findByText('14/11/2026')).toBeInTheDocument();
+  });
+
   it('abre el expediente aunque el backend omita las listas vacías', async () => {
     // Micronaut Serde no manda las listas vacías: llegan sin guardians, consents…
     const sinListas = { ...DETALLE, clinical: { bloodType: 'O+' } };

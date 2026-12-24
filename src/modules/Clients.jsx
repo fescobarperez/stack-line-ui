@@ -1,5 +1,6 @@
 // Stackline — Módulo de Clientes (CRM básico)
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
@@ -17,11 +18,12 @@ import { moduleEnabled } from '../lib/modules.js';
 import { hasPerm } from '../lib/patients.js';
 import { sessionUser } from '../api/auth.js';
 import { lookupPatients } from '../api/salud.js';
+import i18n from 'i18next';
 
-const TYPE_LABEL = { CF: 'CF', minorista: 'Minorista', mayorista: 'Mayorista', exento: 'Exento' };
-const STATUS_LABEL = { active: 'Activo', inactive: 'Inactivo', blocked: 'Bloqueado' };
+const TYPE_LABEL = { CF: 'CF', get minorista() { return i18n.t('clients.minorista', 'Minorista'); }, get mayorista() { return i18n.t('clients.mayorista', 'Mayorista'); }, get exento() { return i18n.t('clients.exento', 'Exento'); } };
+const STATUS_LABEL = { get active() { return i18n.t('common.active', 'Activo'); }, get inactive() { return i18n.t('common.inactive', 'Inactivo'); }, get blocked() { return i18n.t('clients.bloqueado', 'Bloqueado'); } };
 const STATUS_CLASS = { active: 'success', inactive: 'neutral', blocked: 'danger' };
-const METHOD_LABEL = { efectivo: 'Efectivo', transferencia: 'Transferencia', cheque: 'Cheque', tarjeta: 'Tarjeta' };
+const METHOD_LABEL = { get efectivo() { return i18n.t('clients.efectivo', 'Efectivo'); }, get transferencia() { return i18n.t('clients.transferencia', 'Transferencia'); }, get cheque() { return i18n.t('clients.cheque', 'Cheque'); }, get tarjeta() { return i18n.t('clients.tarjeta', 'Tarjeta'); } };
 
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 function initials(name) {
@@ -88,7 +90,7 @@ export function ClientForm({ initial = {}, onSave, onCancel }) {
             onChange={(id) => set('clientType', id == null ? '' : String(id))}
             options={[{ id: 'CF', name: t('clients.form.types.cf', 'CF (Consumidor Final)') }, { id: 'minorista', name: t('clients.form.types.retail', 'Minorista') }, { id: 'mayorista', name: t('clients.form.types.wholesale', 'Mayorista') }, { id: 'exento', name: t('clients.form.types.exempt', 'Exento de IVA') }]}
             allowClear={false}
-            emptyText="Sin coincidencias"
+            emptyText={t('common.noMatches', 'Sin coincidencias')}
             aria-label={t('clients.form.clientType','Tipo de cliente')} />
         </div>
         <div className="field span-2">
@@ -163,7 +165,7 @@ function PaymentModal({ client, onSave, onClose }) {
                 onChange={(id) => set('paymentMethod', id == null ? '' : String(id))}
                 options={[{ id: 'efectivo', name: t('clients.payment.methods.cash', 'Efectivo') }, { id: 'transferencia', name: t('clients.payment.methods.transfer', 'Transferencia') }, { id: 'cheque', name: t('clients.payment.methods.check', 'Cheque') }, { id: 'tarjeta', name: t('clients.payment.methods.card', 'Tarjeta') }]}
                 allowClear={false}
-                emptyText="Sin coincidencias"
+                emptyText={t('common.noMatches', 'Sin coincidencias')}
                 aria-label={t('clients.payment.method','Método de pago')} />
             </div>
             <div className="field" style={{ marginBottom: 12 }}>
@@ -216,7 +218,7 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
             <Button icon="health" onClick={onConvertPatient}>{t('clients.patient.convert', 'Convertir en paciente')}</Button>
           )}
           {client.balance > 0 && (
-            <Button icon="cash" onClick={onPayment}>{t('clients.payment.title', 'Pago')}
+            <Button icon="cash" onClick={onPayment}>{t('clients.payment.button', 'Pago')}
             </Button>
           )}
           <Button icon="edit" onClick={onEdit}>{t('common.edit', 'Editar')}</Button>
@@ -229,6 +231,7 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
         <div className={`tab ${tab === 'cxc' ? 'active' : ''}`} onClick={() => setTab('cxc')}>
           {t('clients.drawer.tabs.cxc', 'CxC / Pagos')} <span className="count">{clientPayments.length}</span>
         </div>
+        <SlideIndicator />
       </div>
 
       {tab === 'info' && (
@@ -239,12 +242,12 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                 <span className="label"><Icon name="card" size={18} />{t('clients.drawer.availableCredit', 'Crédito disponible')}</span>
                 <span className={`badge-m3 ${usedPct > 90 ? 'danger' : usedPct > 70 ? 'warning' : 'success'}`}>
-                  {usedPct.toFixed(0)}% usado
+                  {usedPct.toFixed(0)}{t('clients.usado', '% usado')}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                 <span className="mono" style={{ fontSize: 22, fontWeight: 400 }}>{fmt(available)}</span>
-                <span className="muted mono" style={{ fontSize: 12 }}>de {fmt(client.creditLimit)}</span>
+                <span className="muted mono" style={{ fontSize: 12 }}>{t('common.of', 'de')} {fmt(client.creditLimit)}</span>
               </div>
               <div style={{ height: 6, background: 'var(--border)', borderRadius: 3, overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: `${usedPct}%`, background: usedPct > 90 ? 'var(--danger)' : usedPct > 70 ? 'var(--warning)' : 'var(--accent)', borderRadius: 3, transition: 'width .3s' }} />
@@ -440,7 +443,7 @@ export default function Clients({ pushToast }) {
       // en cero y esto sí, con lo que parpadeaba un saldo distinto al real.
       await Promise.all([reloadClients(), reloadPayments()]);
       setShowPayment(false);
-      pushToast?.(t('clients.payment.done', `Pago de ${fmt(amount)} registrado`), 'success');
+      pushToast?.(t('clients.payment.done', 'Pago de {{amount}} registrado', { amount: fmt(amount) }), 'success');
     } catch (err) {
       pushToast?.(t('clients.payment.failed', 'No se pudo registrar el pago: ') + err.message, 'danger');
     }
@@ -473,38 +476,39 @@ export default function Clients({ pushToast }) {
           icon="users" tone="pri"
           label={t('clients.kpis.total', 'Total clientes')}
           value={clients.length}
-          foot={<>{clients.filter(c => c.status === 'active').length} {t('common.active', 'activos').toLowerCase()}</>}
+          foot={<>{clients.filter(c => c.status === 'active').length} {t('clients.activePlural', 'Activos').toLowerCase()}</>}
         />
         <StatCard
           icon="card" tone="ter"
           label={t('clients.kpis.balance', 'Saldo CxC total')}
           valueColor={totalBalance > 0 ? 'var(--danger)' : undefined}
           value={fmt(totalBalance)}
-          foot={<>{cxcClients.length} clientes con saldo</>}
+          foot={<>{cxcClients.length} {t('clients.clientesConSaldo', 'clientes con saldo')}</>}
         />
         <StatCard
           icon="chart" tone="sec"
-          label="Crédito otorgado"
+          label={t('clients.creditoOtorgado', 'Crédito otorgado')}
           value={fmt(totalCreditLimit)}
-          foot={<>Entre {clients.filter(c => c.creditLimit > 0).length} clientes</>}
+          foot={<>{t('clients.entre', 'Entre')} {clients.filter(c => c.creditLimit > 0).length} {t('clients.clientes', 'clientes')}</>}
         />
         <StatCard
           icon="alert" tone="err"
-          label="Clientes bloqueados"
+          label={t('clients.clientesBloqueados', 'Clientes bloqueados')}
           valueColor={clients.filter(c => c.status === 'blocked').length > 0 ? 'var(--danger)' : undefined}
           value={clients.filter(c => c.status === 'blocked').length}
-          foot={<>{clients.filter(c => c.status === 'inactive').length} {t('common.inactive', 'inactivos').toLowerCase()}</>}
+          foot={<>{clients.filter(c => c.status === 'inactive').length} {t('clients.inactivePlural', 'Inactivos').toLowerCase()}</>}
         />
       </div>
 
       {/* Tabs */}
       <div className="tabs">
         <div className={`tab ${tab === 'lista' ? 'active' : ''}`} onClick={() => setTab('lista')}>
-          Lista de clientes <span className="count">{clients.length}</span>
+          {t('clients.listaDeClientes', 'Lista de clientes')} <span className="count">{clients.length}</span>
         </div>
         <div className={`tab ${tab === 'cxc' ? 'active' : ''}`} onClick={() => setTab('cxc')}>
-          Cuentas por cobrar <span className="count">{cxcClients.length}</span>
+          {t('clients.cuentasPorCobrar', 'Cuentas por cobrar')} <span className="count">{cxcClients.length}</span>
         </div>
+        <SlideIndicator />
       </div>
 
       {tab === 'lista' && (
@@ -522,17 +526,17 @@ export default function Clients({ pushToast }) {
             </div>
             <Autocomplete value={typeFilter}
               onChange={(id) => setTypeFilter(id == null || id === '' ? 'all' : String(id))}
-              options={[{ id: 'all', name: 'Todos los tipos' }, { id: 'CF', name: 'CF' }, { id: 'minorista', name: 'Minorista' }, { id: 'mayorista', name: 'Mayorista' }, { id: 'exento', name: 'Exento' }]}
+              options={[{ id: 'all', name: t('clients.todosLosTipos', 'Todos los tipos') }, { id: 'CF', name: 'CF' }, { id: 'minorista', name: t('clients.minorista', 'Minorista') }, { id: 'mayorista', name: t('clients.mayorista', 'Mayorista') }, { id: 'exento', name: t('clients.exento', 'Exento') }]}
               allowClear={false}
-              emptyText="Sin coincidencias"
-              aria-label="Tipo de cliente" />
+              emptyText={t('common.noMatches', 'Sin coincidencias')}
+              aria-label={t('clients.form.type', 'Tipo de cliente')} />
             <Autocomplete value={statusFilter}
               onChange={(id) => setStatusFilter(id == null || id === '' ? 'all' : String(id))}
-              options={[{ id: 'all', name: 'Todos los estados' }, { id: 'active', name: t('common.active', 'Activos') }, { id: 'inactive', name: t('common.inactive', 'Inactivos') }, { id: 'blocked', name: 'Bloqueados' }]}
+              options={[{ id: 'all', name: t('clients.todosLosEstados', 'Todos los estados') }, { id: 'active', name: t('clients.activePlural', 'Activos') }, { id: 'inactive', name: t('clients.inactivePlural', 'Inactivos') }, { id: 'blocked', name: t('clients.bloqueados', 'Bloqueados') }]}
               allowClear={false}
-              emptyText="Sin coincidencias"
-              aria-label="Estado" />
-            <span className="muted" style={{ fontSize: 12 }}>{filtered.length} resultado{filtered.length !== 1 ? 's' : ''}</span>
+              emptyText={t('common.noMatches', 'Sin coincidencias')}
+              aria-label={t('common.status', 'Estado')} />
+            <span className="muted" style={{ fontSize: 12 }}>{t('common.results', '{{count}} resultados', { count: filtered.length })}</span>
           </div>
 
           <div className="table-wrap">
@@ -555,9 +559,9 @@ export default function Clients({ pushToast }) {
                 { key: 'nit', header: 'NIT', mono: true, sortable: true, card: 'subtitle' },
                 { key: 'clientType', header: t('common.type', 'Tipo'), sortable: true, hideOnTablet: true,
                   render: (c) => <span className="badge-m3 neutral">{TYPE_LABEL[c.clientType]}</span> },
-                { key: 'contact', header: 'Contacto', hideOnTablet: true,
+                { key: 'contact', header: t('clients.contacto', 'Contacto'), hideOnTablet: true,
                   render: (c) => <span className="muted">{c.phone || c.email || '—'}</span> },
-                { key: 'creditLimit', header: 'Límite crédito', align: 'right', sortable: true, hideOnTablet: true,
+                { key: 'creditLimit', header: t('clients.limiteCredito', 'Límite crédito'), align: 'right', sortable: true, hideOnTablet: true,
                   render: (c) => <span className="num">{c.creditLimit > 0 ? fmt(c.creditLimit) : '—'}</span> },
                 { key: 'balance', header: t('clients.drawer.labels.pendingBalance', 'Saldo pendiente'),
                   align: 'right', sortable: true, card: 'amount',
@@ -600,13 +604,13 @@ export default function Clients({ pushToast }) {
               ) },
             { key: 'clientType', header: t('common.type', 'Tipo'), sortable: true, hideOnTablet: true,
               render: (c) => <span className="badge-m3 neutral">{TYPE_LABEL[c.clientType]}</span> },
-            { key: 'creditLimit', header: 'Límite crédito', align: 'right', sortable: true,
+            { key: 'creditLimit', header: t('clients.limiteCredito', 'Límite crédito'), align: 'right', sortable: true,
               render: (c) => <span className="num">{c.creditLimit > 0 ? fmt(c.creditLimit) : '—'}</span> },
             { key: 'balance', header: t('clients.drawer.labels.pendingBalance', 'Saldo pendiente'),
               align: 'right', sortable: true,
               card: 'amount',
               render: (c) => <span className="num" style={{ color: 'var(--danger)' }}>{fmt(c.balance)}</span> },
-            { key: 'pct', header: '% utilizado', align: 'right', card: 'badge',
+            { key: 'pct', header: t('clients.utilizado', '% utilizado'), align: 'right', card: 'badge',
               sortValue: (c) => (c.creditLimit > 0 ? c.balance / c.creditLimit : 0),
               render: (c) => {
                 const pct = c.creditLimit > 0 ? (c.balance / c.creditLimit * 100) : 0;
@@ -616,14 +620,14 @@ export default function Clients({ pushToast }) {
                   </span>
                 );
               } },
-            { key: 'paymentTerms', header: 'Plazo', sortable: true, hideOnTablet: true,
-              render: (c) => <span className="muted">{c.paymentTerms > 0 ? `${c.paymentTerms} días` : 'Contado'}</span> },
+            { key: 'paymentTerms', header: t('clients.plazo', 'Plazo'), sortable: true, hideOnTablet: true,
+              render: (c) => <span className="muted">{c.paymentTerms > 0 ? t('clients.dias', '{{paymentTerms}} días', { paymentTerms: c.paymentTerms }) : t('clients.cashTerm', 'Contado')}</span> },
           ]}
           rows={cxcClients}
           rowKey={(c) => c.id}
           pageSize={15}
           onRowClick={(c) => { setSelected(c); setEditing(false); }}
-          empty="No hay cuentas por cobrar pendientes"
+          empty={t('clients.noReceivables', 'No hay cuentas por cobrar pendientes')}
           emptyIcon="check"
           totals={{ balance: <span className="num">{fmt(cxcClients.reduce((a, c) => a + Number(c.balance || 0), 0))}</span> }}
           actions={(c) => (
@@ -662,7 +666,7 @@ export default function Clients({ pushToast }) {
         <div className="drawer-overlay">
           <div className="drawer">
             <div className="drawer-head">
-              <div className="drawer-title">{t('inventory.editProduct', 'Editar cliente')}</div>
+              <div className="drawer-title">{t('clients.editClient', 'Editar cliente')}</div>
               <button className="icon-btn" onClick={() => setEditing(false)}><Icon name="x" /></button>
             </div>
             <ClientForm

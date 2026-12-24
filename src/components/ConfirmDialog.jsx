@@ -7,6 +7,7 @@
 //
 // Requiere envolver la app con <ConfirmProvider> (ver main.jsx).
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import Icon from './Icon.jsx';
 import Button from './Button.jsx';
 
@@ -44,15 +45,16 @@ export function useConfirm() {
 }
 
 export function ConfirmDialog({
-  title = '¿Confirmar acción?',
+  title,
   message,
-  confirmLabel = 'Confirmar',
-  cancelLabel = 'Cancelar',
+  confirmLabel,
+  cancelLabel,
   danger = false,
   icon,
   onConfirm,
   onCancel,
 }) {
+  const { t } = useTranslation();
   useEffect(() => {
     const handler = (e) => {
       if (e.key === 'Escape') onCancel();
@@ -71,13 +73,13 @@ export function ConfirmDialog({
           <div className={`confirm-icon${danger ? ' danger' : ''}`}>
             <Icon name={iconName} size={24} />
           </div>
-          <h3 className="confirm-title">{title}</h3>
+          <h3 className="confirm-title">{title ?? t('confirm.title', '¿Confirmar acción?')}</h3>
         </div>
         {message && <div className="confirm-message">{message}</div>}
         <div className="confirm-actions">
-          <Button variant="ghost" onClick={onCancel}>{cancelLabel}</Button>
+          <Button variant="ghost" onClick={onCancel}>{cancelLabel ?? t('common.cancel', 'Cancelar')}</Button>
           <Button variant={danger ? 'error' : 'accent'} onClick={onConfirm} autoFocus>
-            {confirmLabel}
+            {confirmLabel ?? t('common.confirm', 'Confirmar')}
           </Button>
         </div>
       </div>

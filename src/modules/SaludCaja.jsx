@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Button from '../components/Button.jsx';
+import Switch from '../components/Switch.jsx';
 import Icon from '../components/Icon.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -418,11 +419,9 @@ export default function SaludCaja({ pushToast }) {
                 )}
                 {account.credits?.length > 0 && total > 0 && (
                   <div className="field-group span-2 caja-credit">
-                    <label className="salud-check">
-                      <input type="checkbox" checked={Boolean(form.useCredit)}
-                        onChange={(e) => setForm((f) => ({ ...f, useCredit: e.target.checked, creditAmount: '' }))} />
+                    <Switch checked={form.useCredit} onChange={(v) => setForm((f) => ({ ...f, useCredit: v, creditAmount: '' }))}>
                       {t('cajaClinica.useCredit', 'Pagar con saldo a favor')}
-                    </label>
+                    </Switch>
                     <ul className="caja-credit-list body-small muted">
                       {account.credits.map((c) => (
                         <li key={c.patientId}>{t('cajaClinica.creditOf', '{{patient}} tiene {{amount}} a favor', { patient: c.patientName, amount: Q(c.balance) })}</li>

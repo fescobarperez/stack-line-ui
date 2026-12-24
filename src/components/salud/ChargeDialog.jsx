@@ -4,7 +4,9 @@
 // motivo. Si la cita ya está cobrada, muestra el cobro y permite anularlo.
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import SlideIndicator from '../SlideIndicator.jsx';
 import Button from '../Button.jsx';
+import Switch from '../Switch.jsx';
 import Icon from '../Icon.jsx';
 import { chargeAppointment, getChargeOptions, voidCharge } from '../../api/salud.js';
 import {
@@ -143,11 +145,12 @@ export default function ChargeDialog({ appointmentId, canVoid = false, canCourte
                 </>
               ) : (
                 <>
-                  <div className="ag-segment" role="radiogroup" aria-label={t('caja.howTo', 'Cómo se cobra')}>
+                  <div className="slide-seg" role="radiogroup" aria-label={t('caja.howTo', 'Cómo se cobra')}>
                     {modos.map((m) => (
                       <button key={m.id} type="button" role="radio" aria-checked={f.mode === m.id}
                         className={`chip${f.mode === m.id ? ' active' : ''}`} onClick={() => set('mode', m.id)}>{m.label}</button>
                     ))}
+                    <SlideIndicator />
                   </div>
 
                   {f.mode === 'paquete' && (
@@ -178,21 +181,21 @@ export default function ChargeDialog({ appointmentId, canVoid = false, canCourte
                           onChange={(e) => set('discount', e.target.value)} aria-label={t('caja.discount', 'Descuento')} />
                       </div>
                       {Number(opts.creditBalance) > 0 && (
-                        <label className="salud-check span-2">
-                          <input type="checkbox" checked={f.useCredit} onChange={(e) => set('useCredit', e.target.checked)} />
+                        <Switch className="span-2" checked={f.useCredit} onChange={(v) => set('useCredit', v)}>
                           {t('caja.useCredit', 'Usar el anticipo ({{q}} disponible)', { q: Q(opts.creditBalance) })}
-                        </label>
+                        </Switch>
                       )}
                       {r?.cash > 0 && (
                         <div className="field-group span-2">
                           <span className="field-label">{t('caja.paymentMethod', 'Forma de pago')}</span>
-                          <div className="ag-segment" role="radiogroup" aria-label={t('caja.paymentMethod', 'Forma de pago')}>
+                          <div className="slide-seg" role="radiogroup" aria-label={t('caja.paymentMethod', 'Forma de pago')}>
                             {PAYMENT_METHODS.map((p) => (
                               <button key={p.id} type="button" role="radio" aria-checked={f.paymentMethod === p.id}
                                 className={`chip${f.paymentMethod === p.id ? ' active' : ''}`} onClick={() => set('paymentMethod', p.id)}>
                                 {t(`caja.pay.${p.id}`, p.label)}
                               </button>
                             ))}
+                            <SlideIndicator />
                           </div>
                         </div>
                       )}

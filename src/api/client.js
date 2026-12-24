@@ -3,6 +3,7 @@
 // por ruta a través del registro de microservicios (services.js).
 import { resolveBaseUrl } from './services.js';
 import { inicioPeticion, finPeticion, estaExenta } from './loading.js';
+import i18n from 'i18next';
 
 const TOKEN_KEY = 'maya_token';
 const LOGIN_PATH = '/api/auth/login';
@@ -92,11 +93,11 @@ async function request(path, {
     const service = resolveBaseUrl(path) || 'mismo origen';
     if (error?.name === 'AbortError') {
       if (signal?.aborted) {
-        throw new ApiError(0, 'La solicitud fue cancelada.');
+        throw new ApiError(0, i18n.t('api.laSolicitudFueCancelada', 'La solicitud fue cancelada.'));
       }
-      throw new ApiError(0, `La solicitud a ${service} tardó más de ${Math.round(timeoutMs / 1000)} segundos.`);
+      throw new ApiError(0, i18n.t('api.laSolicitudATardoMasDe', 'La solicitud a {{service}} tardó más de {{valor}} segundos.', { service, valor: Math.round(timeoutMs / 1000) }));
     }
-    throw new ApiError(0, `No se pudo conectar con ${service}. Verifica que el backend esté activo.`);
+    throw new ApiError(0, i18n.t('api.noSePudoConectarConVerifica', 'No se pudo conectar con {{service}}. Verifica que el backend esté activo.', { service }));
   } finally {
     window.clearTimeout(timeout);
     signal?.removeEventListener('abort', relayAbort);

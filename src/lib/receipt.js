@@ -7,6 +7,7 @@
 //
 // Se imprime en una ventana aparte con solo este contenido — mismo patrón que
 // las boletas de Payroll — para no mandar la aplicación entera a la impresora.
+import i18n from 'i18next';
 import { markReceiptPrinted } from '../api/receivables.js';
 import { sessionCompany } from '../api/auth.js';
 
@@ -57,7 +58,7 @@ const esc = (v) => String(v ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>':
 export function printReceipt(payment, company) {
   const co = company || sessionCompany() || {};
   const w = window.open('', '_blank', 'width=720,height=640');
-  if (!w) { alert('Permite las ventanas emergentes para imprimir.'); return; }
+  if (!w) { alert(i18n.t('common.allowPopups', 'Permite las ventanas emergentes para imprimir.')); return; }
 
   const html = `
     <div class="doc">

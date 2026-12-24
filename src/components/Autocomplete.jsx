@@ -8,13 +8,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
+import { useTranslation } from 'react-i18next';
 
 export default function Autocomplete({
   value,                    // id seleccionado
   onChange,                 // (id) => void · '' al limpiar
   options = [],             // [{ id, name }]
-  placeholder = 'Buscar…',
-  emptyText = 'Sin coincidencias',
+  placeholder,
+  emptyText,
   disabled = false,
   // Un campo obligatorio con valor fijo —un enumerado— no debe poder quedarse
   // vacío: ahí la «x» solo ofrece un estado inválido.
@@ -34,6 +35,7 @@ export default function Autocomplete({
   className = '',
   'aria-label': ariaLabel,
 }) {
+  const { t } = useTranslation();
   const [abierto, setAbierto] = useState(false);
   const [consulta, setConsulta] = useState('');
   const [resaltado, setResaltado] = useState(0);
@@ -151,7 +153,7 @@ export default function Autocomplete({
         aria-autocomplete="list"
         aria-label={ariaLabel}
         disabled={disabled}
-        placeholder={seleccionado && !abierto ? seleccionado.name : placeholder}
+        placeholder={seleccionado && !abierto ? seleccionado.name : (placeholder ?? t('autocomplete.search', 'Buscar…'))}
         value={textoVisible}
         onFocus={() => setAbierto(true)}
         onChange={(e) => { setConsulta(e.target.value); setAbierto(true); setResaltado(0); onQueryChange?.(e.target.value); }}
@@ -159,7 +161,7 @@ export default function Autocomplete({
       />
 
       {seleccionado && !disabled && allowClear ? (
-        <button type="button" className="autocomplete-clear" aria-label="Quitar selección"
+        <button type="button" className="autocomplete-clear" aria-label={t('common.quitarSeleccion', 'Quitar selección')}
           onMouseDown={(e) => { e.preventDefault(); onChange(''); cerrar(); }}>
           <Icon name="x" size={14} />
         </button>
@@ -174,7 +176,7 @@ export default function Autocomplete({
           role="listbox"
           style={{ position: 'fixed', ...caja }}
         >
-          {filtradas.length === 0 && <li className="autocomplete-empty">{emptyText}</li>}
+          {filtradas.length === 0 && <li className="autocomplete-empty">{emptyText ?? t('common.noMatches', 'Sin coincidencias')}</li>}
           {filtradas.map((o, i) => (
             <li
               key={o.id}

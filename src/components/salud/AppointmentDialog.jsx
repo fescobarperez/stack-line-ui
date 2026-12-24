@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../Button.jsx';
+import Switch from '../Switch.jsx';
 import Icon from '../Icon.jsx';
 import Autocomplete from '../Autocomplete.jsx';
 import DatePicker from '../DatePicker.jsx';
@@ -181,10 +182,9 @@ export default function AppointmentDialog({ initial = {}, professionals, types, 
               <label className="field-label">{t('agenda.form.reason', 'Motivo')}</label>
               <input className="field-input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
             </div>
-            <label className="salud-check span-2">
-              <input type="checkbox" checked={pending} onChange={(e) => setPending(e.target.checked)} />
+            <Switch className="span-2" checked={pending} onChange={setPending}>
               {t('agenda.form.pending', 'Queda pendiente de confirmar con el paciente')}
-            </label>
+            </Switch>
           </div>
         </div>
         <div className="modal-foot">

@@ -3,6 +3,7 @@ import Button from './Button.jsx';
 import Icon from './Icon.jsx';
 import { startCategoryDiscovery, getCategoryDiscovery, saveCategorySelection } from '../api/supplierIngestion.js';
 import styles from './CategoryScopePicker.module.css';
+import { useTranslation } from 'react-i18next';
 
 const POLL_MS = 2000;
 const MAX_WAIT_MS = 10 * 60 * 1000;
@@ -22,6 +23,7 @@ function IndeterminateCheckbox({ state, onChange, label }) {
 // all descendants recursively. It is not mapped to Stackline's internal categories.
 export default function CategoryScopePicker({ websiteId, onScopeChange, discoverRequested = 0, onDiscoveryPhaseChange,
   initialNodes = null, initialScope = null, initialRunId = null }) {
+  const { t } = useTranslation();
   const [phase, setPhase] = useState('idle'); // idle | discovering | ready | error
   const [nodes, setNodes] = useState([]);
   const [selected, setSelected] = useState(() => new Set());
@@ -132,7 +134,7 @@ export default function CategoryScopePicker({ websiteId, onScopeChange, discover
     let state = { status: 'RUNNING' };
     const statusOf = (value) => String(value?.status || value?.result?.status || '').toUpperCase();
     while (aliveRef.current && statusOf(state) === 'RUNNING') {
-      if (Date.now() > deadline) throw new Error('El descubrimiento de categorías tardó demasiado.');
+      if (Date.now() > deadline) throw new Error(t('catalogImport.elDescubrimientoDeCategoriasTardoDemasiado', 'El descubrimiento de categorías tardó demasiado.'));
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       if (!aliveRef.current) return;
       console.info('[category-discovery] GET status request', { websiteId, runId: discoveryRunId });
@@ -149,7 +151,7 @@ export default function CategoryScopePicker({ websiteId, onScopeChange, discover
       ? state.categories
       : Array.isArray(state.result?.categories) ? state.result.categories : [];
     if (statusOf(state) !== 'COMPLETED' && !categories.length) {
-      throw new Error(state.error || state.result?.error?.message || 'No se pudieron descubrir las categorías.');
+      throw new Error(state.error || state.result?.error?.message || t('catalogImport.noSePudieronDescubrirLasCategorias', 'No se pudieron descubrir las categorías.'));
     }
     if (discoveryStorageKey) window.localStorage.removeItem(discoveryStorageKey);
     setSelected(new Set(categories.map((node) => node.id)));
@@ -169,7 +171,7 @@ export default function CategoryScopePicker({ websiteId, onScopeChange, discover
     try {
       const started = await startCategoryDiscovery(Number(websiteId));
       discoveryRunId = started.runId || started.run_id;
-      if (!discoveryRunId) throw new Error('El backend no devolvió el run_id del descubrimiento.');
+      if (!discoveryRunId) throw new Error(t('catalogImport.elBackendNoDevolvioElRun', 'El backend no devolvió el run_id del descubrimiento.'));
       setActiveRunId(discoveryRunId);
       if (discoveryStorageKey) window.localStorage.setItem(discoveryStorageKey, discoveryRunId);
       await pollDiscovery(discoveryRunId);
@@ -221,12 +223,12 @@ export default function CategoryScopePicker({ websiteId, onScopeChange, discover
         <div className={styles.row} style={{ paddingLeft: depth * 20 }}>
           {kids.length ? (
             <button type="button" className={`${styles.expander} ${open ? styles.open : ''}`}
-              onClick={() => toggleExpanded(node.id)} aria-label={open ? 'Contraer' : 'Expandir'}>
+              onClick={() => toggleExpanded(node.id)} aria-label={open ? t('catalogImport.contraer', 'Contraer') : t('catalogImport.expandir', 'Expandir')}>
               <Icon name="chevronRight" size={14} />
             </button>
           ) : <span className={styles.expanderSpace} />}
           <label className={styles.label}>
-            <IndeterminateCheckbox state={stateOf(node.id)} onChange={() => toggle(node.id)} label={`Incluir ${node.name}`} />
+            <IndeterminateCheckbox state={stateOf(node.id)} onChange={() => toggle(node.id)} label={t('catalogImport.incluir', 'Incluir {{name}}', { name: node.name })} />
             <Icon name={kids.length ? 'folder' : 'box'} size={14} />
             <span>{node.name}</span>
           </label>
@@ -242,21 +244,21 @@ export default function CategoryScopePicker({ websiteId, onScopeChange, discover
     <div className={styles.root}>
       <div className={styles.header}>
         <div>
-          <b>Alcance por categorías</b>
+          <b>{t('catalogImport.alcancePorCategorias', 'Alcance por categorías')}</b>
           <div className="muted body-small">
-            Al ejecutar el crawling se descubren primero las categorías del sitio. Después eliges de cuáles bajar productos.
+            {t('catalogImport.alEjecutarElCrawlingSeDescubren', 'Al ejecutar el crawling se descubren primero las categorías del sitio. Después eliges de cuáles bajar productos.')}
           </div>
         </div>
       </div>
-      {phase === 'discovering' && <div className="muted body-small" role="status">Explorando las categorías del sitio… puede tardar unos minutos la primera vez.</div>}
+      {phase === 'discovering' && <div className="muted body-small" role="status">{t('catalogImport.explorandoLasCategoriasDelSitioPuede', 'Explorando las categorías del sitio… puede tardar unos minutos la primera vez.')}</div>}
       {phase === 'error' && <div className="cfg-hint" role="alert">{error}</div>}
       {phase === 'ready' && (
         <>
           <div className={styles.toolbar}>
-            <span className="badge-m3">Categorías <b>{nodes.length}</b></span>
-            <span className="badge-m3">Seleccionadas <b>{selected.size}</b></span>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setAll(true)}>Seleccionar todas</Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setAll(false)}>Limpiar</Button>
+            <span className="badge-m3">{t('catalogImport.categorias', 'Categorías')} <b>{nodes.length}</b></span>
+            <span className="badge-m3">{t('catalogImport.seleccionadas', 'Seleccionadas')} <b>{selected.size}</b></span>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setAll(true)}>{t('catalogImport.seleccionarTodas', 'Seleccionar todas')}</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setAll(false)}>{t('common.clear', 'Limpiar')}</Button>
           </div>
           <ul role="tree" className={`${styles.list} ${styles.tree}`}>{roots.map((node) => renderNode(node, 0))}</ul>
         </>
