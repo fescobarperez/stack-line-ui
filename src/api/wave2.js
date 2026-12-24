@@ -1,6 +1,7 @@
 // Endpoints del Bloque 5 (resto de Wave 2): CxP, devoluciones, cotizaciones,
 // toma física, UOM, variantes, centros de costo, auditoría y configuración.
 import { api } from './client.js';
+import i18n from 'i18next';
 
 function paged({ page = 0, size = 50 } = {}) {
   return new URLSearchParams({ page: String(page), size: String(size) }).toString();
@@ -15,6 +16,9 @@ export const createSupplierPayment = (data) => api.post('/api/supplier-payments'
 // ── Devoluciones: notas de crédito ────────────────────────────────────
 export const listCreditNotes = (opts) => api.get(`/api/credit-notes?${paged(opts)}`);
 export const getCreditNote = (id) => api.get(`/api/credit-notes/${id}`);
+// Una nota sale siempre de una venta: se busca, se ve qué queda por devolver y se emite.
+export const searchReturnableSales = (q = '') => api.get(`/api/credit-notes/sales${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+export const getReturnableSale = (saleId) => api.get(`/api/credit-notes/sales/${saleId}`);
 export const createCreditNote = (data) => api.post('/api/credit-notes', data);
 export const retryCreditNoteFel = (id, data) => api.put(`/api/credit-notes/${id}/fel`, data || {});
 
@@ -144,7 +148,7 @@ export async function uploadCompanyLogo(file) {
     body: file,
   });
   if (!putRes.ok) {
-    throw new Error(`La subida a S3 falló (HTTP ${putRes.status})`);
+    throw new Error(i18n.t('api.laSubidaAS3FalloHttp', 'La subida a S3 falló (HTTP {{status}})', { status: putRes.status }));
   }
   return presign.publicUrl;
 }

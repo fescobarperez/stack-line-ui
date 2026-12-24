@@ -65,6 +65,7 @@ export const MOVEMENT_TYPES = {
   transfer:            { label: 'Traslado',           icon: 'transfer', variant: 'tertiary' },
   adjustment:          { label: 'Ajuste',             icon: 'edit',     variant: 'warning' },
   return:              { label: 'Devolución',         icon: 'return',   variant: 'info' },
+  return_void:         { label: 'Anulación de devolución', icon: 'receipt', variant: '' },
   project_consumption: { label: 'Consumo de proyecto', icon: 'box',     variant: 'neutral' },
   expiry_writeoff:     { label: 'Baja por vencimiento', icon: 'trash',  variant: 'danger' },
   relocation:          { label: 'Reabastecimiento',   icon: 'transfer', variant: 'tertiary' },

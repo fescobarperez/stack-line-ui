@@ -1,6 +1,7 @@
 // Stackline — Cuentas por Cobrar (CxC) · antigüedad de saldos
 // Data-driven: /api/receivables/aging (hook useAging) + /api/payments (usePayments).
 import React, { useState, useEffect } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
@@ -8,10 +9,13 @@ import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import { useAging, usePayments, useBankAccounts } from '../hooks/useOperations.js';
 import { useAccounts } from '../hooks/useAccounting.js';
+import { aceptaPartidas } from '../lib/accountTree.js';
 import { createPayment } from '../api/receivables.js';
 import { printReceipt } from '../lib/receipt.js';
+import { etiquetaMetodoPago } from '../lib/pagos.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
+import i18n from 'i18next';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const BUCKET_ORDER = ['current', '1-30', '31-60', '61-90', '90+'];
@@ -20,15 +24,15 @@ const BUCKET_ORDER = ['current', '1-30', '31-60', '61-90', '90+'];
 const NEEDS_BANK = new Set(['transferencia', 'deposito']);
 // Efectivo y cheque entran a una cuenta de caja (detalle, saldo débito).
 const CASH_METHODS = new Set(['efectivo', 'cheque']);
-const isCashAccount = (a) => a.allowsEntries && a.normalBalance === 'debit';
+const isCashAccount = (a) => aceptaPartidas(a) && a.normalBalance === 'debit';
 const BUCKET_CLASS = { current: 'success', '1-30': 'warning', '31-60': 'warning', '61-90': 'danger', '90+': 'danger' };
-const BUCKET_LABEL = { current: 'Por vencer', '1-30': '1–30 días', '31-60': '31–60 días', '61-90': '61–90 días', '90+': '90+ días' };
+const BUCKET_LABEL = { get current() { return i18n.t('cxc.porVencer', 'Por vencer'); }, get '1-30'() { return i18n.t('cxc.n130Dias', '1–30 días'); }, get '31-60'() { return i18n.t('cxc.n3160Dias', '31–60 días'); }, get '61-90'() { return i18n.t('cxc.n6190Dias', '61–90 días'); }, get '90+'() { return i18n.t('cxc.n90Dias', '90+ días'); } };
 // Icono de la tarjeta de cada rango: su color sube con la gravedad (al día → ámbar → naranja).
 const BUCKET_ICON = { current: 'check', '1-30': 'clock', '31-60': 'clock', '61-90': 'alert', '90+': 'alert' };
-const STATUS_LABEL = { open: 'Abierta', partial: 'Parcial', overdue: 'Vencida' };
+const STATUS_LABEL = { get open() { return i18n.t('cxc.abierta', 'Abierta'); }, get partial() { return i18n.t('cxc.parcial', 'Parcial'); }, get overdue() { return i18n.t('cxc.vencida', 'Vencida'); } };
 const STATUS_CLASS = { open: 'info', partial: 'warning', overdue: 'danger' };
 
-const invStatus = (i) => (i.daysOverdue > 0 ? 'overdue' : Number(i.paid) > 0 ? 'partial' : 'open');
+const invStatus = (i) => (i.daysOverdue > 0 ? 'overdue' : Number(i.paid) > 0 || Number(i.credited) > 0 ? 'partial' : 'open');
 
 export default function CxC({ pushToast }) {
   const { t } = useTranslation();
@@ -65,7 +69,7 @@ export default function CxC({ pushToast }) {
 
   async function submitPayment() {
     const amt = parseFloat(payForm.amount);
-    if (!amt || amt <= 0) { pushToast('Ingresa un monto válido', 'danger'); return; }
+    if (!amt || amt <= 0) { pushToast(t('cxc.ingresaUnMontoValido', 'Ingresa un monto válido'), 'danger'); return; }
     try {
       await createPayment({
         clientId: payModal.clientId, saleId: payModal.saleId, amount: amt,
@@ -75,11 +79,11 @@ export default function CxC({ pushToast }) {
         paymentDate: hoyISO(),
       });
       await Promise.all([reloadAging(), reloadPayments()]);
-      pushToast(`Abono de ${Q(amt)} registrado`, 'success');
+      pushToast(t('cxc.abonoDeRegistrado', 'Abono de {{amt}} registrado', { amt: Q(amt) }), 'success');
       setPayModal(null);
       setPayForm({ amount: '', method: 'efectivo', reference: '', bankAccountId: '', cashAccountId: '' });
     } catch (err) {
-      pushToast('No se pudo registrar el abono: ' + err.message, 'danger');
+      pushToast(t('cxc.noSePudoRegistrarElAbono', 'No se pudo registrar el abono:') + ' ' + err.message, 'danger');
     }
   }
 
@@ -89,7 +93,7 @@ export default function CxC({ pushToast }) {
         <div>
           <h1 className="page-title">{t('cxc.title', 'Cuentas por Cobrar')}</h1>
           <div className="page-subtitle">
-            Cartera de crédito · antigüedad · cobros
+            {t('cxc.carteraDeCreditoAntiguedadCobros', 'Cartera de crédito · antigüedad · cobros')}
             {source === 'mock' && <span className="badge-m3" style={{ marginLeft: 8 }}>demo</span>}
           </div>
         </div>
@@ -99,30 +103,30 @@ export default function CxC({ pushToast }) {
       <div className="stat-grid">
         <StatCard
           icon="card" tone="pri"
-          label="Total CxC"
+          label={t('cxc.totalCxc', 'Total CxC')}
           value={Q(aging.totalReceivable)}
-          foot={<>{aging.openCount} documentos abiertos</>}
+          foot={<>{aging.openCount} {t('cxc.documentosAbiertos', 'documentos abiertos')}</>}
         />
         <StatCard
           icon="alert" tone="ter"
-          label="Cartera vencida"
+          label={t('cxc.carteraVencida', 'Cartera vencida')}
           valueColor={'var(--danger)'}
           value={Q(aging.overdue)}
-          foot="Saldo con plazo expirado"
+          foot={t('cxc.saldoConPlazoExpirado', 'Saldo con plazo expirado')}
         />
         <StatCard
           icon="clock" tone="sec"
-          label="Crítico (+60 días)"
+          label={t('cxc.critico60Dias', 'Crítico (+60 días)')}
           valueColor={aging.criticalCount > 0 ? 'var(--danger)' : undefined}
           value={aging.criticalCount}
-          foot="Documentos en riesgo"
+          foot={t('cxc.documentosEnRiesgo', 'Documentos en riesgo')}
         />
         <StatCard
           icon="cash" tone="err"
-          label="Cobrado"
+          label={t('cxc.cobrado', 'Cobrado')}
           valueColor={'var(--success)'}
           value={Q(cobrado)}
-          foot="Abonos registrados"
+          foot={t('cxc.abonosRegistrados', 'Abonos registrados')}
         />
         {/* Los anticipos NO se restan del total: uno es lo que te deben, el otro
             dinero del cliente que tienes. Netearlos en un solo número escondería
@@ -130,17 +134,18 @@ export default function CxC({ pushToast }) {
             de Clientes; se muestra al pie para que se vea de dónde sale. */}
         <StatCard
           icon="card" tone="sec"
-          label="Anticipos a cuenta"
+          label={t('cxc.saldosAFavor', 'Anticipos y saldos a favor')}
           value={Q(aging.unapplied)}
-          foot={<>Neto por cobrar {Q(aging.netReceivable)}</>}
+          foot={<>{t('cxc.netoPorCobrar', 'Neto por cobrar')} {Q(aging.netReceivable)}</>}
         />
       </div>
 
       {/* Tabs */}
       <div className="tabs">
-        {[['aging', 'Antigüedad por cliente'], ['invoices', 'Documentos'], ['payments', 'Cobros registrados']].map(([id, label]) => (
+        {[['aging', t('cxc.antiguedadPorCliente', 'Antigüedad por cliente')], ['invoices', t('cxc.documentos', 'Documentos')], ['payments', t('cxc.cobrosRegistrados', 'Cobros registrados')]].map(([id, label]) => (
           <button key={id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>{label}</button>
         ))}
+        <SlideIndicator />
       </div>
 
       {tab === 'aging' && (
@@ -148,14 +153,14 @@ export default function CxC({ pushToast }) {
           <div className="aging-buckets">
             {BUCKET_ORDER.map((b) => (
               <StatCard key={b} icon={BUCKET_ICON[b]} label={BUCKET_LABEL[b]}
-                value={Q(summary[b]?.total || 0)} foot={`${summary[b]?.count || 0} doc.`} />
+                value={Q(summary[b]?.total || 0)} foot={t('cxc.doc', '{{valor}} doc.', { valor: summary[b]?.count || 0 })} />
             ))}
           </div>
 
           <DataTable
             rowKey={(row) => row.clientId}
             rows={clientAging}
-            empty="Sin saldos por cobrar"
+            empty={t('cxc.noBalances', 'Sin saldos por cobrar')}
             emptyIcon="card"
             columns={[
               { key: 'clientName', header: t('common.client', 'Cliente'), card: 'title', render: (row) => <span style={{ fontWeight: 500 }}>{row.clientName}</span> },
@@ -166,7 +171,15 @@ export default function CxC({ pushToast }) {
                   : <span className="muted">—</span>),
               })),
               { key: 'total', header: t('common.total', 'Total'), align: 'right', card: 'amount',
-                render: (row) => <span style={{ fontWeight: 500 }}>{Q(row.total)}</span> },
+                render: (row) => (
+                  <>
+                    <span style={{ fontWeight: 500 }}>{Q(row.total)}</span>
+                    {/* Sin esto la fila no suma: el total ya trae restado lo que el cliente tiene a favor. */}
+                    {Number(row.unapplied) > 0 && Object.keys(row.buckets || {}).length > 0 && (
+                      <div className="body-small muted">{t('cxc.menosAFavor', '−{{monto}} a favor', { monto: Q(row.unapplied) })}</div>
+                    )}
+                  </>
+                ) },
             ]}
           />
         </>
@@ -184,23 +197,25 @@ export default function CxC({ pushToast }) {
           <DataTable
             rowKey={(inv) => inv.saleId}
             rows={filtered}
-            empty="Sin documentos"
+            empty={t('cxc.sinDocumentos', 'Sin documentos')}
             emptyIcon="receipt"
             columns={[
-              { key: 'docNumber', header: 'Documento', mono: true, card: 'title', sortable: true },
+              { key: 'docNumber', header: t('cxc.documento', 'Documento'), mono: true, card: 'title', sortable: true },
               { key: 'clientName', header: t('common.client', 'Cliente'), card: 'subtitle', sortable: true },
               { key: 'saleDate', header: t('common.date', 'Fecha'), className: 'muted', hideOnTablet: true, sortable: true },
-              { key: 'dueDate', header: 'Vencimiento', sortable: true, hideOnTablet: true,
+              { key: 'dueDate', header: t('cxc.vencimiento', 'Vencimiento'), sortable: true, hideOnTablet: true,
                 render: (inv) => <span style={{ color: inv.daysOverdue > 0 ? 'var(--danger)' : 'inherit' }}>{inv.dueDate}</span> },
               { key: 'amount', header: t('common.amount', 'Monto'), align: 'right', hideOnTablet: true, render: (inv) => Q(inv.amount) },
-              { key: 'outstanding', header: 'Pendiente', align: 'right', card: 'amount', sortable: true,
+              { key: 'credited', header: t('cxc.notasCredito', 'Notas de crédito'), align: 'right', hideOnTablet: true, hideOnLaptop: true,
+                render: (inv) => (Number(inv.credited) > 0 ? `−${Q(inv.credited)}` : '—') },
+              { key: 'outstanding', header: t('common.pending', 'Pendiente'), align: 'right', card: 'amount', sortable: true,
                 render: (inv) => <span style={{ fontWeight: 500 }}>{Q(inv.outstanding)}</span> },
-              { key: 'bucket', header: 'Antigüedad', hideOnTablet: true,
-                render: (inv) => <span className={`badge-m3 ${BUCKET_CLASS[inv.bucket]}`}>{inv.bucket === 'current' ? 'Al día' : `${inv.bucket} días`}</span> },
+              { key: 'bucket', header: t('cxc.antiguedad', 'Antigüedad'), hideOnTablet: true,
+                render: (inv) => <span className={`badge-m3 ${BUCKET_CLASS[inv.bucket]}`}>{inv.bucket === 'current' ? t('cxc.alDia', 'Al día') : t('cxc.dias', '{{bucket}} días', { bucket: inv.bucket })}</span> },
               { key: 'status', header: t('common.status', 'Estado'), card: 'badge',
                 render: (inv) => { const st = invStatus(inv); return <span className={`badge-m3 ${STATUS_CLASS[st]}`}>{STATUS_LABEL[st]}</span>; } },
             ]}
-            actions={(inv) => <Button size="sm" onClick={() => setPayModal(inv)}>Cobrar</Button>}
+            actions={(inv) => <Button size="sm" onClick={() => setPayModal(inv)}>{t('cxc.cobrar', 'Cobrar')}</Button>}
           />
         </>
       )}
@@ -209,14 +224,14 @@ export default function CxC({ pushToast }) {
         <DataTable
           rowKey={(p) => p.id}
           rows={payments}
-          empty="Sin cobros registrados"
+          empty={t('cxc.noPayments', 'Sin cobros registrados')}
           emptyIcon="cash"
           columns={[
             { key: 'receiptNumber', header: t('cxc.receipt', 'Recibo'), mono: true, card: 'title', render: (p) => p.receiptNumber || '—' },
             { key: 'clientName', header: t('common.client', 'Cliente'), card: 'subtitle', render: (p) => p.clientName || p.clientId },
             { key: 'paymentDate', header: t('common.date', 'Fecha'), mono: true, render: (p) => p.paymentDate || p.date },
-            { key: 'method', header: 'Método', card: 'badge', render: (p) => <span className="badge-m3">{p.method || p.paymentMethod}</span> },
-            { key: 'reference', header: 'Referencia', className: 'muted', hideOnTablet: true, render: (p) => p.reference || '—' },
+            { key: 'method', header: t('cxc.metodo', 'Método'), card: 'badge', render: (p) => <span className="badge-m3">{etiquetaMetodoPago(p.method || p.paymentMethod, t)}</span> },
+            { key: 'reference', header: t('common.reference', 'Referencia'), className: 'muted', hideOnTablet: true, render: (p) => p.reference || '—' },
             { key: 'amount', header: t('common.amount', 'Monto'), align: 'right', card: 'amount',
               render: (p) => <span style={{ fontWeight: 500 }}>{Q(p.amount)}</span> },
           ]}
@@ -237,66 +252,66 @@ export default function CxC({ pushToast }) {
         <div className="modal-overlay" onClick={() => setPayModal(null)}>
           <div className="modal" style={{ width: 420 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>Registrar cobro · {payModal.docNumber}</h3>
+              <h3>{t('cxc.registrarCobro', 'Registrar cobro ·')} {payModal.docNumber}</h3>
               <button className="icon-btn" onClick={() => setPayModal(null)}><Icon name="x" /></button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="muted" style={{ fontSize: 12 }}>
-                {payModal.clientName} · pendiente <strong>{Q(payModal.outstanding)}</strong>
+                {payModal.clientName} {t('cxc.pendiente', '· pendiente')} <strong>{Q(payModal.outstanding)}</strong>
               </div>
               <div className="field">
-                <label>Monto del abono</label>
+                <label>{t('cxc.montoDelAbono', 'Monto del abono')}</label>
                 <input type="number" min="0" step="0.01" placeholder="0.00" value={payForm.amount}
                   onChange={(e) => setPayForm((f) => ({ ...f, amount: e.target.value }))} autoFocus />
               </div>
               <div className="field">
-                <label>Método</label>
+                <label>{t('cxc.metodo', 'Método')}</label>
                 <Autocomplete value={payForm.method}
                   onChange={(id) => setPayForm((f) => ({ ...f, method: id == null ? '' : String(id) }))}
-                  options={[{ id: 'efectivo', name: 'Efectivo' }, { id: 'transferencia', name: 'Transferencia' }, { id: 'deposito', name: 'Depósito' }, { id: 'cheque', name: 'Cheque' }, { id: 'tarjeta', name: 'Tarjeta' }]}
+                  options={[{ id: 'efectivo', name: t('cxc.efectivo', 'Efectivo') }, { id: 'transferencia', name: t('cxc.transferencia', 'Transferencia') }, { id: 'deposito', name: t('cxc.deposito', 'Depósito') }, { id: 'cheque', name: t('cxc.cheque', 'Cheque') }, { id: 'tarjeta', name: t('cxc.tarjeta', 'Tarjeta') }]}
                   allowClear={false}
-                  emptyText="Sin coincidencias"
-                  aria-label="Método" />
+                  emptyText={t('common.noMatches', 'Sin coincidencias')}
+                  aria-label={t('cxc.metodo', 'Método')} />
               </div>
               {/* Solo cuando el dinero entra a un banco. El backend lo exige
                   para esos métodos: sin cuenta, el cobro baja CxC pero no
                   aparece en ningún extracto y la conciliación no cuadra. */}
               {NEEDS_BANK.has(payForm.method) && (
                 <div className="field">
-                  <label>Cuenta bancaria *</label>
+                  <label>{t('cxc.cuentaBancaria', 'Cuenta bancaria *')}</label>
                   <Autocomplete value={payForm.bankAccountId}
                     onChange={(id) => setPayForm((f) => ({ ...f, bankAccountId: id == null ? '' : String(id) }))}
                     options={BANK_ACCOUNTS.map((a) => ({ id: a.id, name: `${a.bankName || a.accountCode} · ${a.accountNumber || a.alias} (${a.currency})` }))}
-                    placeholder="Seleccionar…" emptyText="Sin cuentas bancarias"
-                    aria-label="Cuenta bancaria" />
+                    placeholder={t('common.select', 'Seleccionar…')} emptyText={t('cxc.sinCuentasBancarias', 'Sin cuentas bancarias')}
+                    aria-label={t('cxc.cuentaBancaria2', 'Cuenta bancaria')} />
                 </div>
               )}
               {/* Efectivo y cheque entran a una cuenta de caja. Elegir cuál
                   resuelve el error 'posting.cash' sin ir a Configuración. */}
               {CASH_METHODS.has(payForm.method) && (
                 <div className="field">
-                  <label>Cuenta de caja</label>
+                  <label>{t('cxc.cuentaDeCaja', 'Cuenta de caja')}</label>
                   {CASH_ACCOUNTS.length > 0 ? (
                     <Autocomplete value={payForm.cashAccountId}
                       onChange={(id) => setPayForm((f) => ({ ...f, cashAccountId: id == null ? '' : String(id) }))}
                       options={CASH_ACCOUNTS.map((a) => ({ id: a.id, name: `${a.code} · ${a.name}` }))}
-                      allowClear={false} emptyText="Sin cuentas de caja"
-                      aria-label="Cuenta de caja" />
+                      allowClear={false} emptyText={t('cxc.sinCuentasDeCaja', 'Sin cuentas de caja')}
+                      aria-label={t('cxc.cuentaDeCaja', 'Cuenta de caja')} />
                   ) : (
                     <div className="muted" style={{ fontSize: 12, color: 'var(--danger)' }}>
-                      No hay cuentas de caja de detalle. Crea una cuenta de activo (débito) en Contabilidad.
+                      {t('cxc.noHayCuentasDeCajaDe', 'No hay cuentas de caja de detalle. Crea una cuenta de activo (débito) en Contabilidad.')}
                     </div>
                   )}
                 </div>
               )}
               <div className="field">
-                <label>Referencia (opcional)</label>
+                <label>{t('cxc.referenciaOpcional', 'Referencia (opcional)')}</label>
                 <input value={payForm.reference} onChange={(e) => setPayForm((f) => ({ ...f, reference: e.target.value }))} />
               </div>
             </div>
             <div className="modal-foot">
               <Button onClick={() => setPayModal(null)}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" onClick={submitPayment}>Registrar abono</Button>
+              <Button icon="check" variant="accent" onClick={submitPayment}>{t('cxc.registrarAbono', 'Registrar abono')}</Button>
             </div>
           </div>
         </div>

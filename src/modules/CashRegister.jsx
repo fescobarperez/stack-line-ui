@@ -2,6 +2,7 @@
 // Data-driven: /api/cash-registers (open/close). El backend calcula ventas/efectivo/
 // tarjeta/diferencia a partir de las ventas de la caja.
 import React, { useState, useMemo, useEffect } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -14,6 +15,7 @@ import { sessionUser } from '../api/auth.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
+import i18n from 'i18next';
 
 function fmt(n) { return `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 
@@ -27,7 +29,7 @@ function fmtDateTime(iso) {
 // Backend CashRegister.Response → forma de la UI.
 function mapRegister(r, user) {
   // userName ya viene del backend; el fallback cubre turnos sin usuario asignado.
-  const cashier = r.userName || (user && user.id === r.userId ? user.name : (r.userId ? `Usuario ${r.userId}` : '—'));
+  const cashier = r.userName || (user && user.id === r.userId ? user.name : (r.userId ? i18n.t('cash.usuario', 'Usuario {{userId}}', { userId: r.userId }) : '—'));
   return {
     id: r.id,
     branchId: r.branchId,
@@ -120,22 +122,29 @@ export function OpenModal({ cashPoints, onSave, onClose }) {
 }
 
 // ── Modal: Cierre de caja ────────────────────────────────────────────────────
-function CloseModal({ register, onSave, onClose }) {
+// Los centavos se redondean: 500 + 0.1 − 0.3 en coma flotante deja un residuo
+// que pintaba «Sobrante» en un cierre cuadrado.
+const centavos = (n) => Math.round(n * 100) / 100 || 0;
+
+export function CloseModal({ register, onSave, onClose }) {
   const { t } = useTranslation();
-  const expectedCash = register.openingAmount + register.salesCash - register.refunds;
-  const [counted, setCounted] = useState(String(expectedCash.toFixed(2)));
+  const expectedCash = centavos(register.openingAmount + register.salesCash - register.refunds);
+  // Si salió más de lo que había, lo esperado es negativo; en la gaveta no puede haber menos de cero.
+  const [counted, setCounted] = useState(Math.max(0, expectedCash).toFixed(2));
   const countedNum = parseFloat(counted) || 0;
-  const diff = countedNum - expectedCash;
+  const diff = centavos(countedNum - expectedCash);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     onSave({ closingAmount: countedNum, diff });
   };
 
+  // Con su signo: una nota de crédito a tarjeta deja negativas las ventas con tarjeta.
   const METHOD_ROWS = [
+    { label: t('cash.opening', 'Fondo de apertura'),           val: register.openingAmount, color: '' },
     { label: t('cash.salesCash', 'Efectivo en ventas'),        val: register.salesCash, color: '' },
     { label: t('cash.salesCard', 'Tarjeta / transferencia'),   val: register.salesCard, color: 'var(--accent)' },
-    { label: t('cash.refunds', 'Devoluciones'),                val: -register.refunds,  color: 'var(--danger)' },
+    { label: t('cash.refunds', 'Devoluciones en efectivo'),                val: -register.refunds,  color: 'var(--danger)' },
   ];
 
   return (
@@ -156,7 +165,7 @@ function CloseModal({ register, onSave, onClose }) {
               {METHOD_ROWS.map(row => (
                 <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ fontSize: 14, color: 'var(--text)' }}>{row.label}</span>
-                  <span className="mono" style={{ fontWeight: 500, color: row.color || 'var(--text)' }}>{fmt(Math.abs(row.val))}</span>
+                  <span className="mono" style={{ fontWeight: 500, color: row.color || 'var(--text)' }}>{fmt(row.val || 0)}</span>
                 </div>
               ))}
               <div style={{ borderTop: '1px solid var(--border)', marginTop: 10, paddingTop: 10, display: 'flex', justifyContent: 'space-between' }}>
@@ -273,7 +282,7 @@ function TurnoDrawer({ register, onClose, onCerrar }) {
               {cifra(t('cash.cash', 'Efectivo'), fmt(r.salesCash))}
               {cifra(t('cash.card', 'Tarjeta'), fmt(r.salesCard))}
               {cifra(t('cash.otherMethods', 'Otros medios'), fmt(datos.otherTotal))}
-              {cifra(t('cash.refunds', 'Devoluciones'), fmt(r.refunds))}
+              {cifra(t('cash.refunds', 'Devoluciones en efectivo'), fmt(r.refunds))}
             </div>
 
             {/* La cifra que de verdad importa al cerrar: contra esto se compara
@@ -384,11 +393,11 @@ function CajaCard({ register, onClose, onOpenDetail }) {
             {register.cashier} · {t('cash.since', 'desde')} {register.openedAt.split(' ')[1] || register.openedAt}
           </div>
         </div>
-        <span className="badge-m3 success">{t('cash.open', 'Abierta')}{elapsed ? ` · ${elapsed}` : ''}</span>
+        <span className="badge-m3 success">{t('cash.openState', 'Abierta')}{elapsed ? ` · ${elapsed}` : ''}</span>
       </div>
       <div className="caja-card-cifras">
         <div>
-          <div className="label" style={{ fontSize: 11 }}>{t('cash.shiftSales', 'Ventas turno')}</div>
+          <div className="label" style={{ fontSize: 11 }}>{t('cash.shiftSalesShort', 'Ventas turno')}</div>
           <div className="mono" style={{ fontWeight: 400, fontSize: 22 }}>{fmt(register.salesTotal)}</div>
         </div>
         <div>
@@ -402,7 +411,7 @@ function CajaCard({ register, onClose, onOpenDetail }) {
       </div>
       <div className="caja-card-pie">
         <div className="caja-card-barra">
-          <span style={{ width: `${Math.min(100, (register.salesTotal / 20000) * 100)}%` }} />
+          <span style={{ width: `${Math.max(0, Math.min(100, (register.salesTotal / 20000) * 100))}%` }} />
         </div>
         <Button icon="x" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={(e) => { e.stopPropagation(); onClose(register); }}>{t('cash.close', 'Cerrar caja')}
         </Button>
@@ -443,7 +452,7 @@ export default function CashRegister({ pushToast }) {
       await openCashRegister({ cashPointId, userId: user?.id ?? null, openingAmount });
       await Promise.all([reload(), reloadPoints(), reloadPending()]);
       setShowOpen(false);
-      pushToast?.(`Caja ${cp?.code || ''} abierta en ${cp?.branchName || ''}`, 'success');
+      pushToast?.(t('cash.cajaAbiertaEn', 'Caja {{valor}} abierta en {{valor2}}', { valor: cp?.code || '', valor2: cp?.branchName || '' }), 'success');
     } catch (err) {
       // El backend devuelve 409 con el motivo: caja ocupada, turno de ayer
       // sin cerrar, o el cajero ya tiene otra caja abierta.
@@ -458,7 +467,7 @@ export default function CashRegister({ pushToast }) {
       setClosing(null);
       pushToast?.(t('cash.closedSuccess', 'Caja cerrada correctamente'), 'success');
     } catch (err) {
-      pushToast?.('No se pudo cerrar la caja: ' + err.message, 'danger');
+      pushToast?.(t('cash.noSePudoCerrarLaCaja', 'No se pudo cerrar la caja:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -514,7 +523,7 @@ export default function CashRegister({ pushToast }) {
           icon="chart" tone="ter"
           label={t('cash.activeShiftSales', 'Ventas turno activo')}
           value={fmt(totalSalesOpen)}
-          foot={openRegisters.reduce((s, r) => s + r.salesCash, 0) > 0 ? `${fmt(openRegisters.reduce((s, r) => s + r.salesCash, 0))} ${t('cash.cash', 'efectivo')}` : '—'}
+          foot={openRegisters.reduce((s, r) => s + r.salesCash, 0) > 0 ? `${fmt(openRegisters.reduce((s, r) => s + r.salesCash, 0))} ${t('cash.cashLower', 'efectivo')}` : '—'}
         />
         <StatCard
           icon="receipt" tone="sec"
@@ -539,6 +548,7 @@ export default function CashRegister({ pushToast }) {
         <div className={`tab ${tab === 'historial' ? 'active' : ''}`} onClick={() => setTab('historial')}>
           {t('cash.historyTab', 'Historial de cortes')} <span className="count">{closedRegisters.length}</span>
         </div>
+        <SlideIndicator />
       </div>
 
       {tab === 'turno' && (
@@ -569,7 +579,7 @@ export default function CashRegister({ pushToast }) {
               <input className="search-input" placeholder={t('cash.searchPlaceholder', 'Buscar por sucursal o cajero…')}
                 value={histSearch} onChange={e => setSearch(e.target.value)} />
             </div>
-            <span className="muted" style={{ fontSize: 12 }}>{closedRegisters.length} {t('cash.cutLabel', 'corte')}{closedRegisters.length !== 1 ? 's' : ''}</span>
+            <span className="muted" style={{ fontSize: 12 }}>{t('cash.cutCount', '{{count}} cortes', { count: closedRegisters.length })}</span>
           </div>
           <DataTable
             rowKey={(r) => r.id}
@@ -581,11 +591,11 @@ export default function CashRegister({ pushToast }) {
                 render: (r) => <span style={{ fontWeight: 500 }}>{r.branch}</span> },
               { key: 'cashPoint', header: t('cash.cashPoint', 'Caja'), card: 'subtitle', sortable: true },
               { key: 'cashier', header: t('cash.cashier', 'Cajero'), className: 'muted', sortable: true },
-              { key: 'openedAt', header: t('cash.opening', 'Apertura'), mono: true, className: 'muted', hideOnTablet: true, sortable: true },
+              { key: 'openedAt', header: t('cash.openingShort', 'Apertura'), mono: true, className: 'muted', hideOnTablet: true, sortable: true },
               { key: 'closedAt', header: t('cash.closing', 'Cierre'), mono: true, className: 'muted', sortable: true, render: (r) => r.closedAt || '—' },
-              { key: 'openingAmount', header: t('cash.openingAmount', 'Fondo inicial'), align: 'right', mono: true, hideOnTablet: true, render: (r) => fmt(r.openingAmount) },
-              { key: 'salesTotal', header: t('cash.totalSales', 'Ventas totales'), align: 'right', mono: true, card: 'amount', sortable: true, render: (r) => fmt(r.salesTotal) },
-              { key: 'closingAmount', header: t('cash.countedCash', 'Efectivo contado'), align: 'right', mono: true, hideOnTablet: true,
+              { key: 'openingAmount', header: t('cash.openingAmountShort', 'Fondo inicial'), align: 'right', mono: true, hideOnTablet: true, render: (r) => fmt(r.openingAmount) },
+              { key: 'salesTotal', header: t('cash.salesTotal', 'Ventas totales'), align: 'right', mono: true, card: 'amount', sortable: true, render: (r) => fmt(r.salesTotal) },
+              { key: 'closingAmount', header: t('cash.countedCashShort', 'Efectivo contado'), align: 'right', mono: true, hideOnTablet: true,
                 render: (r) => (r.closingAmount != null ? fmt(r.closingAmount) : '—') },
               { key: 'diff', header: t('cash.difference', 'Diferencia'), align: 'right', card: 'badge', sortable: true,
                 render: (r) => (r.diff != null ? (
