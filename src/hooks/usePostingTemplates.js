@@ -24,7 +24,8 @@ export function usePostingTemplates(enabled) {
         useCases: useCases || [],
         templates: templates || [],
         rules: rules || [],
-        // Solo cuentas de detalle: una de agrupación no admite partidas.
+        // Solo cuentas de detalle: una de agrupación no admite partidas. Las
+        // suspendidas vienen para que el editor muestre la que ya tenga una plantilla.
         accounts: (accounts || []).filter((a) => a.allowsEntries !== false),
         loading: false,
         error: null,

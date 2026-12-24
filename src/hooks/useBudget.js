@@ -16,7 +16,7 @@ export function toDepts(budget) {
     const dept = deptMap.get(deptName);
     const key = (l.accountCode || '') + '|' + (l.name || '');
     if (!dept.lineMap.has(key)) {
-      dept.lineMap.set(key, { cuenta: l.accountCode || '', nombre: l.name || '', ppto: Array(12).fill(0), real: Array(12).fill(0) });
+      dept.lineMap.set(key, { id: l.id, cuenta: l.accountCode || '', nombre: l.name || '', ppto: Array(12).fill(0), real: Array(12).fill(0) });
     }
     const line = dept.lineMap.get(key);
     const m = (l.periodMonth || 1) - 1;
@@ -31,7 +31,7 @@ export function toDepts(budget) {
 }
 
 export function useBudget() {
-  const [state, setState] = useState({ depts: [], periods: [], budgetId: null, year: null, loading: true, error: null });
+  const [state, setState] = useState({ depts: [], periods: [], budgetId: null, year: null, closed: false, loading: true, error: null });
   const reload = useCallback(async () => {
     setState((s) => ({ ...s, loading: true }));
     try {
@@ -50,11 +50,12 @@ export function useBudget() {
         periods,
         budgetId: current?.id ?? null,
         year: current?.year ?? currentYear,
+        closed: current?.status === 'closed',
         loading: false,
         error: null,
       });
     } catch (err) {
-      setState({ depts: [], periods: [], budgetId: null, year: null, loading: false, error: err });
+      setState({ depts: [], periods: [], budgetId: null, year: null, closed: false, loading: false, error: err });
     }
   }, []);
   useEffect(() => { reload(); }, [reload]);

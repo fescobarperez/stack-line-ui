@@ -1,27 +1,28 @@
 // Stackline — Presupuestos
 import React, { useState, useMemo } from 'react';
-import Autocomplete from '../components/Autocomplete.jsx';
+import SlideIndicator from '../components/SlideIndicator.jsx';
+import BudgetLineDialog from '../components/BudgetLineDialog.jsx';
+import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { useBudget } from '../hooks/useBudget.js';
-import { createBudget, addBudgetLine } from '../api/wave3.js';
+import { useAccounts } from '../hooks/useAccounting.js';
+import { sessionUser } from '../api/auth.js';
+import { createBudget, addBudgetLine, updateBudgetLine, deleteBudgetLine } from '../api/wave3.js';
+import { pctTexto, sobre } from '../lib/margen.js';
+import { hasPerm } from '../lib/patients.js';
+import { nombreDept as departamento } from '../lib/presupuestos.js';
+import i18n from 'i18next';
+import { mesesCortos, nombreMesCorto } from '../i18n/meses.js';
 
-// Departamentos disponibles al crear una línea (define ingreso/gasto y agrupación).
-const DEPT_OPTIONS = [
-  { nombre: 'Ingresos', esIngreso: true },
-  { nombre: 'Costo de Ventas', esIngreso: false },
-  { nombre: 'Gastos Administrativos', esIngreso: false },
-  { nombre: 'Gastos de Operación', esIngreso: false },
-  { nombre: 'Marketing y Ventas', esIngreso: false },
-];
+const nombreDept = (nombre) => departamento(nombre, i18n.t);
 
 const Q   = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const Qs  = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 const sgn = (n) => `${n >= 0 ? '+' : ''}${Qs(n)}`;
 
-const MESES   = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 const MES_ACT = new Date().getMonth();
 const AÑO_ACT = new Date().getFullYear();
 
@@ -51,41 +52,85 @@ export default function Presupuestos({ pushToast }) {
     try {
       await createBudget({ year, name: `Presupuesto ${year}`, status: 'draft', lines: [] });
       await reload();
-      pushToast?.(t('presupuestos.periodCreated', `Período ${year} creado`), 'success');
+      pushToast?.(t('presupuestos.periodCreated', 'Período {{year}} creado', { year }), 'success');
     } catch (err) {
       // El backend rechaza un año duplicado (uq_budgets_year).
       pushToast?.(t('presupuestos.periodFailed', 'No se pudo crear el período: ') + err.message, 'danger');
     } finally { setCreatingPeriod(false); }
   };
-  const { depts: DPTOS, periods: PERIODOS, budgetId, year: budgetYear, reload } = useBudget();
+  const { depts: DPTOS, periods: PERIODOS, budgetId, year: budgetYear, closed: cerrado, reload } = useBudget();
   const [tab, setTab]           = useState('resumen');
   const [deptFiltro, setDeptFiltro] = useState('ingresos');
   const [vista, setVista]       = useState('ppto');
-  const [showModal, setShowModal] = useState(false);
-  const [drawer, setDrawer]     = useState(null);
-  const [mDept, setMDept]       = useState('Ingresos');
-  const [mCode, setMCode]       = useState('');
-  const [mName, setMName]       = useState('');
-  const [mAmount, setMAmount]   = useState('');
+  const [dialogo, setDialogo]   = useState(null);   // { linea }: la que se corrige, o null si es nueva
+  const [drawerId, setDrawerId] = useState(null);
+  const drawer = DPTOS.find(d => d.id === drawerId);
+  const confirm = useConfirm();
+  const { items: CUENTAS, loading: cargandoCuentas, error: errorCuentas } = useAccounts();
+  const puede = useMemo(() => {
+    const perms = sessionUser()?.perms || ['*'];
+    return { editar: !cerrado && hasPerm(perms, 'presupuestos', 'editar'), eliminar: !cerrado && hasPerm(perms, 'presupuestos', 'eliminar') };
+  }, [cerrado]);
 
-  async function handleAddLine() {
-    const opt = DEPT_OPTIONS.find(d => d.nombre === mDept) || DEPT_OPTIONS[0];
+  // Sin cuenta del plan no hay pólizas de dónde sacar el real: se dice en la línea.
+  const conCuenta = useMemo(() => new Set(CUENTAS.map(c => c.code)), [CUENTAS]);
+  const celdaLinea = (l, d) => (
+    <div style={{ paddingBlock: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <span style={{fontWeight:500}}>{l.nombre}</span>
+        <span style={{ display: 'inline-flex', flexShrink: 0 }}>
+          {puede.editar && (
+            <button className="icon-btn sm" title={t('common.edit', 'Editar')} aria-label={t('common.edit', 'Editar')}
+              onClick={() => setDialogo({ linea: { ...l, departamento: d.nombre, esIngreso: d.esIngreso } })}><Icon name="edit" size={18}/></button>
+          )}
+          {puede.eliminar && (
+            <button className="icon-btn sm" title={t('common.delete', 'Eliminar')} aria-label={t('common.delete', 'Eliminar')}
+              onClick={() => borrarLinea(l)}><Icon name="trash" size={18}/></button>
+          )}
+        </span>
+      </div>
+      {l.cuenta && <div className="code">{l.cuenta}</div>}
+      {!cargandoCuentas && !errorCuentas && !conCuenta.has(l.cuenta) && (
+        <div className="cfg-hint">{t('presupuestos.sinCuenta', 'Sin cuenta del plan: su real queda en 0')}</div>
+      )}
+    </div>
+  );
+
+  async function guardarLinea(datos) {
+    const { linea } = dialogo;
     try {
-      let bid = budgetId;
-      if (!bid) {
-        const yr = budgetYear || new Date().getFullYear();
-        const created = await createBudget({ year: yr, name: `Presupuesto ${yr}`, status: 'vigente', lines: [] });
-        bid = created.id;
+      if (linea) {
+        await updateBudgetLine(budgetId, linea.id, datos);
+      } else {
+        let bid = budgetId;
+        if (!bid) {
+          const yr = budgetYear || new Date().getFullYear();
+          const created = await createBudget({ year: yr, name: `Presupuesto ${yr}`, status: 'vigente', lines: [] });
+          bid = created.id;
+        }
+        await addBudgetLine(bid, { ...datos, periodMonth: null });
       }
-      await addBudgetLine(bid, {
-        accountCode: mCode, name: mName, department: opt.nombre,
-        isIncome: opt.esIngreso, periodMonth: null,
-        budgetedAmount: Number(mAmount || 0), actualAmount: 0,
-      });
-      pushToast?.('Línea agregada', 'success');
-      setShowModal(false); setMCode(''); setMName(''); setMAmount('');
+      pushToast?.(linea ? t('presupuestos.lineaActualizada', 'Línea actualizada') : t('presupuestos.lineaAgregada', 'Línea agregada'), 'success');
+      setDialogo(null);
       reload();
-    } catch (err) { pushToast?.('No se pudo agregar la línea: ' + err.message, 'danger'); }
+    } catch (err) {
+      pushToast?.((linea ? t('presupuestos.noSePudoGuardarLaLinea', 'No se pudo guardar la línea:')
+        : t('presupuestos.noSePudoAgregarLaLinea', 'No se pudo agregar la línea:')) + ' ' + err.message, 'danger');
+    }
+  }
+
+  async function borrarLinea(l) {
+    const ok = await confirm({
+      title: t('presupuestos.eliminarTitulo', '¿Eliminar la línea?'),
+      message: t('presupuestos.eliminarMensaje', 'Se elimina «{{nombre}}» de los 12 meses de {{year}}. No se puede deshacer.', { nombre: l.nombre, year: budgetYear }),
+      confirmLabel: t('common.delete', 'Eliminar'), danger: true, icon: 'trash',
+    });
+    if (!ok) return;
+    try {
+      await deleteBudgetLine(budgetId, l.id);
+      pushToast?.(t('presupuestos.lineaEliminada', 'Línea eliminada'), 'success');
+      reload();
+    } catch (err) { pushToast?.(t('presupuestos.noSePudoEliminarLaLinea', 'No se pudo eliminar la línea:') + ' ' + err.message, 'danger'); }
   }
 
   const stats = useMemo(() => Object.fromEntries(DPTOS.map(d => [d.id, dptStats(d)])), [DPTOS]);
@@ -96,9 +141,12 @@ export default function Presupuestos({ pushToast }) {
   const gastRealYTD   = DPTOS.filter(d => !d.esIngreso).reduce((s, d) => s + (stats[d.id]?.realYTD || 0), 0);
   const utilPptoYTD   = ingSt.pptoYTD - gastPptoYTD;
   const utilRealYTD   = ingSt.realYTD - gastRealYTD;
+  // Sin presupuesto no hay contra qué comparar: null, y la tarjeta va neutra.
+  const varIng        = sobre(ingSt.realYTD - ingSt.pptoYTD, ingSt.pptoYTD);
+  const varGast       = sobre(gastRealYTD - gastPptoYTD, gastPptoYTD);
   const pctEjecGlob   = ingSt.pptoYTD > 0 ? (ingSt.realYTD / ingSt.pptoYTD) * 100 : 0;
 
-  const monthly = useMemo(() => MESES.map((mes, m) => {
+  const monthly = useMemo(() => mesesCortos().map((mes, m) => {
     const ing = DPTOS.filter(d => d.esIngreso);
     const ingPpto  = ing.reduce((s, d) => s + d.lineas.reduce((ss, l) => ss + l.ppto[m], 0), 0);
     const ingReal  = m <= MES_ACT ? ing.reduce((s, d) => s + d.lineas.reduce((ss, l) => ss + l.real[m], 0), 0) : null;
@@ -115,13 +163,13 @@ export default function Presupuestos({ pushToast }) {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="page-title">{t('presupuestos.title', 'Presupuestos')} {AÑO_ACT}</div>
-          <div className="muted" style={{fontSize:12}}>{t('presupuestos.fiscalYear', 'Año fiscal ene–dic · Ejecutado hasta')} {MESES[MES_ACT]}</div>
+          <div className="page-title">{t('presupuestos.title', 'Presupuestos')} {AÑO_ACT} {cerrado && <span className="badge-m3">{t('presupuestos.closed', '✓ Cerrado')}</span>}</div>
+          <div className="muted" style={{fontSize:12}}>{t('presupuestos.fiscalYear', 'Año fiscal ene–dic · Ejecutado hasta')} {nombreMesCorto(MES_ACT)}</div>
         </div>
         <div className="row gap-8">
-          <Button icon="download" onClick={() => pushToast?.('Exportando a Excel…', '')}>{t('common.export', 'Exportar')}
+          <Button icon="download" onClick={() => pushToast?.(t('presupuestos.exportandoAExcel', 'Exportando a Excel…'), '')}>{t('common.export', 'Exportar')}
           </Button>
-          <Button icon="plus" variant="accent" onClick={() => setShowModal(true)}>{t('presupuestos.newLine', 'Nueva línea')}
+          <Button icon="plus" variant="accent" disabled={cerrado} onClick={() => setDialogo({ linea: null })}>{t('presupuestos.newLine', 'Nueva línea')}
           </Button>
         </div>
       </div>
@@ -137,6 +185,7 @@ export default function Presupuestos({ pushToast }) {
             {tab_.label}
           </button>
         ))}
+        <SlideIndicator />
       </div>
 
       {/* ── RESUMEN ──────────────────────────────────────────────────────── */}
@@ -145,21 +194,21 @@ export default function Presupuestos({ pushToast }) {
           <div className="stat-grid" style={{marginBottom:20}}>
             <StatCard icon="cash"
               tone="pri"
-              label={<>{t('presupuestos.revenueYTD', 'Ingresos YTD')} (ene–{MESES[MES_ACT]})</>}
+              label={<>{t('presupuestos.revenueYTD', 'Ingresos YTD')} {t('presupuestos.ene', '(ene–')}{nombreMesCorto(MES_ACT)})</>}
               value={Qs(ingSt.realYTD)}
-              trend={{ dir: ingSt.realYTD >= ingSt.pptoYTD ? 'up' : 'down', label: <>{((ingSt.realYTD/ingSt.pptoYTD-1)*100).toFixed(1)}% vs ppto · {Qs(ingSt.pptoYTD)}</> }}
+              trend={{ dir: varIng == null ? null : varIng >= 0 ? 'up' : 'down', label: <>{pctTexto(varIng)} {t('presupuestos.vsPpto', 'vs ppto ·')} {Qs(ingSt.pptoYTD)}</> }}
             />
             <StatCard icon="receipt"
               tone="ter"
               label={t('presupuestos.totalExpensesYTD', 'Gastos totales YTD')}
               value={Qs(gastRealYTD)}
-              trend={{ dir: gastRealYTD <= gastPptoYTD ? 'up' : 'down', label: <>{((gastRealYTD/gastPptoYTD-1)*100).toFixed(1)}% vs ppto · {Qs(gastPptoYTD)}</> }}
+              trend={{ dir: varGast == null ? null : varGast <= 0 ? 'up' : 'down', label: <>{pctTexto(varGast)} {t('presupuestos.vsPpto', 'vs ppto ·')} {Qs(gastPptoYTD)}</> }}
             />
             <StatCard icon="chart"
               tone="sec"
               label={t('presupuestos.operatingProfitYTD', 'Utilidad operativa YTD')}
               value={Qs(utilRealYTD)}
-              trend={{ dir: utilRealYTD >= utilPptoYTD ? 'up' : 'down', label: <>{sgn(utilRealYTD - utilPptoYTD)} vs ppto</> }}
+              trend={{ dir: utilRealYTD >= utilPptoYTD ? 'up' : 'down', label: <>{sgn(utilRealYTD - utilPptoYTD)} {t('presupuestos.vsPpto2', 'vs ppto')}</> }}
             />
             <StatCard icon="dashboard"
               tone="err"
@@ -171,7 +220,7 @@ export default function Presupuestos({ pushToast }) {
 
           <div className="card" style={{padding:0, overflow:'hidden'}}>
             <div style={{padding:'12px 16px', borderBottom:'1px solid var(--border)', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-              <span style={{fontWeight: 500, fontSize: 14}}>{t('presupuestos.byDeptYTD', 'Por departamento — YTD')} ene–{MESES[MES_ACT]}</span>
+              <span style={{fontWeight: 500, fontSize: 14}}>{t('presupuestos.byDeptYTD', 'Por departamento — YTD')} {t('presupuestos.ene2', 'ene–')}{nombreMesCorto(MES_ACT)}</span>
               <span className="badge-m3">{AÑO_ACT}</span>
             </div>
             <table className="mtable tbl-stack">
@@ -189,11 +238,11 @@ export default function Presupuestos({ pushToast }) {
                 {DPTOS.map(d => {
                   const st   = stats[d.id];
                   const good = d.esIngreso ? st.realYTD >= st.pptoYTD : st.realYTD <= st.pptoYTD;
-                  const bar  = clamp((st.realYTD / st.pptoYTD) * 100, 0, 100);
+                  const bar  = clamp(st.pctEjec, 0, 100);
                   return (
-                    <tr key={d.id} className="clickable" onClick={() => setDrawer(d)}>
+                    <tr key={d.id} className="clickable" onClick={() => setDrawerId(d.id)}>
                       <td>
-                        <div style={{fontWeight:500}}>{d.nombre}</div>
+                        <div style={{fontWeight:500}}>{nombreDept(d.nombre)}</div>
                         <div style={{fontSize: 11, color:'var(--muted)'}}>{d.lineas.length} {t('presupuestos.lines', 'líneas')}</div>
                       </td>
                       <td className="num">{Qs(st.pptoYTD)}</td>
@@ -238,7 +287,7 @@ export default function Presupuestos({ pushToast }) {
           <div style={{display:'flex', gap:8, marginBottom:16, flexWrap:'wrap', alignItems:'center'}}>
             <div style={{display:'flex', gap:6, flex:1, flexWrap:'wrap'}}>
               {DPTOS.map(d => (
-                <Button size="sm" variant={deptFiltro === d.id ? 'accent' : 'outlined'} key={d.id} onClick={() => setDeptFiltro(d.id)}>{d.nombre}</Button>
+                <Button size="sm" variant={deptFiltro === d.id ? 'accent' : 'outlined'} key={d.id} onClick={() => setDeptFiltro(d.id)}>{nombreDept(d.nombre)}</Button>
               ))}
             </div>
             <div style={{display:'flex', gap:4}}>
@@ -254,13 +303,13 @@ export default function Presupuestos({ pushToast }) {
 
           <div className="card" style={{padding:0, overflowX:'auto'}}>
             <div style={{padding:'12px 16px', borderBottom:'1px solid var(--border)', fontWeight: 500, fontSize: 14}}>
-              {dptSelec.nombre} — {vista==='ppto' ? t('presupuestos.viewBudget', 'Presupuesto') : vista==='real' ? t('presupuestos.realExecuted', 'Real ejecutado') : t('presupuestos.variationFormula', 'Variación (real − ppto)')}
+              {nombreDept(dptSelec.nombre)} — {vista==='ppto' ? t('presupuestos.viewBudget', 'Presupuesto') : vista==='real' ? t('presupuestos.realExecuted', 'Real ejecutado') : t('presupuestos.variationFormula', 'Variación (real − ppto)')}
             </div>
             <table className="mtable tbl-stack" style={{minWidth:900}}>
               <thead>
                 <tr>
                   <th style={{minWidth:220}}>{t('presupuestos.budgetLine', 'Línea presupuestaria')}</th>
-                  {MESES.map((mes, m) => (
+                  {mesesCortos().map((mes, m) => (
                     <th key={m} className="num" style={{ padding:'8px 6px',
                       color: m > MES_ACT ? 'var(--muted)' : m === MES_ACT ? 'var(--accent)' : 'inherit' }}>
                       {mes}{m === MES_ACT ? ' ▲' : ''}
@@ -271,12 +320,9 @@ export default function Presupuestos({ pushToast }) {
               </thead>
               <tbody>
                 {dptSelec.lineas.map(l => (
-                  <tr key={l.cuenta}>
-                    <td>
-                      <div style={{fontWeight:500, fontSize:12}}>{l.nombre}</div>
-                      <div className="code">{l.cuenta}</div>
-                    </td>
-                    {MESES.map((_, m) => {
+                  <tr key={`${l.cuenta}|${l.nombre}`}>
+                    <td>{celdaLinea(l, dptSelec)}</td>
+                    {mesesCortos().map((_, m) => {
                       const future = m > MES_ACT;
                       let val, color;
                       if (vista === 'ppto') {
@@ -313,8 +359,8 @@ export default function Presupuestos({ pushToast }) {
               </tbody>
               <tfoot>
                 <tr style={{fontWeight: 500, borderTop:'2px solid var(--border)'}}>
-                  <td>{t('presupuestos.total', 'Total')} {dptSelec.nombre}</td>
-                  {MESES.map((_, m) => {
+                  <td>{t('presupuestos.total', 'Total')} {nombreDept(dptSelec.nombre)}</td>
+                  {mesesCortos().map((_, m) => {
                     const future = m > MES_ACT;
                     let val, color;
                     const totPpto = dptSelec.lineas.reduce((s,l) => s + l.ppto[m], 0);
@@ -474,7 +520,7 @@ export default function Presupuestos({ pushToast }) {
                     </div>
                   </td>
                   <td>
-                    <Button variant="ghost" size="sm" onClick={() => pushToast?.(`Período ${p.año}`, '')}>
+                    <Button variant="ghost" size="sm" onClick={() => pushToast?.(t('presupuestos.periodo', 'Período {{valor}}', { valor: p.año }), '')}>
                       {t('common.viewDetail', 'Ver detalle')}
                     </Button>
                   </td>
@@ -487,14 +533,14 @@ export default function Presupuestos({ pushToast }) {
 
       {/* ── DRAWER ───────────────────────────────────────────────────────── */}
       {drawer && (
-        <div className="drawer-overlay" onClick={() => setDrawer(null)}>
-          <div className="drawer" onClick={e => e.stopPropagation()} style={{width:460}}>
+        <div className="drawer-overlay" onClick={() => setDrawerId(null)}>
+          <div className="drawer drawer--md" onClick={e => e.stopPropagation()}>
             <div className="drawer-head">
               <div>
-                <div style={{fontWeight: 500, fontSize: 16}}>{drawer.nombre}</div>
-                <div className="muted" style={{fontSize:11}}>{drawer.lineas.length} {t('presupuestos.lines', 'líneas')} · ene–{MESES[MES_ACT]}</div>
+                <div style={{fontWeight: 500, fontSize: 16}}>{nombreDept(drawer.nombre)}</div>
+                <div className="muted" style={{fontSize:11}}>{drawer.lineas.length} {t('presupuestos.lines', 'líneas')} {t('presupuestos.ene3', '· ene–')}{nombreMesCorto(MES_ACT)}</div>
               </div>
-              <button className="icon-btn" onClick={() => setDrawer(null)}><Icon name="x"/></button>
+              <button className="icon-btn" onClick={() => setDrawerId(null)}><Icon name="x"/></button>
             </div>
             <div className="drawer-body" style={{padding:20}}>
               {(() => {
@@ -515,9 +561,9 @@ export default function Presupuestos({ pushToast }) {
                     </div>
                     <div style={{marginBottom:18}}>
                       <div style={{display:'flex', justifyContent:'space-between', fontSize:11, marginBottom:5}}>
-                        <span>{t('presupuestos.execution', 'Ejecución')} <strong>{st.pctEjec.toFixed(1)}%</strong></span>
+                        <span>{t('presupuestos.executionFull', 'Ejecución')} <strong>{st.pctEjec.toFixed(1)}%</strong></span>
                         <span style={{color: good?'var(--success)':'var(--danger)', fontWeight: 500}}>
-                          {sgn(st.varMonto)} vs ppto
+                          {sgn(st.varMonto)} {t('presupuestos.vsPpto2', 'vs ppto')}
                         </span>
                       </div>
                       <div style={{height:7, background:'var(--border)', borderRadius:4}}>
@@ -526,13 +572,13 @@ export default function Presupuestos({ pushToast }) {
                     </div>
 
                     <div style={{fontSize:11, color:'var(--muted)', textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:8, fontFamily:'var(--font-mono)'}}>
-                      {t('presupuestos.lines', 'Líneas')}
+                      {t('presupuestos.linesCol', 'Líneas')}
                     </div>
                     <table className="mtable tbl-stack">
                       <thead>
                         <tr>
                           <th>{t('accounting.account', 'Cuenta')}</th>
-                          <th className="num">{t('presupuestos.budgetYTD', 'Ppto YTD')}</th>
+                          <th className="num">{t('presupuestos.budgetYTDShort', 'Ppto YTD')}</th>
                           <th className="num">{t('presupuestos.realYTD', 'Real YTD')}</th>
                           <th className="num">{t('presupuestos.variationShort', 'Var.')}</th>
                         </tr>
@@ -544,14 +590,11 @@ export default function Presupuestos({ pushToast }) {
                           const lV = lR - lP;
                           const ok = drawer.esIngreso ? lV >= 0 : lV <= 0;
                           return (
-                            <tr key={l.cuenta}>
-                              <td>
-                                <div style={{fontSize:12}}>{l.nombre}</div>
-                                <div className="code">{l.cuenta}</div>
-                              </td>
-                              <td className="num">{Qs(lP)}</td>
-                              <td className="num">{Qs(lR)}</td>
-                              <td className="num" style={{ color: ok?'var(--success)':'var(--danger)', fontWeight:500 }}>
+                            <tr key={`${l.cuenta}|${l.nombre}`}>
+                              <td>{celdaLinea(l, drawer)}</td>
+                              <td className="num" style={{ whiteSpace: 'nowrap' }}>{Qs(lP)}</td>
+                              <td className="num" style={{ whiteSpace: 'nowrap' }}>{Qs(lR)}</td>
+                              <td className="num" style={{ whiteSpace: 'nowrap', color: ok?'var(--success)':'var(--danger)', fontWeight:500 }}>
                                 {sgn(lV)}
                               </td>
                             </tr>
@@ -567,45 +610,7 @@ export default function Presupuestos({ pushToast }) {
         </div>
       )}
 
-      {/* ── MODAL: nueva línea ───────────────────────────────────────────── */}
-      {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" style={{width:460}} onClick={e => e.stopPropagation()}>
-            <div className="modal-head">
-              <h3>{t('presupuestos.newBudgetLine', 'Nueva línea presupuestaria')}</h3>
-              <button className="icon-btn" onClick={() => setShowModal(false)}><Icon name="x"/></button>
-            </div>
-            <div className="modal-body">
-              <div className="field">
-                <label>{t('presupuestos.department', 'Departamento')}</label>
-                <Autocomplete value={mDept} onChange={(id) => setMDept(id == null ? '' : String(id))}
-                  options={DEPT_OPTIONS.map((d) => ({ id: d.nombre, name: d.nombre }))}
-                  allowClear={false} emptyText="Sin departamentos"
-                  aria-label="Departamento" />
-              </div>
-              <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:12}}>
-                <div className="field">
-                  <label>{t('presupuestos.accountCode', 'Código de cuenta')}</label>
-                  <input type="text" placeholder="Ej. 6-030" className="mono" value={mCode} onChange={e => setMCode(e.target.value)}/>
-                </div>
-                <div className="field">
-                  <label>{t('common.name', 'Nombre')}</label>
-                  <input type="text" placeholder={t('common.description', 'Descripción')} value={mName} onChange={e => setMName(e.target.value)}/>
-                </div>
-              </div>
-              <div className="field">
-                <label>{t('presupuestos.monthlyAmount', 'Monto mensual (Q) — igual para los 12 meses')}</label>
-                <input type="number" placeholder="0.00" style={{fontFamily:'var(--font-mono)'}} value={mAmount} onChange={e => setMAmount(e.target.value)}/>
-              </div>
-            </div>
-            <div className="modal-foot">
-              <Button onClick={() => setShowModal(false)}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" disabled={!mName || !mAmount} onClick={handleAddLine}>{t('common.save', 'Guardar')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {dialogo && <BudgetLineDialog linea={dialogo.linea} cuentas={CUENTAS} onSave={guardarLinea} onClose={() => setDialogo(null)} />}
     </div>
   );
 }

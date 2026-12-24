@@ -47,3 +47,6 @@ export const listBudgets = () => api.get('/api/budgets');
 export const getBudget = (id) => api.get(`/api/budgets/${id}`);
 export const createBudget = (data) => api.post('/api/budgets', data);
 export const addBudgetLine = (id, data) => api.post(`/api/budgets/${id}/lines`, data);
+// Sobre la línea completa: lineId es el id de cualquiera de sus meses.
+export const updateBudgetLine = (id, lineId, data) => api.put(`/api/budgets/${id}/lines/${lineId}`, data);
+export const deleteBudgetLine = (id, lineId) => api.del(`/api/budgets/${id}/lines/${lineId}`);

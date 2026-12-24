@@ -2,7 +2,9 @@
 // Data-driven: consume /api/accounting/ledger/{trial-balance,account/:id} con
 // fallback al mock (hooks useLedgerTrialBalance / useAccountLedger).
 import React, { useState, useEffect, useMemo } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
+import Switch from '../components/Switch.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
@@ -68,7 +70,7 @@ export default function Ledger() {
         <StatCard
           icon="receipt" tone="pri"
           label={t('ledger.period', 'Período')}
-          value={period?.name || t('financials.allPeriods', 'Todos')}
+          value={period?.name || t('financials.allPeriodsShort', 'Todos')}
         />
         <StatCard
           icon="chart" tone="ter"
@@ -93,18 +95,18 @@ export default function Ledger() {
       <div className="tabs">
         <button className={`tab ${tab === 'trial' ? 'active' : ''}`} onClick={() => setTab('trial')}>{t('ledger.tabs.trial', 'Balance de Comprobación')}</button>
         <button className={`tab ${tab === 'ledger' ? 'active' : ''}`} onClick={() => setTab('ledger')}>{t('ledger.tabs.ledger', 'Mayor General')}</button>
+        <SlideIndicator />
       </div>
 
       {/* ── Balance de Comprobación ── */}
       {tab === 'trial' && (
         <>
           <div className="filterbar">
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, cursor: 'pointer' }}>
-              <input type="checkbox" checked={showZero} onChange={(e) => setShowZero(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
+            <Switch checked={showZero} onChange={setShowZero}>
               {t('ledger.showZeroAccounts', 'Mostrar cuentas sin movimiento')}
-            </label>
+            </Switch>
             <div style={{ marginLeft: 'auto' }}>
-              <span className={`badge-m3 ${balanced ? 'success' : 'danger'}`}>{balanced ? t('ledger.balanced', '✓ Balanceado') : t('ledger.unbalanced', '✗ Descuadre')}</span>
+              <span className={`badge-m3 ${balanced ? 'success' : 'danger'}`}>{balanced ? t('ledger.balancedTrial', '✓ Balanceado') : t('ledger.unbalanced', '✗ Descuadre')}</span>
             </div>
           </div>
 
@@ -166,13 +168,13 @@ export default function Ledger() {
             <div>
               <div style={{ fontWeight: 500, fontSize: 16 }}>{acc?.name || '—'}</div>
               <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                {t('common.code', 'Código')}: <span className="mono">{acc?.code || '—'}</span> · {period?.name || t('financials.allPeriods', 'Todos')}
+                {t('common.code', 'Código')}: <span className="mono">{acc?.code || '—'}</span> · {period?.name || t('financials.allPeriodsShort', 'Todos')}
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
               <div className="muted" style={{ fontSize: 11 }}>{t('ledger.closingBalance', 'Saldo final')}</div>
               <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 400, fontSize: 22 }}>
-                {Q(acc?.closingBalance)} <span className="muted" style={{ fontSize: 11 }}>{(acc?.closingBalance ?? 0) >= 0 ? 'Db' : 'Cr'}</span>
+                {Q(acc?.closingBalance)} <span className="muted" style={{ fontSize: 11 }}>{(acc?.closingBalance ?? 0) >= 0 ? t('ledger.db', 'Db') : 'Cr'}</span>
               </div>
             </div>
           </div>
@@ -196,7 +198,7 @@ export default function Ledger() {
                   </td>
                   <td /><td/>
                   <td className="num" style={{ fontWeight: 500, padding: '8px 12px' }}>
-                    {Q(acc?.openingBalance)} <span style={{ fontSize: 11, fontWeight: 400 }}>{(acc?.openingBalance ?? 0) >= 0 ? 'Db' : 'Cr'}</span>
+                    {Q(acc?.openingBalance)} <span style={{ fontSize: 11, fontWeight: 400 }}>{(acc?.openingBalance ?? 0) >= 0 ? t('ledger.db', 'Db') : 'Cr'}</span>
                   </td>
                 </tr>
                 {(acc?.movements ?? []).map((m, i) => (

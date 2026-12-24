@@ -6,6 +6,7 @@
 // y no en Mantenimientos. Ver docs/partidas-automaticas/SPEC.md.
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
 import JournalTemplateEditor from '../components/JournalTemplateEditor.jsx';
@@ -69,6 +70,7 @@ export default function PostingTemplates({ pushToast }) {
           {t('postingTemplates.tabRules', 'Asociación con casos de uso')}
           {datos.rules.length > 0 && <span className="count">{asociadas}/{datos.rules.length}</span>}
         </button>
+        <SlideIndicator />
       </div>
 
       {datos.error && <div className="cfg-note warn" style={{ marginBottom: 12 }}>{datos.error}</div>}

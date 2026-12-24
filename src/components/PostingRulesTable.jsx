@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Autocomplete from './Autocomplete.jsx';
+import Switch from './Switch.jsx';
 import DataTable from './DataTable.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
 import { putPostingRule } from '../api/accounting.js';
@@ -95,12 +96,11 @@ export default function PostingRulesTable({ rules, templates, pushToast, onChang
     {
       key: 'toggle', header: t('postingRules.activeColumn', 'Activa'), align: 'center',
       render: (r) => (
-        <input
-          type="checkbox"
+        <Switch className="sm"
           checked={r.templateId != null && r.active !== false}
           disabled={r.templateId == null || guardando === r.useCase}
           aria-label={t('postingRules.toggle', 'Activar la asociación de {{useCase}}', { useCase: r.useCaseName })}
-          onChange={(e) => guardar(r, { active: e.target.checked })}
+          onChange={(v) => guardar(r, { active: v })}
         />
       ),
     },

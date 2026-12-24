@@ -7,6 +7,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from './Icon.jsx';
+import Switch from './Switch.jsx';
 import Button from './Button.jsx';
 import Autocomplete from './Autocomplete.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
@@ -16,6 +17,7 @@ import {
 import {
   alternarMonto, cambiarCaso, formDesde, lineaVacia, requestDesde,
 } from '../lib/journalTemplateForm.js';
+import { estaSuspendida } from '../lib/accountTree.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -31,8 +33,11 @@ export default function JournalTemplateEditor({
   const caso = useCases.find((c) => c.code === form.useCase);
   const asociada = template?.associatedTo || null;
   const cuentas = useMemo(
-    () => accounts.map((a) => ({ id: a.id, name: `${a.code} · ${a.name}` })),
-    [accounts],
+    // Una suspendida solo aparece si la plantilla ya la traía, y se nota.
+    () => accounts.filter((a) => !estaSuspendida(a) || template?.lines?.some((l) => l.accountId === a.id))
+      .map((a) => ({ id: a.id,
+        name: `${a.code} · ${a.name}${estaSuspendida(a) ? ` (${t('accounting.suspended', 'Suspendida')})` : ''}` })),
+    [accounts, template, t],
   );
 
   // Prueba en vivo, con una pausa para no consultar en cada tecla.
@@ -143,11 +148,9 @@ export default function JournalTemplateEditor({
                 onChange={(e) => set('description', e.target.value)} />
             </div>
             <div className="field span-2">
-              <label className="pt-check">
-                <input type="checkbox" checked={form.active} disabled={Boolean(asociada)}
-                  onChange={(e) => set('active', e.target.checked)} />
+              <Switch checked={form.active} disabled={Boolean(asociada)} onChange={(v) => set('active', v)}>
                 {t('postingTemplates.active', 'Activa (se puede asociar a su caso de uso)')}
-              </label>
+              </Switch>
             </div>
           </div>
 
@@ -189,11 +192,9 @@ export default function JournalTemplateEditor({
                     emptyText={t('postingTemplates.noAccounts', 'Sin cuentas de detalle')}
                     aria-label={t('postingTemplates.account', 'Cuenta')} />
                   {caso?.documentAccount && (
-                    <label className="pt-check">
-                      <input type="checkbox" checked={l.usesDocumentAccount}
-                        onChange={(e) => setLinea(i, { usesDocumentAccount: e.target.checked })} />
+                    <Switch checked={l.usesDocumentAccount} onChange={(v) => setLinea(i, { usesDocumentAccount: v })}>
                       {t('postingTemplates.useDocumentAccount', 'Usar la cuenta del documento')}
-                    </label>
+                    </Switch>
                   )}
                 </div>
                 <div className="field pt-amount">
@@ -214,11 +215,9 @@ export default function JournalTemplateEditor({
                   <input className="field-input" value={l.description} maxLength={200}
                     placeholder="{descripcion}"
                     onChange={(e) => setLinea(i, { description: e.target.value })} />
-                  <label className="pt-check">
-                    <input type="checkbox" checked={l.useCostCenter}
-                      onChange={(e) => setLinea(i, { useCostCenter: e.target.checked })} />
+                  <Switch checked={l.useCostCenter} onChange={(v) => setLinea(i, { useCostCenter: v })}>
                     {t('postingTemplates.costCenter', 'Centro de costo del documento')}
-                  </label>
+                  </Switch>
                 </div>
                 <Button variant="icon" icon="trash" className="pt-remove"
                   title={t('postingTemplates.removeLine', 'Quitar línea')}

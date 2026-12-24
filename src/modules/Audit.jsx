@@ -6,6 +6,7 @@ import StatCard from '../components/StatCard.jsx';
 import { listAuditLog } from '../api/wave2.js';
 import { useTranslation } from 'react-i18next';
 import { fechaHoraISO, hoyISO } from '../lib/fechas.js';
+import i18n from 'i18next';
 
 const Q = v => `Q ${v.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -13,12 +14,12 @@ const Q = v => `Q ${v.toLocaleString('es-GT', { minimumFractionDigits: 2, maximu
 
 // ── Display maps ─────────────────────────────────────────────────────────────
 const MODULE_LABEL = {
-  pos: 'Punto de Venta', billing: 'Facturación', inventory: 'Inventario',
-  purchases: 'Compras', cash: 'Caja', clients: 'Clientes',
-  users: 'Usuarios', config: 'Configuración', accounting: 'Contabilidad',
-  transfers: 'Transferencias', cxc: 'CxC', cxp: 'CxP', auth: 'Sistema',
-  quotes: 'Cotizaciones', patients: 'Pacientes', agenda: 'Agenda', projects: 'Proyectos', salud: 'Salud',
-  authorizations: 'Autorizaciones',
+  get pos() { return i18n.t('audit.puntoDeVenta', 'Punto de Venta'); }, get billing() { return i18n.t('audit.facturacion', 'Facturación'); }, get inventory() { return i18n.t('audit.inventario', 'Inventario'); },
+  get purchases() { return i18n.t('audit.compras', 'Compras'); }, get cash() { return i18n.t('audit.caja', 'Caja'); }, get clients() { return i18n.t('audit.clientes', 'Clientes'); },
+  get users() { return i18n.t('audit.usuarios', 'Usuarios'); }, get config() { return i18n.t('audit.configuracion', 'Configuración'); }, get accounting() { return i18n.t('audit.contabilidad', 'Contabilidad'); },
+  get transfers() { return i18n.t('audit.transferencias', 'Transferencias'); }, get cxc() { return i18n.t('audit.cxc', 'CxC'); }, get cxp() { return i18n.t('audit.cxp', 'CxP'); }, get auth() { return i18n.t('audit.sistema', 'Sistema'); },
+  get quotes() { return i18n.t('audit.cotizaciones', 'Cotizaciones'); }, get patients() { return i18n.t('audit.pacientes', 'Pacientes'); }, get agenda() { return i18n.t('audit.agenda', 'Agenda'); }, get projects() { return i18n.t('audit.proyectos', 'Proyectos'); }, get salud() { return i18n.t('audit.salud', 'Salud'); },
+  get authorizations() { return i18n.t('audit.autorizaciones', 'Autorizaciones'); },
 };
 const MODULE_ICON = {
   pos: 'pos', billing: 'receipt', inventory: 'box', purchases: 'truck',
@@ -27,27 +28,28 @@ const MODULE_ICON = {
   authorizations: 'shield',
 };
 const ACTION_LABEL = {
-  login: 'Inicio de sesión', logout: 'Cierre de sesión', login_failed: 'Acceso fallido',
-  sale_created: 'Venta registrada', sale_cancelled: 'Venta anulada',
-  stock_adjusted: 'Ajuste de inventario', product_updated: 'Producto actualizado',
-  purchase_received: 'OC recibida', cash_opened: 'Apertura de caja',
-  cash_closed: 'Cierre de caja', client_created: 'Cliente creado',
-  client_updated: 'Cliente actualizado', user_created: 'Usuario creado',
-  user_updated: 'Usuario modificado', config_changed: 'Configuración modificada',
-  transfer_created: 'Traslado creado', journal_created: 'Partida contable',
-  cxc_payment: 'Cobro CxC', cxp_payment: 'Pago CxP',
+  get login() { return i18n.t('audit.inicioDeSesion', 'Inicio de sesión'); }, get logout() { return i18n.t('audit.cierreDeSesion', 'Cierre de sesión'); }, get login_failed() { return i18n.t('audit.accesoFallido', 'Acceso fallido'); },
+  get sale_created() { return i18n.t('audit.ventaRegistrada', 'Venta registrada'); }, get sale_cancelled() { return i18n.t('audit.ventaAnulada', 'Venta anulada'); },
+  get stock_adjusted() { return i18n.t('audit.ajusteDeInventario', 'Ajuste de inventario'); }, get product_updated() { return i18n.t('audit.productoActualizado', 'Producto actualizado'); },
+  get purchase_received() { return i18n.t('audit.ocRecibida', 'OC recibida'); }, get cash_opened() { return i18n.t('audit.aperturaDeCaja', 'Apertura de caja'); },
+  get cash_closed() { return i18n.t('audit.cierreDeCaja', 'Cierre de caja'); }, get client_created() { return i18n.t('audit.clienteCreado', 'Cliente creado'); },
+  get client_updated() { return i18n.t('audit.clienteActualizado', 'Cliente actualizado'); }, get user_created() { return i18n.t('audit.usuarioCreado', 'Usuario creado'); },
+  get user_updated() { return i18n.t('audit.usuarioModificado', 'Usuario modificado'); }, get config_changed() { return i18n.t('audit.configuracionModificada', 'Configuración modificada'); },
+  get transfer_created() { return i18n.t('audit.trasladoCreado', 'Traslado creado'); }, get journal_created() { return i18n.t('audit.partidaContable', 'Partida contable'); },
+  get period_closed() { return i18n.t('audit.periodClosed', 'Cierre contable'); }, get period_reopened() { return i18n.t('audit.periodReopened', 'Período reabierto'); },
+  get cxc_payment() { return i18n.t('audit.cobroCxc', 'Cobro CxC'); }, get cxp_payment() { return i18n.t('audit.pagoCxp', 'Pago CxP'); },
   // Lo que anota el ERP de las escrituras de TINO: la acción del permiso.
-  crear: 'Creación', editar: 'Modificación', eliminar: 'Eliminación',
-  solicitar: 'Solicitud de autorización', retirar: 'Solicitud retirada',
+  get crear() { return i18n.t('audit.creacion', 'Creación'); }, get editar() { return i18n.t('audit.modificacion', 'Modificación'); }, get eliminar() { return i18n.t('audit.eliminacion', 'Eliminación'); },
+  get solicitar() { return i18n.t('audit.solicitudDeAutorizacion', 'Solicitud de autorización'); }, get retirar() { return i18n.t('audit.solicitudRetirada', 'Solicitud retirada'); },
 };
 const SEVERITY_CLASS = { info: 'info', success: 'success', warning: 'warning', danger: 'danger' };
-const SEVERITY_LABEL = { info: 'Info', success: 'OK', warning: 'Aviso', danger: 'Crítico' };
+const SEVERITY_LABEL = { info: 'Info', success: 'OK', get warning() { return i18n.t('audit.warning', 'Aviso'); }, get danger() { return i18n.t('audit.critical', 'Crítico'); } };
 
 // Backend AuditLog → forma que usa el componente.
 function mapEntry(r) {
   const ts = r.occurredAt ? fechaHoraISO(r.occurredAt) : '';
   return {
-    id: r.id, ts, userId: r.userId, user: r.userName || 'Sistema', role: '',
+    id: r.id, ts, userId: r.userId, user: r.userName || i18n.t('audit.sistema', 'Sistema'), role: '',
     module: r.module, action: r.action, severity: r.severity || 'info',
     description: r.description, entity: r.entityRef,
     branch: r.branchId ? `#${r.branchId}` : '—', ip: r.ipAddress || '—',
@@ -176,8 +178,8 @@ export default function Audit() {
           onChange={(id) => setFilterSeverity(id == null || id === '' ? 'all' : String(id))}
           options={[{ id: 'all', name: t('audit.allSeverity', 'Toda la severidad') }, { id: 'success', name: 'OK' }, { id: 'info', name: 'Info' }, { id: 'warning', name: t('audit.warning', 'Aviso') }, { id: 'danger', name: t('audit.critical', 'Crítico') }]}
           allowClear={false}
-          emptyText="Sin coincidencias"
-          aria-label="Severidad" />
+          emptyText={t('common.noMatches', 'Sin coincidencias')}
+          aria-label={t('audit.severity', 'Severidad')} />
         <Autocomplete value={filterOrigin}
           onChange={(id) => setFilterOrigin(id == null || id === '' ? 'all' : String(id))}
           options={[{ id: 'all', name: t('audit.allOrigins', 'Todo origen') },
@@ -265,7 +267,7 @@ export default function Audit() {
               {selected.entity && <DetailRow label={t('audit.affectedEntity', 'Entidad afectada')} value={selected.entity} mono />}
               <DetailRow label={t('common.branch', 'Sucursal')}   value={selected.branch} />
               <DetailRow label="IP"         value={selected.ip} mono />
-              <DetailRow label={t('audit.dateTime', 'Fecha/hora')} value={selected.ts} mono />
+              <DetailRow label={t('audit.dateTimeShort', 'Fecha/hora')} value={selected.ts} mono />
               <div style={{ paddingTop: 4 }}>
                 <span className={`pill ${SEVERITY_CLASS[selected.severity]}`}>
                   {SEVERITY_LABEL[selected.severity]}

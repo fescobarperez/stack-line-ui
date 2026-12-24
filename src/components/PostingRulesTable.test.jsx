@@ -27,7 +27,7 @@ describe('PostingRulesTable', () => {
     expect(screen.getByText('Sin plantilla · se bloquea')).toBeInTheDocument();
     expect(screen.getByText('Crea una plantilla para este caso')).toBeInTheDocument();
     // Sin instancia de i18n el nombre accesible no interpola el caso: van por fila.
-    const [venta, cobro] = screen.getAllByRole('checkbox');
+    const [venta, cobro] = screen.getAllByRole('switch');
     expect(venta).toBeChecked();
     expect(cobro).toBeDisabled();
   });
@@ -37,7 +37,7 @@ describe('PostingRulesTable', () => {
     const onChanged = vi.fn();
     abrir({ onChanged });
 
-    fireEvent.click(screen.getAllByRole('checkbox')[0]);
+    fireEvent.click(screen.getAllByRole('switch')[0]);
     expect(await screen.findByText('¿Desactivar la asociación?')).toBeInTheDocument();
     expect(api.putPostingRule).not.toHaveBeenCalled();
 

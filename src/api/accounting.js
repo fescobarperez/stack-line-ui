@@ -6,11 +6,21 @@ export const listAccounts = () => api.get('/api/accounts');
 export const createAccount = (data) => api.post('/api/accounts', data);
 export const updateAccount = (id, data) => api.put(`/api/accounts/${id}`, data);
 export const deleteAccount = (id) => api.del(`/api/accounts/${id}`);
+// Dónde se usa: { canDelete, canSuspend, items: [{ kind, count, names, blocking }] }
+export const getAccountUsage = (id) => api.get(`/api/accounts/${id}/usage`);
+export const suspendAccount = (id) => api.put(`/api/accounts/${id}/suspend`);
+export const enableAccount = (id) => api.put(`/api/accounts/${id}/enable`);
 
 // Períodos contables
 export const listPeriods = () => api.get('/api/accounting-periods');
 export const createPeriod = (data) => api.post('/api/accounting-periods', data);
-export const closePeriod = (id) => api.put(`/api/accounting-periods/${id}/close`);
+// Lo que falta y lo que pasaría al cerrar: { checks, blocked, needsConfirmation, result, yearClose }
+export const getPeriodClosing = (id) => api.get(`/api/accounting-periods/${id}/closing`);
+export const closePeriod = (id, acceptWarnings = false) =>
+  api.put(`/api/accounting-periods/${id}/close`, { acceptWarnings });
+export const reopenPeriod = (id, reason) => api.put(`/api/accounting-periods/${id}/reopen`, { reason });
+// La cuenta de capital que recibe el resultado al cerrar el año.
+export const setResultAccount = (accountId) => api.put('/api/accounting-periods/result-account', { accountId });
 
 // Pólizas
 export function listJournalEntries({ page = 0, size = 50 } = {}) {

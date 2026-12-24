@@ -1,20 +1,29 @@
 // Stackline — Módulo de Contabilidad
 import React, { useState, useMemo, useEffect, useId } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
+import Switch from '../components/Switch.jsx';
 import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
+import AccountingPeriods from '../components/AccountingPeriods.jsx';
+import AccountStatusDialog from '../components/AccountStatusDialog.jsx';
 import StatCard from '../components/StatCard.jsx';
-import { useAccounts, useJournalEntries, usePeriods } from '../hooks/useAccounting.js';
-import { createAccount, createJournalEntry, updateAccount } from '../api/accounting.js';
-import { cuentasFueraDelArbol, padresPosibles, problemaDelArbol, siguienteCodigo } from '../lib/accountTree.js';
+import { useAccounts, useJournalEntries, usePeriodList } from '../hooks/useAccounting.js';
+import { createAccount, createJournalEntry, enableAccount, getAccountUsage, updateAccount } from '../api/accounting.js';
+import { textoUso, usosDe, usosQueExigenDetalle } from '../lib/accountUsage.js';
+import { aceptaPartidas, admiteSubcuentas, cuentasFueraDelArbol, estaSuspendida, nuevaSubcuenta, padresPosibles, problemaDelArbol, siguienteCodigo } from '../lib/accountTree.js';
 import { hoyISO } from '../lib/fechas.js';
+import { periodoDe, problemaDeFecha } from '../lib/periods.js';
+import i18n from 'i18next';
 
-const LEVEL_INDENT = { 1: 0, 2: 16, 3: 32, 4: 48, 5: 64 };
+// El árbol admite hasta 9 niveles: cada uno entra 16 px más que el anterior.
+const sangria = (level) => (Math.max(1, Number(level) || 1) - 1) * 16;
 // Jerarquía del árbol de cuentas sobre la escala M3: con solo dos pesos (400/500)
 // los 5 niveles se separan por peso, luego por tamaño y al final por color.
+// Del 6 en adelante se ven como el 5.
 const LEVEL_STYLE  = {
   1: { fontWeight: 500, fontSize: 14, textTransform: 'uppercase', color: 'var(--text)' },
   2: { fontWeight: 500, fontSize: 14, color: 'var(--text)' },
@@ -22,9 +31,9 @@ const LEVEL_STYLE  = {
   4: { fontWeight: 400, fontSize: 12, color: 'var(--text)' },
   5: { fontWeight: 400, fontSize: 12, color: 'var(--muted)' },
 };
-const PERIOD_STATUS = { open: 'success', closed: 'neutral', locked: 'danger' };
+const estiloNivel = (level) => LEVEL_STYLE[Math.min(Number(level) || 0, 5)];
 const ENTRY_STATUS  = { posted: 'success', draft: 'warning', reversed: 'neutral' };
-const TYPE_LABEL    = { auto: 'Automática', manual: 'Manual' };
+const TYPE_LABEL    = { get auto() { return i18n.t('accounting.automatica', 'Automática'); }, get manual() { return i18n.t('accounting.manual2', 'Manual'); }, get closing() { return i18n.t('accounting.closingEntry', 'Cierre'); } };
 
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 function fmtDate(d) { return String(d).slice(0, 10); }
@@ -51,10 +60,13 @@ export function textoProblemaArbol(t, p) {
 // El árbol tiene que estar completo: el nivel decide de qué cuentas puede
 // colgar (las del nivel anterior) y desde el nivel 2 la cuenta padre es
 // obligatoria. Al elegir el padre se sugieren el código y el saldo normal.
-export function AccountModal({ accounts, account = null, onSave, onClose }) {
+// Con `parent` crea una subcuenta de esa cuenta: el nivel y el padre ya están
+// decididos y solo se escribe lo que cambia.
+export function AccountModal({ accounts, account = null, parent = null, onSave, onClose }) {
   const { t } = useTranslation();
   const editando = !!account;
   const [form, setForm] = useState(() => {
+    if (parent) return nuevaSubcuenta(parent, accounts);
     if (!editando) return { code: '', parentCode: '', name: '', level: '4', normalBalance: 'debit', allowsEntries: true };
     const padre = account.parentId != null ? accounts.find(a => a.id === account.parentId) : null;
     return {
@@ -69,14 +81,30 @@ export function AccountModal({ accounts, account = null, onSave, onClose }) {
   const [intentado, setIntentado] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const idCampo = useId();
+  // Lo que no deja volverla agrupadora: una agrupadora no recibe partidas.
+  const [exigenDetalle, setExigenDetalle] = useState([]);
+
+  const cambiarDetalle = async (v) => {
+    set('allowsEntries', v);
+    setExigenDetalle([]);
+    if (v || !editando || !account.allowsEntries) return;
+    try {
+      const usos = usosQueExigenDetalle(usosDe(await getAccountUsage(account.id)));
+      if (!usos.length) return;
+      setExigenDetalle(usos);
+      set('allowsEntries', true);
+    } catch { /* Sin respuesta no se adivina: al guardar, el ERP lo vuelve a revisar. */ }
+  };
 
   const nivel = Number(form.level);
   const candidatos = useMemo(
-    () => padresPosibles(accounts, nivel).filter(a => a.id !== account?.id),
+    // De una suspendida no cuelga nada nuevo; si ya era su padre, se sigue viendo.
+    () => padresPosibles(accounts, nivel).filter(a => a.id !== account?.id && (!estaSuspendida(a) || a.id === account?.parentId)),
     [accounts, nivel, account]);
   const padre = form.parentCode ? accounts.find(a => a.code === form.parentCode) ?? null : null;
   const problema = problemaDelArbol(nivel, padre);
   const esRaiz = nivel === 1;
+  const repetida = accounts.find(a => a.code === form.code.trim() && a.id !== account?.id) ?? null;
 
   const cambiarNivel = (id) => {
     const n = Number(id);
@@ -107,7 +135,7 @@ export function AccountModal({ accounts, account = null, onSave, onClose }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     setIntentado(true);
-    if (!form.code.trim() || !form.name.trim() || problema) return;
+    if (!form.code.trim() || !form.name.trim() || problema || repetida) return;
     onSave({ ...form, parentId: padre?.id ?? null });
   };
 
@@ -117,41 +145,52 @@ export function AccountModal({ accounts, account = null, onSave, onClose }) {
     { id: '3', name: t('accounting.level3', '3 — Cuenta') },
     { id: '4', name: t('accounting.level4', '4 — Subcuenta') },
     { id: '5', name: t('accounting.level5', '5 — Auxiliar') },
+    // Más abajo solo se llega creando subcuentas; se ofrece el que tiene la cuenta.
+    ...(nivel > 5 ? [{ id: String(nivel), name: t('accounting.levelDeep', '{{nivel}} — Auxiliar', { nivel }) }] : []),
   ];
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>{editando
-            ? t('accounting.editAccountTitle', 'Editar cuenta {{code}}', { code: account.code })
-            : t('accounting.newAccountTitle', 'Nueva cuenta contable')}</h3>
+          <div>
+            <h3>{editando
+              ? t('accounting.editAccountTitle', 'Editar cuenta {{code}}', { code: account.code })
+              : parent
+              ? t('accounting.newSubaccountTitle', 'Nueva subcuenta de {{code}} · {{name}}', { code: parent.code, name: parent.name })
+              : t('accounting.newAccountTitle', 'Nueva cuenta contable')}</h3>
+            {parent && (
+              <div className="body-small muted">{t('accounting.level', 'Nivel')} {niveles.find(n => n.id === form.level)?.name}</div>
+            )}
+          </div>
           <button type="button" className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
             <div className="form-grid">
-              <div className="field">
-                <label className="field-label">{t('accounting.level', 'Nivel')}</label>
-                <Autocomplete value={form.level} onChange={cambiarNivel}
-                  options={niveles}
-                  allowClear={false}
-                  emptyText={t('common.noMatches', 'Sin coincidencias')}
-                  aria-label={t('accounting.level', 'Nivel')} />
-              </div>
-              <div className="field">
-                <label className="field-label">
-                  {esRaiz ? t('accounting.parentAccount', 'Cuenta padre') : t('accounting.parentAccountRequired', 'Cuenta padre *')}
-                </label>
-                <Autocomplete value={form.parentCode} onChange={cambiarPadre}
-                  options={candidatos.map((a) => ({ id: a.code, name: `${a.code} · ${a.name}` }))}
-                  disabled={esRaiz}
-                  placeholder={esRaiz
-                    ? t('accounting.root', '— Raíz —')
-                    : t('accounting.parentOfLevel', 'Cuenta de nivel {{nivel}}', { nivel: nivel - 1 })}
-                  emptyText={t('accounting.noParentCandidates', 'No hay cuentas de nivel {{nivel}}', { nivel: nivel - 1 })}
-                  aria-label={t('accounting.parentAccount', 'Cuenta padre')} />
-              </div>
+              {!parent && (<>
+                <div className="field">
+                  <label className="field-label">{t('accounting.level', 'Nivel')}</label>
+                  <Autocomplete value={form.level} onChange={cambiarNivel}
+                    options={niveles}
+                    allowClear={false}
+                    emptyText={t('common.noMatches', 'Sin coincidencias')}
+                    aria-label={t('accounting.level', 'Nivel')} />
+                </div>
+                <div className="field">
+                  <label className="field-label">
+                    {esRaiz ? t('accounting.parentAccount', 'Cuenta padre') : t('accounting.parentAccountRequired', 'Cuenta padre *')}
+                  </label>
+                  <Autocomplete value={form.parentCode} onChange={cambiarPadre}
+                    options={candidatos.map((a) => ({ id: a.code, name: `${a.code} · ${a.name}` }))}
+                    disabled={esRaiz}
+                    placeholder={esRaiz
+                      ? t('accounting.root', '— Raíz —')
+                      : t('accounting.parentOfLevel', 'Cuenta de nivel {{nivel}}', { nivel: nivel - 1 })}
+                    emptyText={t('accounting.noParentCandidates', 'No hay cuentas de nivel {{nivel}}', { nivel: nivel - 1 })}
+                    aria-label={t('accounting.parentAccount', 'Cuenta padre')} />
+                </div>
+              </>)}
               {!esRaiz && Number.isInteger(nivel) && candidatos.length === 0 && (
                 <div className="field span-2">
                   <div className="cfg-hint">
@@ -159,9 +198,16 @@ export function AccountModal({ accounts, account = null, onSave, onClose }) {
                   </div>
                 </div>
               )}
+              {parent?.allowsEntries && (
+                <div className="field span-2">
+                  <div className="cfg-hint">
+                    {t('accounting.subaccountOfDetail', '{{code}} es una cuenta de detalle: conserva sus movimientos y sigue recibiendo partidas.', { code: parent.code })}
+                  </div>
+                </div>
+              )}
               <div className="field">
                 <label className="field-label" htmlFor={`${idCampo}-code`}>{t('accounting.codeRequired', 'Código *')}</label>
-                <input id={`${idCampo}-code`} className="field-input mono" placeholder="Ej: 110104" value={form.code}
+                <input id={`${idCampo}-code`} className="field-input mono" placeholder={t('accounting.ej110104', 'Ej: 110104')} value={form.code}
                   onChange={e => set('code', e.target.value)} required />
               </div>
               <div className="field">
@@ -175,17 +221,33 @@ export function AccountModal({ accounts, account = null, onSave, onClose }) {
               </div>
               <div className="field span-2">
                 <label className="field-label" htmlFor={`${idCampo}-name`}>{t('accounting.nameRequired', 'Nombre *')}</label>
-                <input id={`${idCampo}-name`} className="field-input" value={form.name} onChange={e => set('name', e.target.value)} required />
+                <input id={`${idCampo}-name`} className="field-input" value={form.name} onChange={e => set('name', e.target.value)} required autoFocus={!!parent} />
               </div>
               <div className="field span-2">
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={form.allowsEntries} onChange={e => set('allowsEntries', e.target.checked)} />
+                <Switch checked={form.allowsEntries} onChange={cambiarDetalle}>
                   {t('accounting.allowsEntries', 'Permite registrar partidas directamente (cuenta de detalle)')}
-                </label>
+                </Switch>
               </div>
+              {exigenDetalle.length > 0 && (
+                <div className="field span-2">
+                  <div className="alert" role="alert"><Icon name="alert" size={16} />
+                    <div>
+                      {t('accounting.mustStayDetail', 'Tiene que seguir siendo de detalle porque recibe partidas de lo siguiente. Cámbialo primero:')}
+                      <ul className="confirm-list">{exigenDetalle.map((u) => <li key={u.kind}>{textoUso(t, u)}</li>)}</ul>
+                    </div>
+                  </div>
+                </div>
+              )}
               {intentado && problema && (
                 <div className="field span-2">
                   <div className="alert" role="alert"><Icon name="alert" size={16} />{textoProblemaArbol(t, problema)}</div>
+                </div>
+              )}
+              {intentado && !problema && repetida && (
+                <div className="field span-2">
+                  <div className="alert" role="alert"><Icon name="alert" size={16} />
+                    {t('accounting.codeTaken', 'Ya existe la cuenta {{code}} · {{name}}. Usa otro código.', { code: repetida.code, name: repetida.name })}
+                  </div>
                 </div>
               )}
             </div>
@@ -202,12 +264,20 @@ export function AccountModal({ accounts, account = null, onSave, onClose }) {
   );
 }
 
+// Por qué no se puede registrar una partida con esa fecha (lib/periods.js).
+function textoFecha(t, p) {
+  switch (p.tipo) {
+    case 'cerrado': return t('accounting.date.closed', '{{nombre}} está cerrado: elige otra fecha o reábrelo.', p);
+    case 'anterior': return t('accounting.date.before', 'La contabilidad está cerrada hasta el {{fecha}}.', p);
+    default: return t('accounting.date.future', 'Ese mes aún no tiene período. Revisa la fecha o ábrelo en Períodos contables.');
+  }
+}
+
 // ── Modal: Nueva partida manual ───────────────────────────────────────────────
 function NewEntryModal({ accounts, periods, onSave, onClose }) {
   const { t } = useTranslation();
-  const leafAccounts = accounts.filter(a => a.allowsEntries);
-  const openPeriod   = periods.find(p => p.status === 'open');
-  const [form, setForm] = useState({ date: hoyISO(), periodId: openPeriod?.id || '', description: '', reference: '' });
+  const leafAccounts = accounts.filter(aceptaPartidas);
+  const [form, setForm] = useState({ date: hoyISO(), description: '', reference: '' });
   const [lines, setLines] = useState([
     { accountCode: '', debit: '', credit: '', description: '' },
     { accountCode: '', debit: '', credit: '', description: '' },
@@ -221,10 +291,13 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
   const totalDebit  = lines.reduce((s, l) => s + (parseFloat(l.debit)  || 0), 0);
   const totalCredit = lines.reduce((s, l) => s + (parseFloat(l.credit) || 0), 0);
   const balanced    = Math.abs(totalDebit - totalCredit) < 0.01 && totalDebit > 0;
+  // El período lo decide la fecha: si está cerrado se dice aquí, no al guardar.
+  const periodo     = periodoDe(periods, form.date);
+  const problema    = problemaDeFecha(periods, form.date);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!balanced || !form.description) return;
+    if (!balanced || !form.description || !form.date || problema) return;
     onSave({ ...form, lines, totalDebit, totalCredit });
   };
 
@@ -244,12 +317,11 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
                   aria-label={t('common.date', 'Fecha')} />
               </div>
               <div className="field">
-                <label className="field-label">{t('accounting.period', 'Período')}</label>
-                <Autocomplete value={form.periodId} onChange={(id) => set('periodId', id == null ? '' : String(id))}
-                  options={periods.map((p2) => ({ id: p2.id, name: p2.name }))}
-                  allowClear={false}
-                  emptyText={t('accounting.noPeriods', 'Sin períodos')}
-                  aria-label={t('accounting.period', 'Período')} />
+                <span className="field-label">{t('accounting.period', 'Período')}</span>
+                <div className={`entry-period${problema ? ' error' : ''}`} role="status">
+                  {problema ? textoFecha(t, problema)
+                    : periodo?.name ?? (form.date ? t('accounting.periodAuto', 'Se abre al guardar') : '—')}
+                </div>
               </div>
               <div className="field span-2">
                 <label className="field-label">{t('accounting.descriptionRequired', 'Descripción *')}</label>
@@ -257,7 +329,7 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
               </div>
               <div className="field">
                 <label className="field-label">{t('common.reference', 'Referencia')}</label>
-                <input className="field-input mono" value={form.reference} onChange={e => set('reference', e.target.value)} placeholder="Ej: FAC-001, CHQ-322..." />
+                <input className="field-input mono" value={form.reference} onChange={e => set('reference', e.target.value)} placeholder={t('accounting.ejFac001Chq322', 'Ej: FAC-001, CHQ-322...')} />
               </div>
             </div>
 
@@ -323,7 +395,7 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit" disabled={!balanced}>{t('accounting.registerEntry', 'Registrar partida')}
+            <Button icon="check" variant="accent" type="submit" disabled={!balanced || !form.date || !!problema}>{t('accounting.registerEntry', 'Registrar partida')}
             </Button>
           </div>
         </form>
@@ -414,12 +486,17 @@ export default function Accounting({ pushToast }) {
   // Plan de cuentas, pólizas y períodos desde el backend (con fallback al mock).
   const { items: apiAccounts, reload: reloadAccounts } = useAccounts();
   const { items: apiEntries, reload: reloadEntries } = useJournalEntries();
-  const periods = usePeriods();
+  const { items: periods, reload: reloadPeriods } = usePeriodList();
+  const [creatingPeriod, setCreatingPeriod] = useState(false);
   const [tab, setTab]         = useState('plan');
   const [search, setSearch]   = useState('');
   const [selected, setSelected] = useState(null);
   const [showNewAccount, setShowNewAccount] = useState(false);
   const [editingAccount, setEditingAccount] = useState(null);
+  // La cuenta de la que se está creando una subcuenta.
+  const [parentAccount, setParentAccount] = useState(null);
+  // Eliminar o suspender: { account, action }.
+  const [statusDialog, setStatusDialog] = useState(null);
   const [showNewEntry, setShowNewEntry]     = useState(false);
   const [accounts, setAccounts]   = useState(apiAccounts);
   const [entries, setEntries]     = useState(apiEntries);
@@ -445,8 +522,11 @@ export default function Accounting({ pushToast }) {
     return e;
   }, [entries, entryType, entrySearch]);
 
-  const openPeriod = periods.find(p => p.status === 'open');
+  // El de hoy; abrir enero en diciembre no lo vuelve el actual.
+  const openPeriod = periodoDe(periods, hoyISO()) ?? periods.find(p => p.status === 'open');
   const totalAutoDebits = entries.filter(e => e.type === 'auto').reduce((s, e) => s + e.totalDebit, 0);
+
+  const cerrarCuenta = () => { setShowNewAccount(false); setEditingAccount(null); setParentAccount(null); };
 
   // Antes esto solo hacía setAccounts() en memoria: la cuenta desaparecía al
   // recargar. Crear una cuenta contable no puede fingirse.
@@ -466,8 +546,7 @@ export default function Accounting({ pushToast }) {
       if (editando) await updateAccount(editando.id, datos);
       else await createAccount(datos);
       await reloadAccounts();
-      setShowNewAccount(false);
-      setEditingAccount(null);
+      cerrarCuenta();
       pushToast?.(editando
         ? t('accounting.accountUpdated', 'Cuenta {{code}} actualizada', { code: datos.code })
         : t('accounting.accountCreated', 'Cuenta {{code}} creada', { code: datos.code }), 'success');
@@ -475,6 +554,16 @@ export default function Accounting({ pushToast }) {
       pushToast?.((editando
         ? t('accounting.accountUpdateFailed', 'No se pudo guardar la cuenta: ')
         : t('accounting.accountFailed', 'No se pudo crear la cuenta: ')) + err.message, 'danger');
+    }
+  };
+
+  const habilitarCuenta = async (a) => {
+    try {
+      await enableAccount(a.id);
+      await reloadAccounts();
+      pushToast?.(t('accounting.accountEnabled', 'Cuenta {{code}} habilitada', { code: a.code }), 'success');
+    } catch (err) {
+      pushToast?.(t('accounting.accountEnableFailed', 'No se pudo habilitar la cuenta: ') + err.message, 'danger');
     }
   };
 
@@ -499,16 +588,15 @@ export default function Accounting({ pushToast }) {
     }
     try {
       const saved = await createJournalEntry({
-        periodId: form.periodId ? parseInt(form.periodId) : null,
         entryDate: form.date,
         entryType: 'manual',
         description: form.description,
         reference: form.reference || null,
         lines,
       });
-      await reloadEntries();
+      await Promise.all([reloadEntries(), reloadPeriods()]);
       setShowNewEntry(false);
-      pushToast?.(t('accounting.entryCreated', `Partida #${saved.id} registrada`), 'success');
+      pushToast?.(t('accounting.entryCreated', 'Partida #{{id}} registrada', { id: saved.id }), 'success');
     } catch (err) {
       // El backend rechaza la partida descuadrada o el período cerrado.
       pushToast?.(t('accounting.entryFailed', 'No se pudo registrar la partida: ') + err.message, 'danger');
@@ -518,7 +606,7 @@ export default function Accounting({ pushToast }) {
   const handleReverse = (entry) => {
     setEntries(prev => prev.map(e => e.id === entry.id ? { ...e, status: 'reversed' } : e));
     setSelected(null);
-    pushToast?.(`Comprobante #${entry.id} revertido`, '');
+    pushToast?.(t('accounting.comprobanteRevertido', 'Comprobante #{{id}} revertido', { id: entry.id }), '');
   };
 
   const selectedEntry = selected ? entries.find(e => e.id === selected.id) : null;
@@ -539,6 +627,10 @@ export default function Accounting({ pushToast }) {
           )}
           {tab === 'partidas' && (
             <Button icon="plus" variant="accent" onClick={() => setShowNewEntry(true)}>{t('accounting.newEntry', 'Nueva partida')}
+            </Button>
+          )}
+          {tab === 'periodos' && (
+            <Button icon="plus" variant="accent" onClick={() => setCreatingPeriod(true)}>{t('periods.create', 'Abrir período')}
             </Button>
           )}
         </div>
@@ -583,6 +675,7 @@ export default function Accounting({ pushToast }) {
         <div className={`tab ${tab === 'periodos' ? 'active' : ''}`} onClick={() => setTab('periodos')}>
           {t('accounting.periodsTab', 'Períodos contables')} <span className="count">{periods.length}</span>
         </div>
+        <SlideIndicator />
       </div>
 
       {/* ── Plan de cuentas ── */}
@@ -621,21 +714,24 @@ export default function Accounting({ pushToast }) {
                   <th>{t('common.code', 'Código')}</th>
                   <th>{t('common.name', 'Nombre')}</th>
                   <th>{t('accounting.level', 'Nivel')}</th>
-                  <th>{t('accounting.normalBalance', 'Saldo normal')}</th>
+                  <th className="hide-tablet">{t('accounting.normalBalance', 'Saldo normal')}</th>
                   <th>{t('common.type', 'Tipo')}</th>
+                  <th style={{ width: 120 }}></th>
                 </tr>
               </thead>
               <tbody>
                 {filteredAccounts.map(a => (
-                  <tr key={a.code} className="clickable"
+                  <tr key={a.code} className={`clickable${estaSuspendida(a) ? ' account-suspended' : ''}`}
                     onClick={() => setEditingAccount(a)}
                     title={t('accounting.editAccount', 'Editar cuenta')}>
                     <td>
-                      <span className="mono" style={{ paddingLeft: LEVEL_INDENT[a.level] || 0, display: 'block', ...LEVEL_STYLE[a.level] }}>
+                      <span className="mono" style={{ paddingLeft: sangria(a.level), display: 'block', ...estiloNivel(a.level) }}>
                         {a.code}
                       </span>
                     </td>
-                    <td style={{ paddingLeft: LEVEL_INDENT[a.level] || 0, ...LEVEL_STYLE[a.level] }}>{a.name}</td>
+                    <td>
+                      <span style={{ paddingLeft: sangria(a.level), display: 'block', ...estiloNivel(a.level) }}>{a.name}</span>
+                    </td>
                     <td className="muted">
                       {t('accounting.levelN', 'Nivel')} {a.level ?? '—'}
                       {problemaPorId.has(a.id) && (
@@ -644,15 +740,52 @@ export default function Accounting({ pushToast }) {
                         </span>
                       )}
                     </td>
-                    <td>
+                    <td className="hide-tablet">
                       <span className={`badge-m3 ${a.normalBalance === 'debit' ? 'info' : 'warning'}`}>
                         {a.normalBalance === 'debit' ? t('accounting.debitLabel', 'Débito') : t('accounting.creditLabel', 'Crédito')}
                       </span>
                     </td>
                     <td>
-                      {a.allowsEntries
-                        ? <span className="badge-m3 success">{t('accounting.detail', 'Detalle')}</span>
-                        : <span className="badge-m3 neutral">{t('accounting.grouping', 'Agrupadora')}</span>}
+                      <span className="account-badges">
+                        {a.allowsEntries
+                          ? <span className="badge-m3 success">{t('accounting.detail', 'Detalle')}</span>
+                          : <span className="badge-m3 neutral">{t('accounting.grouping', 'Agrupadora')}</span>}
+                        {estaSuspendida(a) && <span className="badge-m3 warning">{t('accounting.suspended', 'Suspendida')}</span>}
+                      </span>
+                    </td>
+                    <td className="stack-actions">
+                      {/* En el teléfono no hay tooltip: cada opción dice qué hace. */}
+                      <div className="account-actions" onClick={(e) => e.stopPropagation()}>
+                        {admiteSubcuentas(a) && (
+                          <Button variant="ghost" size="sm" icon="plus"
+                            title={t('accounting.addSubaccount', 'Crear subcuenta de {{code}}', { code: a.code })}
+                            aria-label={t('accounting.addSubaccount', 'Crear subcuenta de {{code}}', { code: a.code })}
+                            onClick={() => setParentAccount(a)}>
+                            <span className="stack-only">{t('accounting.subaccount', 'Subcuenta')}</span>
+                          </Button>
+                        )}
+                        {estaSuspendida(a) ? (
+                          <Button variant="ghost" size="sm" icon="play_circle"
+                            title={t('accounting.enableAccount', 'Habilitar {{code}}', { code: a.code })}
+                            aria-label={t('accounting.enableAccount', 'Habilitar {{code}}', { code: a.code })}
+                            onClick={() => habilitarCuenta(a)}>
+                            <span className="stack-only">{t('accounting.enable', 'Habilitar')}</span>
+                          </Button>
+                        ) : (
+                          <Button variant="ghost" size="sm" icon="pause_circle" className="quiet"
+                            title={t('accounting.suspendAccount', 'Suspender {{code}}', { code: a.code })}
+                            aria-label={t('accounting.suspendAccount', 'Suspender {{code}}', { code: a.code })}
+                            onClick={() => setStatusDialog({ account: a, action: 'suspend' })}>
+                            <span className="stack-only">{t('accounting.suspend', 'Suspender')}</span>
+                          </Button>
+                        )}
+                        <Button variant="ghost" size="sm" icon="trash" className="quiet"
+                          title={t('accounting.deleteAccount', 'Eliminar {{code}}', { code: a.code })}
+                          aria-label={t('accounting.deleteAccount', 'Eliminar {{code}}', { code: a.code })}
+                          onClick={() => setStatusDialog({ account: a, action: 'delete' })}>
+                          <span className="stack-only">{t('common.delete', 'Eliminar')}</span>
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -673,11 +806,11 @@ export default function Accounting({ pushToast }) {
             </div>
             <Autocomplete value={entryType}
               onChange={(id) => setEntryType(id == null || id === '' ? 'all' : String(id))}
-              options={[{ id: 'all', name: t('accounting.allTypes', 'Todos los tipos') }, { id: 'auto', name: t('accounting.automaticPlural', 'Automáticas') }, { id: 'manual', name: t('accounting.manualPlural', 'Manuales') }]}
+              options={[{ id: 'all', name: t('accounting.allTypes', 'Todos los tipos') }, { id: 'auto', name: t('accounting.automaticPlural', 'Automáticas') }, { id: 'manual', name: t('accounting.manualPlural', 'Manuales') }, { id: 'closing', name: t('accounting.closingPlural', 'De cierre') }]}
               allowClear={false}
-              emptyText="Sin coincidencias"
-              aria-label="Tipo de partida" />
-            <span className="muted" style={{ fontSize: 12 }}>{filteredEntries.length} {t('accounting.voucherCount', 'comprobante')}{filteredEntries.length !== 1 ? 's' : ''}</span>
+              emptyText={t('common.noMatches', 'Sin coincidencias')}
+              aria-label={t('accounting.tipoDePartida', 'Tipo de partida')} />
+            <span className="muted" style={{ fontSize: 12 }}>{t('accounting.voucherTotal', '{{count}} comprobantes', { count: filteredEntries.length })}</span>
           </div>
           <DataTable
             columns={[
@@ -713,34 +846,9 @@ export default function Accounting({ pushToast }) {
 
       {/* ── Períodos ── */}
       {tab === 'periodos' && (
-        <div className="table-wrap">
-          <table className="data-table tbl-stack">
-            <thead>
-              <tr>
-                <th>{t('accounting.periodCol', 'Período')}</th>
-                <th>{t('accounting.startDate', 'Inicio')}</th>
-                <th>{t('accounting.endDate', 'Fin')}</th>
-                <th>{t('common.status', 'Estado')}</th>
-                <th>{t('accounting.vouchers', 'Comprobantes')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {periods.map(p => (
-                <tr key={p.id}>
-                  <td style={{ fontWeight: 500 }}>{p.name}</td>
-                  <td className="mono muted">{p.startDate}</td>
-                  <td className="mono muted">{p.endDate}</td>
-                  <td>
-                    <span className={`badge-m3 ${PERIOD_STATUS[p.status]}`}>
-                      {p.status === 'open' ? t('accounting.open', 'Abierto') : p.status === 'closed' ? t('accounting.closed', 'Cerrado') : t('accounting.locked', 'Bloqueado')}
-                    </span>
-                  </td>
-                  <td className="mono muted">{entries.filter(e => e.periodId === p.id).length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <AccountingPeriods periods={periods} accounts={accounts} pushToast={pushToast}
+          creating={creatingPeriod} onCreateEnd={() => setCreatingPeriod(false)}
+          onChanged={() => Promise.all([reloadPeriods(), reloadEntries(), reloadAccounts()])} />
       )}
 
       {/* Panel detalle comprobante */}
@@ -753,10 +861,15 @@ export default function Accounting({ pushToast }) {
         </div>
       )}
 
-      {(showNewAccount || editingAccount) && (
-        <AccountModal key={editingAccount?.id ?? 'nueva'} accounts={accounts} account={editingAccount}
-          onSave={handleSaveAccount}
-          onClose={() => { setShowNewAccount(false); setEditingAccount(null); }} />
+      {(showNewAccount || editingAccount || parentAccount) && (
+        <AccountModal accounts={accounts} account={editingAccount} parent={parentAccount}
+          key={editingAccount?.id ?? (parentAccount ? `bajo-${parentAccount.id}` : 'nueva')}
+          onSave={handleSaveAccount} onClose={cerrarCuenta} />
+      )}
+
+      {statusDialog && (
+        <AccountStatusDialog {...statusDialog} pushToast={pushToast}
+          onDone={reloadAccounts} onClose={() => setStatusDialog(null)} />
       )}
 
       {showNewEntry && (

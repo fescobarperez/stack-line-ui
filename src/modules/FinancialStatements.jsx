@@ -1,16 +1,20 @@
 // Stackline — Estados Financieros (Estado de Resultados + Balance General)
-// Data-driven: consume /api/accounting/{balance-sheet,income-statement} con
-// fallback calculado del mock (hook useFinancialStatements).
+// Data-driven: consume /api/accounting/{balance-sheet,income-statement} (hook
+// useFinancialStatements). El estado de resultados es lo movido en el período; el
+// balance, lo acumulado hasta su último día.
 import React, { useState } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import StatCard from '../components/StatCard.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import { useFinancialStatements, usePeriods } from '../hooks/useAccounting.js';
+import { fechaCorta } from '../lib/lots.js';
 import { useTranslation } from 'react-i18next';
 
 const Q  = (v) => `Q ${Math.abs(Number(v) || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const Qn = (v) => (Number(v) === 0 ? '—' : Q(v));
+const montoFirmado = (v) => (Number(v) < 0 ? `-${Q(v)}` : Q(v));
 
 function SectionHdr({ label }) {
   return <tr className="fs-section-hdr"><td colSpan={2}>{label}</td></tr>;
@@ -43,15 +47,18 @@ export default function FinancialStatements() {
   const { balanceSheet: bs, incomeStatement: inc, loading, source } = useFinancialStatements(periodId);
 
   const period = periods.find((p) => p.id === periodId);
+  // Cerrado el ejercicio, su resultado ya es parte de las cuentas de capital.
+  const trasladado = Number(bs?.transferredResult || 0) !== 0;
   const balanced = bs && Math.abs((bs.totalAssets || 0) - (bs.totalLiabilitiesAndEquity || 0)) < 0.05;
 
   return (
-    <div className="page">
+    <div className="page fs-page">
       <div className="page-head">
         <div>
           <div className="page-title">{t('financials.title', 'Estados Financieros')}</div>
           <div className="page-sub">
             {period?.name || t('financials.allPeriods', 'Todos los períodos')}
+            {tab === 'bs' && bs?.asOf && <> · {t('financials.asOf', 'Saldos al {{date}}', { date: fechaCorta(bs.asOf) })}</>}
             {source === 'mock' && <span className="badge-m3" style={{ marginLeft: 8 }}>demo</span>}
           </div>
         </div>
@@ -99,6 +106,7 @@ export default function FinancialStatements() {
         <button className={`tab ${tab === 'bs' ? 'active' : ''}`} onClick={() => setTab('bs')}>
           {t('financials.tabs.balance', 'Balance General')}
         </button>
+        <SlideIndicator />
       </div>
 
       <div className="card" style={{ borderTopLeftRadius: 0, overflow: 'hidden' }}>
@@ -106,8 +114,8 @@ export default function FinancialStatements() {
           {loading && <div className="empty" style={{ padding: 24 }}>{t('common.loading', 'Cargando…')}</div>}
 
           {!loading && tab === 'income' && inc && (
-            <table className="tbl">
-              <colgroup><col /><col style={{ width: 200 }} /></colgroup>
+            <table className="tbl fs-table">
+              <colgroup><col /><col className="fs-col-amt" /></colgroup>
               <tbody>
                 <SectionHdr label={t('financials.operationalRevenue', 'INGRESOS')} />
                 {(inc.income || []).length === 0
@@ -132,12 +140,12 @@ export default function FinancialStatements() {
           )}
 
           {!loading && tab === 'bs' && bs && (
-            <table className="tbl">
-              <colgroup><col /><col style={{ width: 200 }} /></colgroup>
+            <table className="tbl fs-table">
+              <colgroup><col /><col className="fs-col-amt" /></colgroup>
               <tbody>
                 <SectionHdr label={t('financials.assets', 'ACTIVO')} />
                 {(bs.assets || []).map((l) => <Row key={l.code} label={`${l.code} · ${l.name}`} value={l.amount} indent={1} />)}
-                <Row label={t('financials.totalAssets', 'TOTAL ACTIVO')} value={bs.totalAssets} grand />
+                <Row label={t('financials.totalAssetsLine', 'TOTAL ACTIVO')} value={bs.totalAssets} grand />
                 <Spacer /><Spacer />
 
                 <SectionHdr label={t('financials.liabilities', 'PASIVO')} />
@@ -147,7 +155,18 @@ export default function FinancialStatements() {
 
                 <SectionHdr label={t('financials.equity', 'CAPITAL Y RESERVAS')} />
                 {(bs.equity || []).map((l) => <Row key={l.code} label={`${l.code} · ${l.name}`} value={l.amount} indent={1} />)}
+                {Number(bs.priorYearsResult || 0) !== 0 && (
+                  <Row label={t('financials.priorYearsResult', 'Resultado de años anteriores sin cerrar')} value={bs.priorYearsResult} indent={1} />
+                )}
+                {!trasladado && (
+                  <Row label={t('financials.currentYearResult', 'Resultado del ejercicio {{year}}', { year: bs.fiscalYear })} value={bs.currentYearResult} indent={1} />
+                )}
                 <Row label={t('financials.totalEquity', 'Total Capital y Reservas')} value={bs.totalEquity} bold total />
+                {trasladado && (
+                  <tr><td colSpan={2} className="body-small">
+                    {t('financials.yearTransferred', 'El ejercicio {{year}} está cerrado: su resultado ({{amount}}) ya está sumado en las cuentas de capital.', { year: bs.fiscalYear, amount: montoFirmado(bs.transferredResult) })}
+                  </td></tr>
+                )}
                 <Spacer />
 
                 <Row label={t('financials.totalLiabilitiesEquity', 'TOTAL PASIVO + CAPITAL')} value={bs.totalLiabilitiesAndEquity} grand />

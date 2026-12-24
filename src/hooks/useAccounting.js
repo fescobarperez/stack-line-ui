@@ -43,6 +43,9 @@ function mapEntry(e) {
 export const useJournalEntries = makeHook(async () => (rows(await listJournalEntries())).map(mapEntry));
 export const useFelDocuments = makeHook(listFelDocuments);
 
+// Períodos contables con recarga, para la pantalla que los cierra y abre.
+export const usePeriodList = makeHook(listPeriods);
+
 // Períodos contables (para selectores).
 export function usePeriods() {
   const [items, setItems] = useState([]);
