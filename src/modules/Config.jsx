@@ -12,10 +12,11 @@ import { parseDefaultCharges, serializeDefaultCharges, validateDefaultCharges, e
 import StockLocationsManager from '../components/StockLocationsManager.jsx';
 import { testInventoryWhatsapp } from '../api/inventory.js';
 import { PERM_ITEMS } from '../lib/permissions.js';
-import { moduleEnabled } from '../lib/modules.js';
+import { moduleEnabled, screenEnabled } from '../lib/modules.js';
+import { AVISOS_DEFAULTS } from '../lib/notifications.js';
+import { AvisosActivos, AvisosPlazos } from '../components/NotificationSettings.jsx';
 import { ALERT_TYPES, DEFAULTS as ALERT_DEFAULTS, HOURS, WEEKDAYS, parseDays, parseTypes, permissionOptions, toggleDay, toggleType } from '../lib/inventoryAlerts.js';
 import { listSettings, putSetting, uploadCompanyLogo, getMailSettings, saveMailSettings, testMailSettings } from '../api/wave2.js';
-import { getFelSettings, saveFelSettings, testFelSettings } from '../api/fel.js';
 
 // Clave en company_settings de cada campo. Lo que no esté aquí no se persiste.
 // `tax.iva_rate` es la que consume TaxService en el backend.
@@ -32,8 +33,7 @@ const SETTING_KEYS = {
   roundingStep: 'quotes.rounding_step', roundingMode: 'quotes.rounding_mode',
   sizeFixedPct: 'quotes.size_fixed_pct', sizeTolerancePct: 'quotes.size_tolerance_pct',
   signatureEnabled: 'quotes.signature.enabled', signatureName: 'quotes.signature.name', signatureLabel: 'quotes.signature.label',
-  // El certificador (proveedor, ambiente, usuario y contraseña) vive en su
-  // propio endpoint, /api/company/fel-settings: la contraseña no puede ir aquí.
+  // El certificador no va aquí: se registra y se asigna en la consola de Stackline.
   felSeries: 'fel.series', felResolution: 'fel.resolution',
   // Plazo para anular una venta (horas desde su emisión); vacío = sin plazo. Lo aplica SaleVoidService.
   annulMaxHours: 'fel.annul_max_hours',
@@ -49,6 +49,12 @@ const SETTING_KEYS = {
   alertsWhatsapp: 'inventory.alerts.whatsapp.enabled', alertsHour: 'inventory.alerts.whatsapp.hour',
   alertsDays: 'inventory.alerts.whatsapp.days', alertsPermission: 'inventory.alerts.whatsapp.permission',
   alertsTypes: 'inventory.alerts.whatsapp.types',
+  // Campana: avisos apagados y con cuántos días salen (los lee AvisosRules en el ERP).
+  notifDisabled: 'notifications.disabled', notifPayableDays: 'notifications.payable_days',
+  notifQuoteDays: 'notifications.quote_days', notifRecentDays: 'notifications.recent_days',
+  notifCashMin: 'notifications.cash_min_difference', notifPackageDays: 'notifications.package_days',
+  notifProjectPct: 'notifications.project_pct', notifBudgetPct: 'notifications.budget_pct',
+  notifReconcileDay: 'notifications.reconcile_day',
   // Micrófono del chat de Tino (lo lee ChatColumn). Sin guardar = activo.
   voiceDictation: 'assistant.voice_dictation.enabled',
   chatAttachments: 'assistant.attachments.enabled',
@@ -101,33 +107,21 @@ const MOCK_CONFIG = {
   alertsDays: ALERT_DEFAULTS.days,
   alertsPermission: ALERT_DEFAULTS.permission,
   alertsTypes: ALERT_DEFAULTS.types,
+  notifDisabled: '',
+  notifPayableDays: AVISOS_DEFAULTS.payableDays,
+  notifQuoteDays: AVISOS_DEFAULTS.quoteDays,
+  notifRecentDays: AVISOS_DEFAULTS.recentDays,
+  notifCashMin: AVISOS_DEFAULTS.cashMin,
+  notifPackageDays: AVISOS_DEFAULTS.packageDays,
+  notifProjectPct: AVISOS_DEFAULTS.projectPct,
+  notifBudgetPct: AVISOS_DEFAULTS.budgetPct,
+  notifReconcileDay: AVISOS_DEFAULTS.reconcileDay,
   voiceDictation: 'true',
   chatAttachments: 'true',
   attachmentRetentionDays: '7',
   purchaseCostIncludesTax: 'false',
   purchaseRecoverableTaxes: 'IVA',
 };
-
-// Certificador FEL tal como lo devuelve /api/company/fel-settings, repartido
-// en lo editable, la copia de lo guardado y lo informativo.
-const FEL_VACIO = { provider: 'simulado', environment: 'pruebas', username: '' };
-function felDesdeRespuesta(d) {
-  const guardado = {
-    provider: d?.provider || FEL_VACIO.provider,
-    environment: d?.environment || FEL_VACIO.environment,
-    username: d?.username || '',
-  };
-  return {
-    form: { ...guardado, password: '' },
-    guardado,
-    info: {
-      hasPassword: !!d?.hasPassword,
-      issuerNit: d?.issuerNit || null,
-      credentialsKeyReady: d?.credentialsKeyReady !== false,
-    },
-  };
-}
-const rellenar12 = (nit) => (nit && nit.length <= 12 ? '0'.repeat(12 - nit.length) + nit : nit);
 
 function Section({ title, icon, children }) {
   return (
@@ -149,6 +143,7 @@ function Section({ title, icon, children }) {
  * deshacer a cada clic.
  */
 function SecretInput({ value, onChange, placeholder, mono = false, autoComplete = 'new-password' }) {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   return (
     <div className="secret-field">
@@ -162,8 +157,8 @@ function SecretInput({ value, onChange, placeholder, mono = false, autoComplete 
       />
       <button type="button" className="secret-toggle"
         onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? 'Ocultar' : 'Mostrar'}
-        title={visible ? 'Ocultar' : 'Mostrar'}>
+        aria-label={visible ? t('config.ocultar', 'Ocultar') : t('config.quotes.signatureOn', 'Mostrar')}
+        title={visible ? t('config.ocultar', 'Ocultar') : t('config.quotes.signatureOn', 'Mostrar')}>
         <Icon name={visible ? 'eyeOff' : 'eye'} size={16} />
       </button>
     </div>
@@ -273,50 +268,6 @@ export default function Config({ pushToast }) {
   const [prueba, setPrueba] = useState(null);   // { ok, message }
   const setM = (k, v) => setMail((m) => ({ ...m, [k]: v }));
 
-  // Certificador FEL: tabla y endpoint propios, igual que el correo, porque la
-  // contraseña no puede salir en el GET de company_settings.
-  const [fel, setFel] = useState({ ...FEL_VACIO, password: '' });
-  const [felGuardado, setFelGuardado] = useState(null);
-  const [felInfo, setFelInfo] = useState({ hasPassword: false, issuerNit: null, credentialsKeyReady: true });
-  const [probandoFel, setProbandoFel] = useState(false);
-  const [pruebaFel, setPruebaFel] = useState(null);   // { ok, message }
-  const setF = (k, v) => setFel((f) => ({ ...f, [k]: v }));
-  const aplicarFel = (d) => {
-    const r = felDesdeRespuesta(d);
-    setFel(r.form);
-    setFelGuardado(r.guardado);
-    setFelInfo(r.info);
-  };
-
-  useEffect(() => {
-    let vigente = true;
-    getFelSettings()
-      .then((d) => {
-        if (!vigente || !d) return;
-        const r = felDesdeRespuesta(d);
-        setFel(r.form);
-        setFelGuardado(r.guardado);
-        setFelInfo(r.info);
-      })
-      .catch(() => { /* sin configurar: queda el modo simulado */ });
-    return () => { vigente = false; };
-  }, []);
-
-  const felSinGuardar = !felGuardado
-    || !!fel.password
-    || ['provider', 'environment', 'username'].some((k) => String(fel[k] ?? '') !== String(felGuardado[k] ?? ''));
-
-  // Igual que el correo: prueba lo GUARDADO y avisa si en pantalla hay otra cosa.
-  const probarFel = async () => {
-    setProbandoFel(true);
-    setPruebaFel(null);
-    try {
-      setPruebaFel(await testFelSettings());
-    } catch (err) {
-      setPruebaFel({ ok: false, message: err.message });
-    } finally { setProbandoFel(false); }
-  };
-
   useEffect(() => {
     let vigente = true;
     getMailSettings()
@@ -395,15 +346,6 @@ export default function Config({ pushToast }) {
         fromName: guardado?.fromName || '', security: guardado?.security || 'starttls',
         enabled: !!guardado?.enabled,
       });
-      // Igual que el correo: la contraseña en blanco conserva la guardada.
-      // Solo si se llegó a cargar y cambió algo: si el GET falló, mandar lo de
-      // pantalla pisaría un Digifact configurado con «simulado».
-      if (felGuardado && felSinGuardar) {
-        aplicarFel(await saveFelSettings({
-          provider: fel.provider, environment: fel.environment,
-          username: fel.username || null, password: fel.password || null,
-        }));
-      }
       pushToast?.(t('config.saved', 'Configuración guardada correctamente'), 'success');
     } catch (err) {
       pushToast?.(t('config.saveFailed', 'No se pudo guardar: ') + err.message, 'danger');
@@ -418,9 +360,10 @@ export default function Config({ pushToast }) {
     { id: 'impuestos',  label: t('config.tabs.taxes', 'Impuestos'),      icon: 'tag'      },
     { id: 'cotizaciones', label: t('config.tabs.quotes', 'Cotizaciones'), icon: 'receipt' },
     { id: 'inventario', label: t('config.tabs.inventory', 'Inventario'), icon: 'box'      },
+    { id: 'notificaciones', label: t('notifications.cfg.tab', 'Notificaciones'), icon: 'bell' },
     // Solo con el módulo de IA del plan: sin él no hay asistente que configurar.
     ...(moduleEnabled('ai') ? [{ id: 'asistente', label: t('config.tabs.assistant', 'Asistente'), icon: 'mic' }] : []),
-    { id: 'smtp',       label: t('config.tabs.smtp', 'Correo SMTP'),     icon: 'bell'     },
+    { id: 'smtp',       label: t('config.tabs.smtp', 'Correo SMTP'),     icon: 'mail'     },
   ];
 
   return (
@@ -428,7 +371,7 @@ export default function Config({ pushToast }) {
       <div className="page-head">
         <div>
           <h1 className="page-title">{t('config.title', 'Configuración del sistema')}</h1>
-          <div className="page-subtitle">{t('config.subtitle', 'Datos de la empresa, credenciales FEL, impuestos y parámetros globales')}</div>
+          <div className="page-subtitle">{t('config.subtitle', 'Datos de la empresa, FEL, impuestos y parámetros globales')}</div>
         </div>
       </div>
 
@@ -541,8 +484,8 @@ export default function Config({ pushToast }) {
                   <div className="cfg-brand-meta">
                     <div className="cfg-brand-name">{config.tradeName || config.legalName || t('config.branding.companyName', 'Nombre de empresa')}</div>
                     {config.tagline && <div className="cfg-brand-tagline">{config.tagline}</div>}
-                    <div className="cfg-brand-doc" style={{ color: config.primaryColor }}>COTIZACIÓN</div>
-                    <span className="cfg-brand-chip" style={{ background: config.secondaryColor }}>Cargo adicional</span>
+                    <div className="cfg-brand-doc" style={{ color: config.primaryColor }}>{t('config.cotizacion', 'COTIZACIÓN')}</div>
+                    <span className="cfg-brand-chip" style={{ background: config.secondaryColor }}>{t('config.cargoAdicional', 'Cargo adicional')}</span>
                   </div>
                 </div>
               </div>
@@ -573,7 +516,7 @@ export default function Config({ pushToast }) {
               <div className="card cfg-card">
               <Section title={t('config.quotes.pricing', 'Cálculo del precio')} icon="cash">
                 <Field label={t('config.quotes.profitBase', 'La ganancia (%) se calcula sobre')} span={2}
-                  hint={t('config.quotes.profitBaseHint', 'Costo total: líneas + gastos operativos + cargos. Costo directo: solo las líneas (mano de obra y materiales); los cargos porcentuales y la ganancia se calculan sobre el mismo costo, sin encadenarse.')}>
+                  hint={t('config.quotes.profitBaseHint', 'Costo total: líneas + gastos operativos + cargos. Costo directo: solo las líneas (mano de obra y materiales); los cargos porcentuales y la ganancia se calculan sobre el mismo costo, sin encadenarse. Las cotizaciones ya enviadas no cambian.')}>
                   <Autocomplete value={config.profitBase === 'direct_cost' ? 'direct_cost' : 'total_cost'} allowClear={false}
                     onChange={(id) => id && set('profitBase', String(id))}
                     options={[
@@ -583,7 +526,7 @@ export default function Config({ pushToast }) {
                     aria-label={t('config.quotes.profitBase', 'La ganancia (%) se calcula sobre')} />
                 </Field>
                 <Field label={t('config.quotes.roundingStep', 'Redondeo del total')}
-                  hint={t('config.quotes.roundingStepHint', 'El total que ve el cliente queda en un múltiplo de este valor (p. ej. Q 8,995.50 → Q 8,995). La base y el IVA se recalculan para cuadrar.')}>
+                  hint={t('config.quotes.roundingStepHint', 'El total que ve el cliente queda en un múltiplo de este valor (p. ej. Q 8,995.50 → Q 8,995). La base y el IVA se recalculan para cuadrar. Las cotizaciones ya enviadas no cambian.')}>
                   <Autocomplete value={String(config.roundingStep || '0')} allowClear={false}
                     onChange={(id) => id != null && set('roundingStep', String(id))}
                     options={[
@@ -671,59 +614,7 @@ export default function Config({ pushToast }) {
 
           {tab === 'fel' && (
             <div className="card cfg-card">
-              <div className="cfg-note info">
-                <Icon name="info" size={18} />
-                {t('config.fel.credentialsNoteDigifact', 'La contraseña del certificador se guarda cifrada y nunca se vuelve a mostrar. Digifact entrega un usuario y una contraseña para pruebas y otros para producción.')}
-              </div>
-              {fel.provider === 'digifact' && !felInfo.credentialsKeyReady && (
-                <div className="cfg-note warn">
-                  <Icon name="alert" size={18} />
-                  {t('config.fel.noCredentialsKey', 'El servidor no tiene la clave para cifrar credenciales (CREDENTIALS_KEY): no se podrá guardar la contraseña. Pídesela a quien administra el servidor.')}
-                </div>
-              )}
-              <Section title={t('config.fel.sectionTitle', 'Certificador FEL (SAT Guatemala)')} icon="receipt">
-                <Field label={t('config.fel.provider', 'Certificador')}>
-                  <Autocomplete value={fel.provider}
-                    onChange={(id) => setF('provider', id == null ? 'simulado' : String(id))}
-                    options={[
-                      { id: 'simulado', name: t('config.fel.simulated', 'Sin certificador (simulado)') },
-                      { id: 'digifact', name: 'Digifact' },
-                    ]}
-                    allowClear={false}
-                    emptyText={t('common.noMatches', 'Sin coincidencias')}
-                    aria-label={t('config.fel.provider', 'Certificador')} />
-                </Field>
-                {fel.provider === 'digifact' && (
-                  <>
-                    <Field label={t('config.fel.environment', 'Ambiente')}>
-                      <Autocomplete value={fel.environment}
-                        onChange={(id) => setF('environment', id == null ? 'pruebas' : String(id))}
-                        options={[
-                          { id: 'pruebas', name: t('config.fel.sandbox', 'Pruebas (sandbox)') },
-                          { id: 'produccion', name: t('config.fel.production', 'Producción') },
-                        ]}
-                        allowClear={false}
-                        emptyText={t('common.noMatches', 'Sin coincidencias')}
-                        aria-label={t('config.fel.environment', 'Ambiente')} />
-                    </Field>
-                    <Field label={t('config.fel.felUser', 'Usuario FEL')}
-                      hint={felInfo.issuerNit
-                        ? t('config.fel.userHint', 'Se autentica como GT.{{nit}}.{{usuario}}', { nit: rellenar12(felInfo.issuerNit), usuario: fel.username || 'USUARIO' })
-                        : t('config.fel.noIssuerNit', 'Falta el NIT de la empresa en la pestaña Empresa: Digifact lo pide para autenticar.')}>
-                      <input className="field-input mono" autoComplete="username" placeholder="USER_TEST"
-                        value={fel.username} onChange={(e) => setF('username', e.target.value)} />
-                    </Field>
-                    <Field label={t('config.fel.password', 'Contraseña')}
-                      hint={felInfo.hasPassword
-                        ? t('config.fel.existingPasswordHint', 'Ya hay una contraseña guardada. Déjalo vacío para no cambiarla.')
-                        : t('config.fel.newPasswordHint', 'La que te entregó Digifact para este ambiente.')}>
-                      <SecretInput mono
-                        value={fel.password}
-                        onChange={(e) => setF('password', e.target.value)}
-                        placeholder={felInfo.hasPassword ? '••••••••••••' : ''} />
-                    </Field>
-                  </>
-                )}
+              <Section title={t('config.fel.sectionTitle', 'Facturación FEL (SAT Guatemala)')} icon="receipt">
                 <Field label={t('config.fel.series', 'Serie activa')}>
                   <input className="field-input mono" value={config.felSeries} onChange={e => set('felSeries', e.target.value)} maxLength={5} />
                 </Field>
@@ -736,29 +627,6 @@ export default function Config({ pushToast }) {
                     onChange={e => set('annulMaxHours', e.target.value.replace(/[^0-9]/g, ''))} maxLength={4} />
                 </Field>
               </Section>
-
-              {/* Autentica contra Digifact con lo guardado, sin certificar nada.
-                  Sin esto, la primera noticia de una contraseña mala sería una
-                  consulta de NIT que no responde. */}
-              {fel.provider === 'digifact' && (
-                <div className="mail-test">
-                  <Button type="button" icon="bolt" onClick={probarFel} disabled={probandoFel}>
-                    {probandoFel ? t('config.fel.testing', 'Probando…') : t('config.fel.test', 'Probar conexión')}
-                  </Button>
-                  {felSinGuardar && (
-                    <span className="mail-test-result is-warn">
-                      <Icon name="info" size={15} />
-                      {t('config.fel.testUnsaved', 'Se prueba la configuración guardada. Hay cambios sin guardar que no entran en la prueba.')}
-                    </span>
-                  )}
-                  {pruebaFel && (
-                    <span className={`mail-test-result ${pruebaFel.ok ? 'is-ok' : 'is-fail'}`}>
-                      <Icon name={pruebaFel.ok ? 'check' : 'alert'} size={15} />
-                      {pruebaFel.message}
-                    </span>
-                  )}
-                </div>
-              )}
 
               <Section title={t('config.fel.issuerTitle', 'Datos del emisor (SAT)')} icon="shield">
                 <Field label={t('config.fel.satCategory', 'Categoría SAT')}>
@@ -785,8 +653,8 @@ export default function Config({ pushToast }) {
                     onChange={(id) => set('taxRegime', id == null ? '' : String(id))}
                     options={[{ id: 'General', name: t('config.taxes.regimeGeneral', 'Régimen General (IVA 12%)') }, { id: 'PequenioContribuyente', name: t('config.taxes.regimeSmall', 'Pequeño Contribuyente (5% sobre ventas)') }, { id: 'Exento', name: t('config.taxes.regimeExempt', 'Exento de IVA') }]}
                     allowClear={false}
-                    emptyText="Sin coincidencias"
-                    aria-label="Régimen fiscal" />
+                    emptyText={t('common.noMatches', 'Sin coincidencias')}
+                    aria-label={t('config.taxes.regime', 'Régimen fiscal')} />
                 </Field>
                 <Field label={t('config.taxes.ivaRate', 'Tasa IVA (%)')}
                   hint={t('config.taxes.ivaRateHint', 'Porcentaje: 12 = 12%. Se aplica a ventas y cotizaciones nuevas.')}>
@@ -826,6 +694,18 @@ export default function Config({ pushToast }) {
             </div>
           )}
 
+          {tab === 'notificaciones' && (
+            <div className="card cfg-card">
+              <Section title={t('notifications.cfg.what', 'Qué avisa la campana')} icon="bell">
+                <AvisosActivos value={config.notifDisabled} enPlan={(id) => screenEnabled(id)}
+                  onChange={(v) => set('notifDisabled', v)} />
+              </Section>
+              <Section title={t('notifications.cfg.when', 'Con cuánta anticipación')} icon="clock">
+                <AvisosPlazos config={config} set={set} enPlan={(id) => screenEnabled(id)} />
+              </Section>
+            </div>
+          )}
+
           {tab === 'inventario' && (
             <div className="card cfg-card">
               <Section title={t('config.inventory.sectionTitle', 'Parámetros de inventario')} icon="box">
@@ -834,8 +714,8 @@ export default function Config({ pushToast }) {
                     onChange={(id) => set('valuationMethod', id == null ? '' : String(id))}
                     options={[{ id: 'average', name: t('config.inventory.methodAverage', 'Promedio Ponderado (recomendado)') }, { id: 'fifo', name: t('config.inventory.methodFifo', 'PEPS — Primero en Entrar, Primero en Salir') }]}
                     allowClear={false}
-                    emptyText="Sin coincidencias"
-                    aria-label="Método de valuación" />
+                    emptyText={t('common.noMatches', 'Sin coincidencias')}
+                    aria-label={t('config.metodoDeValuacion', 'Método de valuación')} />
                 </Field>
                 <Field label={t('config.inventory.lowStockThreshold', 'Umbral de alerta de stock bajo')} hint={t('config.inventory.lowStockHint', 'Fracción del stock mínimo. 0.20 = alerta cuando stock ≤ 20% del mínimo.')}>
                   <input className="field-input mono" value={config.lowStockThreshold}
@@ -889,7 +769,7 @@ export default function Config({ pushToast }) {
                 <Field label={t('invAlerts.permission', 'Lo reciben quienes pueden ver')}>
                   <Autocomplete value={config.alertsPermission || ALERT_DEFAULTS.permission} allowClear={false}
                     onChange={(id) => set('alertsPermission', id == null ? ALERT_DEFAULTS.permission : String(id))}
-                    options={permissionOptions(PERM_ITEMS)} emptyText={t('common.noResults', 'Sin coincidencias')}
+                    options={permissionOptions(PERM_ITEMS.map((m) => ({ ...m, label: t(`nav.${m.id}`, m.label) })))} emptyText={t('common.noResults', 'Sin coincidencias')}
                     aria-label={t('invAlerts.permission', 'Lo reciben quienes pueden ver')} />
                 </Field>
                 <Field label={t('invAlerts.days', 'Días')} span={2}>
@@ -1002,23 +882,23 @@ export default function Config({ pushToast }) {
                   <input className="field-input mono" placeholder="smtp.ejemplo.com"
                     value={mail.host} onChange={(e) => setM('host', e.target.value)} />
                 </Field>
-                <Field label={t('config.smtp.port', 'Puerto')} hint="587 con STARTTLS · 465 con SSL">
+                <Field label={t('config.smtp.port', 'Puerto')} hint={t('config.n587ConStarttls465ConSsl', '587 con STARTTLS · 465 con SSL')}>
                   <input className="field-input mono" type="number" min="1" max="65535" placeholder="587"
                     value={mail.port} onChange={(e) => setM('port', e.target.value)} />
                 </Field>
                 <Field label={t('config.smtp.security', 'Cifrado')}>
                   <Autocomplete value={mail.security} onChange={(id) => setM('security', id || 'starttls')}
                     options={[
-                      { id: 'starttls', name: 'STARTTLS (recomendado)' },
+                      { id: 'starttls', name: t('config.starttlsRecomendado', 'STARTTLS (recomendado)') },
                       { id: 'ssl', name: 'SSL/TLS' },
-                      { id: 'none', name: 'Sin cifrado' },
+                      { id: 'none', name: t('config.sinCifrado', 'Sin cifrado') },
                     ]}
-                    allowClear={false} emptyText="Sin opciones" aria-label="Cifrado" />
+                    allowClear={false} emptyText={t('config.sinOpciones', 'Sin opciones')} aria-label={t('config.smtp.security', 'Cifrado')} />
                 </Field>
                 <Field label={t('config.smtp.enabled', 'Estado')}>
                   <Autocomplete value={mail.enabled ? 'on' : 'off'} onChange={(id) => setM('enabled', id === 'on')}
-                    options={[{ id: 'off', name: 'Desactivado' }, { id: 'on', name: 'Activo' }]}
-                    allowClear={false} emptyText="Sin opciones" aria-label="Estado del correo" />
+                    options={[{ id: 'off', name: t('config.assistant.voiceOff', 'Desactivado') }, { id: 'on', name: t('config.smtp.on', 'Activo') }]}
+                    allowClear={false} emptyText={t('config.sinOpciones', 'Sin opciones')} aria-label={t('config.estadoDelCorreo', 'Estado del correo')} />
                 </Field>
                 <Field label={t('config.smtp.user', 'Usuario SMTP')} span={2}>
                   <input className="field-input" type="email" autoComplete="username"
@@ -1050,12 +930,12 @@ export default function Config({ pushToast }) {
                   está mal sería una factura que no llegó. */}
               <div className="mail-test">
                 <Button type="button" icon="bolt" onClick={probarCorreo} disabled={probando}>
-                  {probando ? 'Probando…' : 'Probar conexión'}
+                  {probando ? t('config.fel.testing', 'Probando…') : t('config.fel.test', 'Probar conexión')}
                 </Button>
                 {correoSinGuardar && (
                   <span className="mail-test-result is-warn">
                     <Icon name="info" size={15} />
-                    Se prueba la configuración guardada. Hay cambios sin guardar que no entran en la prueba.
+                    {t('config.fel.testUnsaved', 'Se prueba la configuración guardada. Hay cambios sin guardar que no entran en la prueba.')}
                   </span>
                 )}
                 {prueba && (
