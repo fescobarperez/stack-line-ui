@@ -1,3 +1,5 @@
+import i18n from 'i18next';
+
 // Usuarios: lo que trae el ERP convertido a lo que usa la pantalla, y lo que
 // se manda al cambiar solo el estado. Sin React, para probarlo solo.
 //
@@ -6,11 +8,11 @@
 // esos datos y cualquier actualización los vuelve a mandar tal como están.
 
 function fmtLastSeen(iso) {
-  if (!iso) return 'Nunca';
+  if (!iso) return i18n.t('users.nunca', 'Nunca');
   try {
     return new Date(iso).toLocaleString('es-GT', { dateStyle: 'short', timeStyle: 'short' });
   } catch {
-    return 'Nunca';
+    return i18n.t('users.nunca', 'Nunca');
   }
 }
 
@@ -19,6 +21,8 @@ export const mapUser = (u) => ({
   role: u.roleName || '', roleId: u.roleId ?? null,
   branch: u.branchName || '', branchId: u.branchId ?? null,
   status: u.status || 'active', last: fmtLastSeen(u.lastSeenAt),
+  // Tiene la app abierta ahora. Lo dice el ERP: el reloj de esta computadora puede estar mal.
+  online: Boolean(u.online),
   // Árbol de autorizaciones: jefe directo, nivel y sucursales que cubre al aprobar.
   managerId: u.managerId ?? null, authLevelId: u.authLevelId ?? null, branchIds: u.branchIds || [],
   // WhatsApp (fase 4b): su teléfono y si TINO lo atiende o le avisa por ahí.

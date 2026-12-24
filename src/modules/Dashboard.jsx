@@ -1,10 +1,18 @@
 // Stackline — DashboardModule (ES module)
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
+import FelFlag from '../components/FelFlag.jsx';
 import { useDashboard } from '../hooks/useDashboard.js';
+import { fechaHoraISO } from '../lib/fechas.js';
+import { montoCorto, variacionTicketSemanal } from '../lib/indicadores.js';
+import { pctTexto } from '../lib/margen.js';
+import { screenEnabled } from '../lib/modules.js';
 // Stackline — Dashboard module
 import React, { useState, useMemo } from 'react';
+import { idiomaFechas } from '../i18n/meses.js';
+import { etiquetaMetodoPago } from '../lib/pagos.js';
 import { useTranslation } from 'react-i18next';
 function Sparkline({ data, color = "currentColor", height = 32, width = 100 }) {
   if (!data || !data.length) return null;
@@ -26,6 +34,7 @@ function Sparkline({ data, color = "currentColor", height = 32, width = 100 }) {
 }
 
 function AreaChart({ data, height = 220, accent = "var(--accent)" }) {
+  const { t } = useTranslation();
   const w = 800;
   const h = height;
   const pad = { l: 40, r: 12, t: 12, b: 28 };
@@ -36,7 +45,7 @@ function AreaChart({ data, height = 220, accent = "var(--accent)" }) {
     return (
       <svg viewBox={`0 0 ${w} ${h}`} style={{width:'100%', height, display:'block'}}>
         <text x={w/2} y={h/2} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="12" fill="var(--muted)">
-          Sin datos
+          {t('dashboard.sinDatos', 'Sin datos')}
         </text>
       </svg>
     );
@@ -46,16 +55,17 @@ function AreaChart({ data, height = 220, accent = "var(--accent)" }) {
   // rechaza como atributo `cy`. Es el estado normal de una empresa recién
   // instalada, no un caso raro.
   const vals = data.map(d => Number(d.total) || 0);
-  const max = Math.max(...vals) * 1.1 || 1;
-  const min = 0;
+  // Un día con más devoluciones que ventas queda bajo cero: el eje baja con él.
+  const max = Math.max(0, ...vals) * 1.1 || 1;
+  const min = Math.min(0, ...vals) * 1.1;
+  const yDe = (v) => pad.t + innerH - (v - min) / (max - min) * innerH;
   const xStep = innerW / (data.length - 1);
   const pts = data.map((d, i) => {
     const x = pad.l + i * xStep;
-    const y = pad.t + innerH - ((Number(d.total) || 0) - min) / (max - min) * innerH;
-    return [x, y];
+    return [x, yDe(Number(d.total) || 0)];
   });
   const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' ');
-  const areaPath = `${linePath} L ${pts[pts.length-1][0]} ${pad.t + innerH} L ${pts[0][0]} ${pad.t + innerH} Z`;
+  const areaPath = `${linePath} L ${pts[pts.length-1][0]} ${yDe(0)} L ${pts[0][0]} ${yDe(0)} Z`;
   const yTicks = 4;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} style={{width:'100%', height, display:'block'}}>
@@ -68,7 +78,7 @@ function AreaChart({ data, height = 220, accent = "var(--accent)" }) {
       {/* y grid */}
       {Array.from({length: yTicks+1}).map((_, i) => {
         const y = pad.t + (innerH / yTicks) * i;
-        const v = Math.round((max - (max/yTicks)*i) / 1000);
+        const v = Math.round((max - ((max - min) / yTicks) * i) / 1000);
         return (
           <g key={i}>
             <line x1={pad.l} x2={w - pad.r} y1={y} y2={y} stroke="var(--border)" strokeWidth="1" strokeDasharray={i === yTicks ? '' : '2,3'} />
@@ -132,7 +142,7 @@ function DonutChart({ data, size = 160 }) {
       })}
       <circle cx={cx} cy={cy} r={r * 0.55} fill="var(--surface)"/>
       <text x={cx} y={cy - 2} textAnchor="middle" fontSize="11" fontFamily="var(--font-mono)" fill="var(--muted)">TOTAL</text>
-      <text x={cx} y={cy + 14} textAnchor="middle" fontSize="14" fontWeight="600" fill="var(--text)">Q307.6k</text>
+      <text x={cx} y={cy + 14} textAnchor="middle" fontSize="14" fontWeight="600" fill="var(--text)">{montoCorto(data.reduce((s, d) => s + (Number(d.total) || 0), 0))}</text>
     </svg>
   );
 }
@@ -144,6 +154,7 @@ function DashboardModule() {
   const { data } = useDashboard(daysFor[range] || 14);
   const { salesTrend, salesByCat, topProducts, recentTickets, lowStock, branchSales } = data;
   const expiringSoon = [];
+  const felEnabled = screenEnabled('fel');
 
   const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const Qs = Q;
@@ -155,37 +166,41 @@ function DashboardModule() {
   const totalSales = salesTrend.reduce((s, d) => s + d.total, 0);
   const totalTickets = salesTrend.reduce((s, d) => s + d.tickets, 0);
   const avgTicket = totalTickets ? totalSales / totalTickets : 0;
+  const varTicket = variacionTicketSemanal(salesTrend);
+  const dias = daysFor[range] || 14;
 
   // Saludo con contexto (copy M3)
   const now = new Date();
-  const greeting = now.getHours() < 12 ? 'Buenos días' : now.getHours() < 19 ? 'Buenas tardes' : 'Buenas noches';
+  const greeting = now.getHours() < 12 ? t('dashboard.buenosDias', 'Buenos días') : now.getHours() < 19 ? t('dashboard.buenasTardes', 'Buenas tardes') : t('dashboard.buenasNoches', 'Buenas noches');
   let firstName = '';
   try { firstName = (JSON.parse(sessionStorage.getItem('maya_session'))?.user?.name || '').split(' ')[0]; } catch { firstName = ''; }
-  const longDate = now.toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const hhmm = now.toLocaleTimeString('es-GT', { hour: '2-digit', minute: '2-digit' });
+  const longDate = now.toLocaleDateString(idiomaFechas(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const hhmm = now.toLocaleTimeString(idiomaFechas(), { hour: '2-digit', minute: '2-digit', hour12: true });
 
   const colors = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
 
-  // Distribución de métodos de pago (derivada de los tickets recientes reales)
+  // Distribución de métodos de pago (derivada de los tickets recientes reales).
+  // Cómo pagaron los clientes: las notas de crédito son dinero devuelto y no entran.
   const payAgg = {};
-  recentTickets.forEach(tk => { payAgg[tk.pay] = (payAgg[tk.pay] || 0) + tk.total; });
+  recentTickets.filter(tk => tk.total > 0).forEach(tk => { payAgg[tk.pay] = (payAgg[tk.pay] || 0) + tk.total; });
   const payTotal = Object.values(payAgg).reduce((a, b) => a + b, 0) || 1;
-  const rangeLabels = [['hoy', 'Hoy'], ['7d', '7 días'], ['14d', '14 días'], ['30d', '30 días']];
+  const rangeLabels = [['hoy', t('dashboard.kpis.today', 'Hoy')], ['7d', t('dashboard.ranges.7d', '7 días')], ['14d', t('dashboard.ranges.14d', '14 días')], ['30d', t('dashboard.ranges.30d', '30 días')]];
 
   return (
     <div className="page dash">
       <div className="page-head">
         <div className="grow">
           <h1 className="headline-large">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
-          <p className="body-large supporting">Resumen operativo · {longDate} · {hhmm}</p>
+          <p className="body-large supporting">{t('dashboard.resumenOperativo', 'Resumen operativo ·')} {longDate} · {hhmm}</p>
         </div>
         <div className="actions">
-          <div className="segmented">
+          <div className="slide-seg">
             {rangeLabels.map(([id, lbl]) => (
-              <button key={id} className={`seg ${range === id ? 'sel' : ''}`} onClick={() => setRange(id)}>
-                {range === id && <Icon name="check"/>}{lbl}
+              <button key={id} className={`chip ${range === id ? 'active' : ''}`} onClick={() => setRange(id)}>
+                {lbl}
               </button>
             ))}
+            <SlideIndicator />
           </div>
           <Button icon="download">{t('common.export', 'Exportar')}</Button>
         </div>
@@ -198,26 +213,28 @@ function DashboardModule() {
           label={t('dashboard.kpis.salesToday', 'Ventas del día')}
           value={Qs(today.total)}
           trend={{ dir: deltaToday >= 0 ? 'up' : 'down', icon: deltaToday >= 0 ? 'arrowUp' : 'arrowDown', label: `${Math.abs(deltaToday)} %` }}
-          foot="vs. ayer"
+          foot={t('dashboard.vsAyer', 'vs. ayer')}
         />
         <StatCard
           icon="receipt" tone="ter" size="display"
           label={t('dashboard.kpis.transactions', 'Tickets emitidos')}
           value={today.tickets}
-          foot={`ticket prom. ${Q(avgTicket)}`}
+          foot={t('dashboard.ticketProm', 'ticket prom. {{avgTicket}}', { avgTicket: Q(avgTicket) })}
         />
         <StatCard
           icon="chart" tone="sec" size="display"
           label={t('dashboard.kpis.avgTicket', 'Ticket promedio')}
           value={Q(avgTicket)}
-          trend={{ dir: 'up', icon: 'arrowUp', label: '2.1 %' }}
-          foot="vs. sem. anterior"
+          trend={varTicket == null ? null : { dir: varTicket >= 0 ? 'up' : 'down', icon: varTicket >= 0 ? 'arrowUp' : 'arrowDown', label: pctTexto(Math.abs(varTicket)) }}
+          foot={varTicket != null
+            ? t('dashboard.kpis.weekVsPrevious', 'últimos 7 días vs. los 7 anteriores')
+            : dias === 1 ? t('dashboard.kpis.today', 'Hoy') : t('dashboard.kpis.lastDays', 'Últimos {{days}} días', { days: dias })}
         />
         <StatCard
           icon="alert" tone="err" size="display"
-          label="Alertas de stock"
+          label={t('dashboard.alertasDeStock', 'Alertas de stock')}
           value={lowStock.length}
-          trend={{ dir: 'down', icon: 'alert', label: `${lowStock.length} bajo mínimo` }}
+          trend={{ dir: 'down', icon: 'alert', label: t('dashboard.bajoMinimo', '{{n}} bajo mínimo', { n: lowStock.length }) }}
         />
       </div>
 
@@ -227,9 +244,9 @@ function DashboardModule() {
           <div className="card-head">
             <div className="grow">
               <h2 className="title-large">{t('dashboard.charts.salesByDay', 'Tendencia de ventas')}</h2>
-              <p className="body-medium supporting">Últimos {daysFor[range] || 14} días · todas las sucursales</p>
+              <p className="body-medium supporting">{t('dashboard.ultimos', 'Últimos')} {daysFor[range] || 14} {t('dashboard.diasTodasLasSucursales', 'días · todas las sucursales')}</p>
             </div>
-            <Button variant="ghost">Ver detalle</Button>
+            <Button variant="ghost">{t('common.viewDetail', 'Ver detalle')}</Button>
           </div>
           <div className="card-body">
             <AreaChart data={salesTrend} accent="var(--chart-1)"/>
@@ -239,7 +256,7 @@ function DashboardModule() {
           <div className="card-head">
             <div className="grow">
               <h2 className="title-large">{t('dashboard.charts.salesByCategory', 'Ventas por categoría')}</h2>
-              <p className="body-medium supporting">Por categoría · mes actual</p>
+              <p className="body-medium supporting">{t('dashboard.porCategoriaMesActual', 'Por categoría · mes actual')}</p>
             </div>
           </div>
           <div className="card-body">
@@ -265,16 +282,16 @@ function DashboardModule() {
           <div className="card-head">
             <div className="grow">
               <h2 className="title-large">{t('dashboard.charts.topProducts', 'Productos más vendidos')}</h2>
-              <p className="body-medium supporting">Por ingreso · hoy</p>
+              <p className="body-medium supporting">{t('dashboard.porIngresoHoy', 'Por ingreso · hoy')}</p>
             </div>
-            <Button icon="filter" variant="tonal">Filtrar</Button>
+            <Button icon="filter" variant="tonal">{t('common.filter', 'Filtrar')}</Button>
           </div>
           <div className="card-body flush">
             <table className="tbl-stack">
               <thead>
                 <tr>
                   <th style={{width:'44%'}}>{t('dashboard.headers.product', 'Producto')}</th>
-                  <th className="r">Unid.</th>
+                  <th className="r">{t('dashboard.unid', 'Unid.')}</th>
                   <th className="r">{t('common.total', 'Total')}</th>
                   <th className="r">∆</th>
                   <th style={{width:'18%'}}>Stock</th>
@@ -283,11 +300,11 @@ function DashboardModule() {
               <tbody>
                 {topProducts.slice(0,6).map((p) => {
                   const maxQty = Math.max(...topProducts.map(x => x.qty)) || 1;
-                  const pctBar = Math.round((p.qty / maxQty) * 100);
+                  const pctBar = Math.max(0, Math.round((p.qty / maxQty) * 100));
                   return (
                     <tr key={p.sku}>
                       <td className="stack-title"><div className="cell-stack"><span className="nm">{p.name}</span><span className="sku">{p.sku}</span></div></td>
-                      <td className="r num" data-label="Unid.">{p.qty}</td>
+                      <td className="r num" data-label={t('dashboard.unid', 'Unid.')}>{p.qty}</td>
                       <td className="r num" data-label={t('common.total', 'Total')}>{Q(p.total)}</td>
                       <td className="r num" data-label="∆" style={{color: p.trend.startsWith('+') ? 'var(--md-success)' : 'var(--md-error)'}}>{p.trend}</td>
                       <td className="hide-phone"><div className="prog"><i style={{width:`${pctBar}%`}}/></div></td>
@@ -303,7 +320,7 @@ function DashboardModule() {
           <div className="card-head">
             <div className="grow">
               <h2 className="title-large">{t('dashboard.sections.inventoryAlerts', 'Requiere atención')}</h2>
-              <p className="body-medium supporting">{lowStock.length} alertas activas</p>
+              <p className="body-medium supporting">{lowStock.length} {t('dashboard.alertasActivas', 'alertas activas')}</p>
             </div>
           </div>
           <div className="list">
@@ -312,7 +329,7 @@ function DashboardModule() {
                 <div className="list-lead err"><Icon name="alert" size={20}/></div>
                 <div className="list-txt">
                   <div className="h title-medium">{p.name}</div>
-                  <div className="s body-small">{p.stock} unid. · mínimo {p.min}</div>
+                  <div className="s body-small">{p.stock} {t('dashboard.unidMinimo', 'unid. · mínimo')} {p.min}</div>
                 </div>
                 <div className="list-trail label-large">{p.stock - p.min}</div>
               </div>
@@ -320,8 +337,8 @@ function DashboardModule() {
           </div>
           <div className="divider"/>
           <div style={{padding:'12px 16px', display:'flex', justifyContent:'flex-end', gap:8}}>
-            <Button variant="ghost">Descartar todo</Button>
-            <Button variant="tonal">Ver todas</Button>
+            <Button variant="ghost">{t('dashboard.descartarTodo', 'Descartar todo')}</Button>
+            <Button variant="tonal">{t('dashboard.verTodas', 'Ver todas')}</Button>
           </div>
         </div>
       </div>
@@ -331,8 +348,8 @@ function DashboardModule() {
         <div className="card card-outlined">
           <div className="card-head">
             <div className="grow">
-              <h2 className="title-large">Métodos de pago</h2>
-              <p className="body-medium supporting">Distribución del día</p>
+              <h2 className="title-large">{t('dashboard.metodosDePago', 'Métodos de pago')}</h2>
+              <p className="body-medium supporting">{t('dashboard.distribucionDelDia', 'Distribución del día')}</p>
             </div>
           </div>
           <div className="card-body">
@@ -342,7 +359,7 @@ function DashboardModule() {
                 return (
                   <div key={method}>
                     <div style={{display:'flex', justifyContent:'space-between', marginBottom:8}}>
-                      <span className="label-large">{method}</span>
+                      <span className="label-large">{etiquetaMetodoPago(method, t)}</span>
                       <span className="label-large num">{Q(amt)} · {pct} %</span>
                     </div>
                     <div className={i === 1 ? 'prog ter' : 'prog'}><i style={{width:`${pct}%`}}/></div>
@@ -356,10 +373,10 @@ function DashboardModule() {
         <div className="card card-outlined">
           <div className="card-head">
             <div className="grow">
-              <h2 className="title-large">{t('dashboard.sections.recentTransactions', 'Tickets recientes')}</h2>
-              <p className="body-medium supporting">Últimas transacciones</p>
+              <h2 className="title-large">{t('dashboard.sections.recentTickets', 'Tickets recientes')}</h2>
+              <p className="body-medium supporting">{t('dashboard.sections.recentTransactions', 'Últimas transacciones')}</p>
             </div>
-            <Button variant="ghost">Ver todos</Button>
+            <Button variant="ghost">{t('dashboard.verTodos', 'Ver todos')}</Button>
           </div>
           <div className="card-body flush">
             <table className="tbl-stack">
@@ -369,17 +386,17 @@ function DashboardModule() {
                   <th>{t('dashboard.headers.time', 'Hora')}</th>
                   <th>{t('dashboard.headers.payment', 'Pago')}</th>
                   <th className="r">{t('common.total', 'Total')}</th>
-                  <th>{t('common.status', 'Estado')}</th>
+                  {felEnabled && <th>FEL</th>}
                 </tr>
               </thead>
               <tbody>
                 {recentTickets.slice(0,6).map(tk => (
                   <tr key={tk.id}>
-                    <td className="num stack-title">{tk.id.slice(-6)}</td>
-                    <td className="num" data-label={t('dashboard.headers.time', 'Hora')}>{tk.date.slice(11,16)}</td>
-                    <td data-label={t('dashboard.headers.payment', 'Pago')}>{tk.pay}</td>
+                    <td className="num stack-title">{tk.total < 0 ? tk.id : tk.id.slice(-6)}</td>
+                    <td className="num" data-label={t('dashboard.headers.time', 'Hora')}>{fechaHoraISO(tk.date).slice(11, 16)}</td>
+                    <td data-label={t('dashboard.headers.payment', 'Pago')}>{etiquetaMetodoPago(tk.pay, t)}</td>
                     <td className="r num" data-label={t('common.total', 'Total')}>{Q(tk.total)}</td>
-                    <td data-label={t('common.status', 'Estado')}><span className="badge ok">Certificado</span></td>
+                    {felEnabled && <td data-label="FEL">{tk.fel ? <FelFlag row={tk.fel} /> : '—'}</td>}
                   </tr>
                 ))}
               </tbody>

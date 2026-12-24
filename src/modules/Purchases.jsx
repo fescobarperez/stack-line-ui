@@ -1,5 +1,6 @@
 // Stackline — Módulo de Compras / Órdenes de Compra
 import React, { useState, useMemo } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.jsx';
@@ -7,15 +8,17 @@ import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import { usePurchaseOrders } from '../hooks/useOperations.js';
-import { useProjects } from '../hooks/useOperations.js';
 import { createPurchaseOrder, receivePurchaseOrder, cancelPurchaseOrder } from '../api/purchasing.js';
 import { useSuppliers } from '../hooks/useMasters.js';
 import { useBranches } from '../hooks/useMasters.js';
 import { useProducts } from '../hooks/useCatalog.js';
 import { hoyISO } from '../lib/fechas.js';
 import DatePicker from '../components/DatePicker.jsx';
+import PurchaseOrderModal from '../components/PurchaseOrderModal.jsx';
+import { payloadOrden } from '../lib/ordenCompra.js';
+import i18n from 'i18next';
 
-const STATUS_LABEL = { pending: 'Pendiente', partial: 'Parcial', received: 'Recibida', cancelled: 'Cancelada', draft: 'Borrador' };
+const STATUS_LABEL = { get pending() { return i18n.t('common.pending', 'Pendiente'); }, get partial() { return i18n.t('purchases.partial', 'Parcial'); }, get received() { return i18n.t('purchases.receivedStatus', 'Recibida'); }, get cancelled() { return i18n.t('purchases.cancelada', 'Cancelada'); }, get draft() { return i18n.t('common.draft', 'Borrador'); } };
 const STATUS_CLASS  = { pending: 'warning', partial: 'info', received: 'success', cancelled: 'neutral', draft: 'neutral' };
 
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
@@ -26,7 +29,7 @@ function mapOrder(o) {
     id: o.docNumber || `OC-${o.id}`,
     poId: o.id,                       // id real para las llamadas al backend
     date: o.orderDate || '',
-    supplier: o.supplierName || 'Sin proveedor',
+    supplier: o.supplierName || i18n.t('purchases.sinProveedor', 'Sin proveedor'),
     supplierId: o.supplierId,
     branch: o.branchName || '',
     branchId: o.branchId,
@@ -183,176 +186,6 @@ function ReceiveModal({ po, onSave, onClose }) {
   );
 }
 
-// ── Modal: Nueva OC ──────────────────────────────────────────────────────────
-function NewPOModal({ suppliers, branches, products, onSave, onClose }) {
-  const { t } = useTranslation();
-  const [supplierId, setSupplierId] = useState('');
-  // Imputar la OC a un proyecto la cuenta como COMPROMETIDO; pasa a ejecutado
-  // cuando llegue la factura del proveedor.
-  const [projectId, setProjectId] = useState('');
-  const { items: projects } = useProjects();
-  const [branchId, setBranchId]     = useState('');
-  const [notes, setNotes]           = useState('');
-  const [items, setItems]           = useState([{ sku: '', name: '', qtyOrdered: 1, unitCost: '' }]);
-  const [search, setSearch]         = useState('');
-
-  const addItem = () => setItems(prev => [...prev, { sku: '', name: '', qtyOrdered: 1, unitCost: '' }]);
-  const removeItem = (idx) => setItems(prev => prev.filter((_, i) => i !== idx));
-  const setItem = (idx, key, val) => setItems(prev => prev.map((it, i) => i === idx ? { ...it, [key]: val } : it));
-
-  const selectProduct = (idx, p) => {
-    setItems(prev => prev.map((it, i) => i === idx
-      ? { ...it, productId: p.id, sku: p.sku, name: p.name, unitCost: String(p.cost) }
-      : it));
-    setSearch('');
-  };
-
-  const matchedProducts = search.length > 1
-    ? products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || p.sku.includes(search)).slice(0, 8)
-    : [];
-
-  const total = items.reduce((s, i) => s + (parseFloat(i.unitCost) || 0) * (parseInt(i.qtyOrdered) || 0), 0);
-  const usable = items.filter(i => i.productId && parseFloat(i.unitCost) > 0 && parseInt(i.qtyOrdered) > 0);
-  const valid = branchId && usable.length > 0;
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!valid) return;
-    onSave({ supplierId, branchId, projectId, notes, items: usable, total });
-  };
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 680 }} onClick={e => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>{t('purchases.newPOTitle', 'Nueva orden de compra')}</h3>
-          <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
-        </div>
-        <form onSubmit={handleSubmit}>
-          <div className="modal-body">
-            <div className="form-grid" style={{ marginBottom: 16 }}>
-              <div className="field">
-                <label className="field-label">{t('common.supplier', 'Proveedor')}</label>
-                <Autocomplete value={supplierId} onChange={(id) => setSupplierId(id == null ? '' : String(id))}
-                  options={suppliers.map((s2) => ({ id: s2.id, name: s2.name }))}
-                  placeholder={t('purchases.noSupplier', '— Sin asignar —')}
-                  emptyText={t('purchases.noSuppliers', 'Sin proveedores')}
-                  aria-label={t('common.supplier', 'Proveedor')} />
-              </div>
-              <div className="field">
-                <label className="field-label">{t('purchases.project', 'Proyecto')}</label>
-                <Autocomplete value={projectId} onChange={(id) => setProjectId(id == null ? '' : String(id))}
-                  options={projects.filter((p2) => p2.status === 'open').map((p2) => ({ id: p2.id, name: `${p2.code} · ${p2.name}` }))}
-                  placeholder={t('purchases.noProject', '— Ninguno —')}
-                  emptyText={t('purchases.noProjects', 'Sin proyectos abiertos')}
-                  aria-label={t('common.project', 'Proyecto')} />
-                <span className="cfg-hint">
-                  {t('purchases.projectHint', 'Se contabiliza como comprometido hasta que llegue la factura.')}
-                </span>
-              </div>
-              <div className="field">
-                <label className="field-label">{t('purchases.destBranch', 'Sucursal destino *')}</label>
-                <Autocomplete value={branchId} onChange={(id) => setBranchId(id == null ? '' : String(id))}
-                  options={branches.filter((b) => b.status === 'active').map((b) => ({ id: b.id, name: b.name }))}
-                  placeholder={t('purchases.selectBranch', 'Seleccionar...')}
-                  emptyText={t('common.noBranches', 'Sin sucursales')}
-                  aria-label={t('common.branch', 'Sucursal')} />
-              </div>
-              <div className="field span-2">
-                <label className="field-label">{t('common.notes', 'Notas')}</label>
-                <input className="field-input" value={notes} onChange={e => setNotes(e.target.value)} placeholder={t('purchases.notesPlaceholder', 'Instrucciones especiales de entrega...')} />
-              </div>
-            </div>
-
-            <div style={{ marginBottom: 8, fontWeight: 500, fontSize: 12 }}>{t('common.product', 'Productos')}</div>
-
-            {/* Buscador de productos */}
-            <div style={{ position: 'relative', marginBottom: 12 }}>
-              <div className="search-wrap">
-                <Icon name="search" className="icon" size={13} />
-                <input className="search-input" placeholder={t('purchases.searchProductPlaceholder', 'Buscar producto para agregar…')} value={search} onChange={e => setSearch(e.target.value)} />
-              </div>
-              {matchedProducts.length > 0 && (
-                <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--shape-sm)', boxShadow: 'var(--shadow-md)', zIndex: 50, maxHeight: 200, overflowY: 'auto' }}>
-                  {matchedProducts.map(p => (
-                    <div key={p.sku} style={{ padding: '8px 12px', cursor: 'pointer', borderBottom: '1px solid var(--border)', fontSize: 14 }}
-                      onClick={() => { selectProduct(items.length - 1, p); }}>
-                      <span style={{ fontWeight: 500 }}>{p.name}</span>
-                      <span className="mono muted" style={{ fontSize: 11, marginLeft: 8 }}>{p.sku}</span>
-                      <span className="mono" style={{ float: 'right', color: 'var(--accent)' }}>{t('common.cost', 'costo')} {fmt(p.cost)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <table className="data-table tbl-stack" style={{ marginBottom: 8 }}>
-              <thead>
-                <tr>
-                  <th>{t('purchases.productSku', 'Producto (SKU)')}</th>
-                  <th className="right" style={{ width: 90 }}>{t('common.quantity', 'Cantidad')}</th>
-                  <th className="right" style={{ width: 120 }}>{t('purchases.unitCost', 'Costo unit.')}</th>
-                  <th className="right" style={{ width: 110 }}>{t('common.subtotal', 'Subtotal')}</th>
-                  <th style={{ width: 40 }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item, idx) => (
-                  <tr key={idx}>
-                    <td>
-                      {item.name ? (
-                        <div>
-                          <div style={{ fontWeight: 500, fontSize: 14 }}>{item.name}</div>
-                          <div className="mono muted" style={{ fontSize: 11 }}>{item.sku}</div>
-                        </div>
-                      ) : (
-                        <input className="field-input" style={{ fontSize: 12 }} placeholder={t('purchases.skuPlaceholder', 'SKU o seleccionar arriba…')}
-                          value={item.sku} onChange={e => setItem(idx, 'sku', e.target.value)} />
-                      )}
-                    </td>
-                    <td className="right">
-                      <input type="number" min="1" className="field-input mono" style={{ width: 80, textAlign: 'right', padding: '4px 8px' }}
-                        value={item.qtyOrdered} onChange={e => setItem(idx, 'qtyOrdered', e.target.value)} />
-                    </td>
-                    <td className="right">
-                      <input type="number" min="0" step="0.01" className="field-input mono" style={{ width: 110, textAlign: 'right', padding: '4px 8px' }}
-                        placeholder="0.00" value={item.unitCost} onChange={e => setItem(idx, 'unitCost', e.target.value)} />
-                    </td>
-                    <td className="right mono">
-                      {fmt((parseFloat(item.unitCost) || 0) * (parseInt(item.qtyOrdered) || 0))}
-                    </td>
-                    <td>
-                      {items.length > 1 && (
-                        <button type="button" className="icon-btn" onClick={() => removeItem(idx)}>
-                          <Icon name="x" size={12} style={{ color: 'var(--danger)' }} />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={3} style={{ textAlign: 'right', fontWeight: 500, padding: '10px 12px', color: 'var(--muted)' }}>{t('purchases.totalPO', 'Total OC')}</td>
-                  <td className="right mono" style={{ fontWeight: 500, padding: '10px 12px' }}>{fmt(total)}</td>
-                  <td></td>
-                </tr>
-              </tfoot>
-            </table>
-            <Button size="sm" icon="plus" type="button" onClick={addItem}>{t('purchases.addLine', 'Agregar línea')}
-            </Button>
-          </div>
-          <div className="modal-foot">
-            <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit" disabled={!valid}>{t('purchases.createPO', 'Crear OC')}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 // ── Panel de detalle de OC ───────────────────────────────────────────────────
 function PODetail({ po, onClose, onReceive, onCancel }) {
   const { t } = useTranslation();
@@ -413,7 +246,7 @@ function PODetail({ po, onClose, onReceive, onCancel }) {
             <tr>
               <th>{t('common.product', 'Producto')}</th>
               <th className="right">{t('purchases.ordered', 'Pedido')}</th>
-              <th className="right">{t('purchases.received', 'Recibido')}</th>
+              <th className="right">{t('purchases.receivedCol', 'Recibido')}</th>
               <th className="right">{t('purchases.unitCost', 'Costo unit.')}</th>
               <th className="right">{t('common.subtotal', 'Subtotal')}</th>
             </tr>
@@ -539,23 +372,12 @@ export default function Purchases({ pushToast }) {
   const handleNewOC = async ({ supplierId, branchId, projectId, notes, items }) => {
     setSaving(true);
     try {
-      const po = await createPurchaseOrder({
-        supplierId: supplierId ? Number(supplierId) : null,
-        branchId: Number(branchId),
-        projectId: projectId ? Number(projectId) : null,
-        orderDate: hoyISO(),
-        notes,
-        items: items.map((item) => ({
-          productId: Number(item.productId),
-          qtyOrdered: Number(item.qtyOrdered),
-          unitCost: Number(item.unitCost),
-        })),
-      });
+      const po = await createPurchaseOrder(payloadOrden({ supplierId, branchId, projectId, notes, items }));
       await reloadOrders();
       setShowNew(false);
-      pushToast?.(`OC ${po.docNumber || po.id} creada correctamente`, 'success');
+      pushToast?.(t('purchases.ocCreadaCorrectamente', 'OC {{valor}} creada correctamente', { valor: po.docNumber || po.id }), 'success');
     } catch (err) {
-      pushToast?.('No se pudo crear la OC: ' + err.message, 'danger');
+      pushToast?.(t('purchases.noSePudoCrearLaOc', 'No se pudo crear la OC:') + ' ' + err.message, 'danger');
     } finally {
       setSaving(false);
     }
@@ -571,9 +393,9 @@ export default function Purchases({ pushToast }) {
       await Promise.all([reloadOrders(), reloadProducts()]);
       setSelected(mapOrder(po));
       setReceive(false);
-      pushToast?.('Recepción registrada · stock actualizado', 'success');
+      pushToast?.(t('purchases.recepcionRegistradaStockActualizado', 'Recepción registrada · stock actualizado'), 'success');
     } catch (err) {
-      pushToast?.('No se pudo registrar la recepción: ' + err.message, 'danger');
+      pushToast?.(t('purchases.noSePudoRegistrarLaRecepcion', 'No se pudo registrar la recepción:') + ' ' + err.message, 'danger');
     } finally {
       setSaving(false);
     }
@@ -585,10 +407,10 @@ export default function Purchases({ pushToast }) {
       const po = await cancelPurchaseOrder(selected.poId);
       await reloadOrders();
       setSelected(mapOrder(po));
-      pushToast?.(`OC ${selected.id} cancelada`, 'success');
+      pushToast?.(t('purchases.ocCancelada', 'OC {{id}} cancelada', { id: selected.id }), 'success');
     } catch (err) {
       // 409 cuando la orden ya tiene mercancía recibida o ya estaba cancelada.
-      pushToast?.('No se pudo cancelar: ' + err.message, 'danger');
+      pushToast?.(t('purchases.noSePudoCancelar', 'No se pudo cancelar:') + ' ' + err.message, 'danger');
     } finally {
       setSaving(false);
     }
@@ -615,7 +437,7 @@ export default function Purchases({ pushToast }) {
           icon="receipt" tone="pri"
           label={t('purchases.totalOCsMonth', 'Total OCs (mes)')}
           value={orders.filter(o => o.status !== 'cancelled').length}
-          foot={<>{orders.filter(o => o.status === 'cancelled').length} {t('common.cancelled', 'canceladas')}</>}
+          foot={<>{orders.filter(o => o.status === 'cancelled').length} {t('purchases.cancelledPlural', 'canceladas')}</>}
         />
         <StatCard
           icon="cash" tone="ter"
@@ -646,6 +468,7 @@ export default function Purchases({ pushToast }) {
         <div className={`tab ${tab === 'pendientes' ? 'active' : ''}`} onClick={() => setTab('pendientes')}>
           {t('purchases.pendingReceptionTab', 'Pendientes de recepción')} <span className="count">{pendingOrders.length}</span>
         </div>
+        <SlideIndicator />
       </div>
 
       {/* Filtros */}
@@ -657,10 +480,10 @@ export default function Purchases({ pushToast }) {
         </div>
         <Autocomplete value={statusFilter}
           onChange={(id) => setStatus(id == null || id === '' ? 'all' : String(id))}
-          options={[{ id: 'all', name: t('purchases.allStatuses', 'Todos los estados') }, { id: 'pending', name: t('common.pending', 'Pendiente') }, { id: 'partial', name: t('purchases.partial', 'Parcial') }, { id: 'received', name: t('purchases.receivedStatus', 'Recibida') }, { id: 'cancelled', name: t('common.cancelled', 'Cancelada') }]}
+          options={[{ id: 'all', name: t('purchases.allStatuses', 'Todos los estados') }, { id: 'pending', name: t('common.pending', 'Pendiente') }, { id: 'partial', name: t('purchases.partial', 'Parcial') }, { id: 'received', name: t('purchases.receivedStatus', 'Recibida') }, { id: 'cancelled', name: t('purchases.cancelledOne', 'Cancelada') }]}
           allowClear={false}
-          emptyText="Sin coincidencias"
-          aria-label="Estado" />
+          emptyText={t('common.noMatches', 'Sin coincidencias')}
+          aria-label={t('purchases.headers.status', 'Estado')} />
         <Autocomplete value={supplierFilter}
           onChange={(id) => setSupplier(id == null || id === '' ? 'all' : String(id))}
           options={[{ id: 'all', name: t('purchases.allSuppliers', 'Todos los proveedores') },
@@ -735,7 +558,8 @@ export default function Purchases({ pushToast }) {
 
       {/* Modal nueva OC */}
       {showNew && (
-        <NewPOModal
+        <PurchaseOrderModal
+          busy={saving}
           suppliers={SUPPLIERS}
           branches={BRANCHES}
           products={PRODUCTS}

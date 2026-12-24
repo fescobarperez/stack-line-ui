@@ -1,7 +1,12 @@
 // Hooks de cotizaciones a cliente y RFQ a proveedor. 100% backend (sin mock).
+import i18n from 'i18next';
 import { useState, useEffect, useCallback } from 'react';
+import { fechaHoraISO } from '../lib/fechas.js';
 import { parseConfig } from '../lib/templates.js';
 import { listQuotes } from '../api/wave2.js';
+
+/** «Por confirmar» se guarda en español; se muestra en el idioma activo. */
+const porConfirmar = (v) => (!v || v === 'Por confirmar' ? i18n.t('quotes.toConfirm', 'Por confirmar') : v);
 
 function mapItems(items) {
   return (items ?? []).map((i, idx) => ({
@@ -36,8 +41,8 @@ export function formatDimensions(d, unit = 'm') {
 
 function mapHistory(history) {
   return (history ?? []).map((h) => ({
-    ts: h.timestamp ? String(h.timestamp).replace('T', ' ').slice(0, 16) : '',
-    user: h.actor || 'Sistema',
+    ts: h.timestamp ? fechaHoraISO(h.timestamp).slice(0, 16) : '',
+    user: h.actor || i18n.t('audit.sistema', 'Sistema'),
     action: h.action,
   }));
 }
@@ -90,8 +95,8 @@ export function mapRfq(q) {
     supplier: { name: q.supplierName || '', nit: q.supplierNit || '', email: q.supplierEmail || '', contact: q.supplierContact || '' },
     createdBy: q.createdBy || '',
     status: q.status,
-    leadTime: q.leadTime || 'Por confirmar',
-    paymentTerms: q.paymentTerms || 'Por confirmar',
+    leadTime: porConfirmar(q.leadTime),
+    paymentTerms: porConfirmar(q.paymentTerms),
     notes: q.notes || '',
     items: mapItems(q.items),
     history: mapHistory(q.history),

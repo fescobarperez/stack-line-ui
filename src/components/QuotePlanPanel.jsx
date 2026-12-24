@@ -8,6 +8,7 @@
 // hubiera. Automático se cierra en cuanto hay un cobro: regenerar borraría las
 // cuotas contra las que alguien ya pagó.
 import React, { useEffect, useState, useCallback } from 'react';
+import SlideIndicator from './SlideIndicator.jsx';
 import Autocomplete from './Autocomplete.jsx';
 import DatePicker from './DatePicker.jsx';
 import Button from './Button.jsx';
@@ -212,17 +213,18 @@ export default function QuotePlanPanel({ quote, canEdit = true, pushToast, onPla
             <div className="quote-subsection-description">{t('quotes.paymentPlanHint', 'Define las cuotas y sus fechas límite')}</div>
           </div>
           {canEdit && (
-            <div className="segmented plan-modo">
-              <button type="button" className={`seg ${modo === 'manual' ? 'sel' : ''}`} onClick={() => setModo('manual')}>
+            <div className="slide-seg sm plan-modo">
+              <button type="button" className={`chip ${modo === 'manual' ? 'active' : ''}`} onClick={() => setModo('manual')}>
                 {t('quotes.planManual', 'Manual')}
               </button>
               <button type="button"
-                className={`seg ${modo === 'auto' ? 'sel' : ''}`}
+                className={`chip ${modo === 'auto' ? 'active' : ''}`}
                 onClick={() => setModo('auto')}
                 disabled={hayCobros}
                 title={hayCobros ? t('quotes.planAutoBlocked', 'La cotización ya tiene cobros: el plan no se puede regenerar') : undefined}>
                 {t('quotes.planAuto', 'Automático')}
               </button>
+              <SlideIndicator />
             </div>
           )}
         </div>
@@ -273,8 +275,8 @@ export default function QuotePlanPanel({ quote, canEdit = true, pushToast, onPla
                     onChange={(id) => setA('frequency', id == null ? '' : String(id))}
                     options={[{ id: 'mensual', name: t('quotes.freqMonthly', 'Mensual') }, { id: 'quincenal', name: t('quotes.freqBiweekly', 'Quincenal') }, { id: 'semanal', name: t('quotes.freqWeekly', 'Semanal') }, { id: 'dias', name: t('quotes.freqDays', 'Cada N días') }]}
                     allowClear={false}
-                    emptyText="Sin coincidencias"
-                    aria-label="Frecuencia" />
+                    emptyText={t('common.noMatches', 'Sin coincidencias')}
+                    aria-label={t('quotes.autoFrequency', 'Frecuencia')} />
                 </div>
                 {auto.frequency === 'dias' && (
                   <div className="field-group" style={{ width: 100 }}>
@@ -293,8 +295,8 @@ export default function QuotePlanPanel({ quote, canEdit = true, pushToast, onPla
                     onChange={(id) => setA('advanceCalcType', id == null ? '' : String(id))}
                     options={[{ id: 'percent', name: t('quotes.advancePercent', 'Porcentaje') }, { id: 'fixed', name: t('quotes.advanceFixed', 'Monto fijo') }]}
                     allowClear={false}
-                    emptyText="Sin coincidencias"
-                    aria-label="Anticipo" />
+                    emptyText={t('common.noMatches', 'Sin coincidencias')}
+                    aria-label={t('quotes.anticipo', 'Anticipo')} />
                 </div>
                 <div className="field-group" style={{ width: 120 }}>
                   <label className="field-label">{auto.advanceCalcType === 'percent' ? '%' : 'Q'}</label>
@@ -378,10 +380,10 @@ export default function QuotePlanPanel({ quote, canEdit = true, pushToast, onPla
             <label className="field-label">{t('projects.method', 'Método')}</label>
             <Autocomplete value={pay.method}
               onChange={(id) => setP('method', id == null ? '' : String(id))}
-              options={[{ id: 'efectivo', name: 'Efectivo' }, { id: 'transferencia', name: 'Transferencia' }, { id: 'deposito', name: 'Depósito' }, { id: 'cheque', name: 'Cheque' }, { id: 'tarjeta', name: 'Tarjeta' }]}
+              options={[{ id: 'efectivo', name: t('quotes.efectivo', 'Efectivo') }, { id: 'transferencia', name: t('quotes.transferencia', 'Transferencia') }, { id: 'deposito', name: t('quotes.deposito', 'Depósito') }, { id: 'cheque', name: t('quotes.cheque', 'Cheque') }, { id: 'tarjeta', name: t('quotes.tarjeta', 'Tarjeta') }]}
               allowClear={false}
-              emptyText="Sin coincidencias"
-              aria-label="Método" />
+              emptyText={t('common.noMatches', 'Sin coincidencias')}
+              aria-label={t('quotes.metodo', 'Método')} />
           </div>
           <div className="field-group" style={{ flex: 1, minWidth: 140 }}>
             <label className="field-label">{t('quotes.reference', 'Referencia')}</label>

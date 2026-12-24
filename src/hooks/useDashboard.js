@@ -2,6 +2,8 @@
 // si no responde → estructura vacía + error.
 import { useState, useEffect, useCallback } from 'react';
 import { getDashboard } from '../api/dashboard.js';
+import { felDeTicket } from '../lib/billing.js';
+import { porcentajes } from '../lib/indicadores.js';
 
 const EMPTY = {
   kpis: { salesToday: 0, ticketsToday: 0, avgTicket: 0, lowStockCount: 0 },
@@ -11,15 +13,15 @@ const EMPTY = {
 // Normaliza la respuesta del backend a la forma de los componentes.
 function fromApi(d) {
   const cats = d.salesByCategory ?? [];
-  const catTotal = cats.reduce((s, c) => s + Number(c.total || 0), 0) || 1;
+  const catPct = porcentajes(cats.map((c) => c.total));
   return {
     kpis: d.kpis ?? EMPTY.kpis,
     salesTrend: (d.salesTrend ?? []).map((p) => ({ d: p.date, total: Number(p.total || 0), tickets: Number(p.tickets || 0) })),
-    salesByCat: cats.map((c) => ({ cat: c.category, total: Number(c.total || 0), pct: Math.round((Number(c.total || 0) / catTotal) * 100) })),
+    salesByCat: cats.map((c, i) => ({ cat: c.category, total: Number(c.total || 0), pct: catPct[i] })),
     topProducts: (d.topProducts ?? []).map((p) => ({ sku: p.sku, name: p.name, qty: Number(p.quantity || 0), total: Number(p.total || 0), trend: '' })),
     branchSales: (d.branchSales ?? []).map((b) => ({ id: b.branchId, name: b.name, addr: '', sales: Number(b.total || 0), status: 'active' })),
     lowStock: (d.lowStock ?? []).map((p) => ({ sku: p.sku, name: p.name, stock: Number(p.stock || 0), min: Number(p.minStock || 0) })),
-    recentTickets: (d.recentTickets ?? []).map((t) => ({ id: t.docNumber, date: t.saleDate, branch: t.branch, pay: t.paymentMethod, total: Number(t.total || 0) })),
+    recentTickets: (d.recentTickets ?? []).map((t) => ({ id: t.docNumber, date: t.saleDate, branch: t.branch, pay: t.paymentMethod, total: Number(t.total || 0), fel: felDeTicket(t.felStatus) })),
   };
 }
 

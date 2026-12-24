@@ -12,11 +12,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
+import FelFlag from '../components/FelFlag.jsx';
 import {
   SaleTicketActions, SaleTicketPaper, TicketPlaceholder, printSaleTicketById, useSaleTicket,
 } from '../components/SaleTicket.jsx';
@@ -44,7 +46,7 @@ function useBillingData(felEnabled) {
         listSales({ size: 200 }),
         felEnabled ? listFelDocuments({ size: 200 }) : Promise.resolve([]),
         listSettings().catch(() => []),
-        // El certificador tiene su propio endpoint (la contraseña no va en settings).
+        // El certificador lo asigna la consola de Stackline: aquí solo se muestra.
         felEnabled ? getFelSettings().catch(() => null) : Promise.resolve(null),
       ]);
       setState({
@@ -63,31 +65,11 @@ function useBillingData(felEnabled) {
   return { ...state, reload };
 }
 
-/** El flag FEL de una venta: certificada, anulada o sin DTE. */
-export function FelFlag({ row }) {
-  const { t } = useTranslation();
-  if (row.felState === 'certified') {
-    return <span className="badge-m3 success" title={t('billing.fel.certifiedHint', 'Tiene DTE certificado')}>
-      <Icon name="shield" size={10} />FEL
-    </span>;
-  }
-  if (row.felState === 'annulled') {
-    return <span className="badge-m3 danger" title={t('billing.fel.annulledHint', 'DTE anulado')}>
-      <Icon name="x" size={10} />{t('billing.fel.annulled', 'FEL anulado')}
-    </span>;
-  }
-  if (row.felState === 'other') {
-    return <span className="badge-m3 danger" title={row.fel?.status}><Icon name="alert" size={10} />{row.fel?.status}</span>;
-  }
-  return <span className="badge-m3 neutral" title={t('billing.fel.noneHint', 'Sin DTE certificado ante la SAT')}>
-    <Icon name="alert" size={10} />{t('billing.fel.none', 'Sin FEL')}
-  </span>;
-}
-
-/** Estado de la venta: vigente (pagada o al crédito) o anulada. */
+/** Estado del documento: anulado, nota de crédito, o venta pagada o al crédito. */
 function EstadoVenta({ row }) {
   const { t } = useTranslation();
   if (row.cancelled) return <span className="badge-m3 danger"><span className="dot" />{t('billing.status.void', 'Anulada')}</span>;
+  if (row.nota) return <span className="badge-m3 info" title={t('billing.status.creditNote', 'Nota de crédito')}><span className="dot" />{t('billing.status.creditNoteShort', 'N. crédito')}</span>;
   if (row.credit) return <span className="badge-m3 warning"><span className="dot" />{t('billing.status.credit', 'Crédito')}</span>;
   return <span className="badge-m3 success"><span className="dot" />{t('billing.status.paid', 'Pagada')}</span>;
 }
@@ -101,6 +83,7 @@ function VoidSaleDialog({ row, pushToast, onClose, onVoided }) {
   const [motivo, setMotivo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const valido = motivo.trim().length >= 5;
+  const titulo = row.nota ? t('billing.void.titleNote', 'Anular nota de crédito') : t('billing.void.title', 'Anular venta');
 
   const anular = async (e) => {
     e.preventDefault();
@@ -108,7 +91,9 @@ function VoidSaleDialog({ row, pushToast, onClose, onVoided }) {
     setEnviando(true);
     try {
       await voidSale(row.saleId, motivo.trim());
-      pushToast?.(t('billing.void.done', 'Venta {{doc}} anulada', { doc: row.id }), 'success');
+      pushToast?.(row.nota
+        ? t('billing.void.doneNote', 'Nota de crédito {{doc}} anulada', { doc: row.id })
+        : t('billing.void.done', 'Venta {{doc}} anulada', { doc: row.id }), 'success');
       onVoided?.();
     } catch (err) {
       pushToast?.(err.message, 'danger');
@@ -119,19 +104,32 @@ function VoidSaleDialog({ row, pushToast, onClose, onVoided }) {
   return (
     <div className="modal-overlay" onClick={() => !enviando && onClose()}>
       <form className="modal void-dialog" role="dialog" aria-modal="true"
-        aria-label={t('billing.void.title', 'Anular venta')} onClick={(e) => e.stopPropagation()} onSubmit={anular}>
+        aria-label={titulo} onClick={(e) => e.stopPropagation()} onSubmit={anular}>
         <div className="modal-head">
-          <h3>{t('billing.void.title', 'Anular venta')} {row.id}</h3>
+          <h3>{titulo} {row.id}</h3>
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close', 'Cerrar')}><Icon name="x" /></button>
         </div>
         <div className="modal-body">
-          <p className="void-lead">{t('billing.void.lead', 'Anular deshace la venta en todo el sistema:')}</p>
+          <p className="void-lead">{row.nota
+            ? t('billing.void.leadNote', 'Anular deshace la devolución en todo el sistema:')
+            : t('billing.void.lead', 'Anular deshace la venta en todo el sistema:')}</p>
           <ul className="void-effects">
             {row.felState === 'certified' && <li>{t('billing.void.effectFel', 'Se anula su DTE ante la SAT.')}</li>}
-            <li>{t('billing.void.effectPosting', 'Se registra la contrapartida de su partida contable; la partida de la venta se conserva.')}</li>
-            <li>{t('billing.void.effectStock', 'Lo vendido vuelve al inventario.')}</li>
-            {!row.credit && <li>{t('billing.void.effectCash', 'Si su turno de caja sigue abierto, sale de sus totales.')}</li>}
-            <li>{t('billing.void.effectReports', 'Deja de contar en reportes, tablero y saldo del cliente.')}</li>
+            {row.nota ? (
+              <>
+                <li>{t('billing.void.effectPostingNote', 'Se registra la contrapartida de su partida contable.')}</li>
+                <li>{t('billing.void.effectStockNote', 'Lo devuelto vuelve a salir del inventario.')}</li>
+                {!row.credit && <li>{t('billing.void.effectCashNote', 'Si su turno de caja sigue abierto, el dinero vuelve a contar en él.')}</li>}
+                <li>{t('billing.void.effectReportsNote', 'La venta vuelve a contar completa en reportes y en el saldo del cliente.')}</li>
+              </>
+            ) : (
+              <>
+                <li>{t('billing.void.effectPosting', 'Se registra la contrapartida de su partida contable; la partida de la venta se conserva.')}</li>
+                <li>{t('billing.void.effectStock', 'Lo vendido vuelve al inventario.')}</li>
+                {!row.credit && <li>{t('billing.void.effectCash', 'Si su turno de caja sigue abierto, sale de sus totales.')}</li>}
+                <li>{t('billing.void.effectReports', 'Deja de contar en reportes, tablero y saldo del cliente.')}</li>
+              </>
+            )}
           </ul>
           <label className="field-label" htmlFor="void-reason">{t('billing.void.reason', 'Motivo de la anulación')} *</label>
           <textarea id="void-reason" className="field-input" rows={3} maxLength={300} autoFocus value={motivo}
@@ -142,7 +140,7 @@ function VoidSaleDialog({ row, pushToast, onClose, onVoided }) {
         <div className="modal-foot">
           <Button type="button" variant="ghost" onClick={onClose} disabled={enviando}>{t('common.cancel', 'Cancelar')}</Button>
           <Button type="submit" variant="danger" icon="x" disabled={!valido || enviando}>
-            {enviando ? t('billing.void.voiding', 'Anulando…') : t('billing.void.confirm', 'Anular venta')}
+            {enviando ? t('billing.void.voiding', 'Anulando…') : titulo}
           </Button>
         </div>
       </form>
@@ -206,7 +204,7 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
             : <TicketPlaceholder error={ticket.error} loading={ticket.loading} onRetry={ticket.reload} />}
           <div className="billing-side">
             <div className="card">
-              <div className="card-head"><h3>{t('billing.saleInfo', 'Venta')}</h3></div>
+              <div className="card-head"><h3>{row.nota ? t('billing.status.creditNote', 'Nota de crédito') : t('billing.saleInfo', 'Venta')}</h3></div>
               <div className="card-body kv-grid billing-kv">
                 <div className="muted">{t('common.date', 'Fecha')}</div><div>{fechaLarga(row.saleDate)}</div>
                 <div className="muted">{t('common.client', 'Cliente')}</div><div>{row.client}</div>
@@ -214,7 +212,7 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
                 <div className="muted">{t('billing.headers.branch', 'Sucursal')}</div><div>{row.branch}</div>
                 <div className="muted">{t('billing.headers.payment', 'Pago')}</div><div>{row.pay}</div>
                 <div className="muted">{t('common.total', 'Total')}</div><div className="nm">{Q(row.total)}</div>
-                {row.credit && (
+                {row.credit && !row.nota && (
                   <>
                     <div className="muted">{t('billing.delivery', 'Original')}</div>
                     <div>{row.deliveredAt
@@ -262,11 +260,13 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
 
             {/* Las mismas acciones del ticket que al terminar la venta en el POS. */}
             <SaleTicketActions saleId={row.saleId} ticket={ticket.ticket} pushToast={pushToast} variant="inline" />
-            {row.credit && !row.deliveredAt && !row.cancelled && (
+            {row.credit && !row.nota && !row.deliveredAt && !row.cancelled && (
               <Button icon="check" onClick={entregar}>{t('billing.deliver', 'Registrar entrega del original')}</Button>
             )}
             {!row.cancelled && (
-              <Button icon="x" variant="danger" onClick={() => setAnular(true)}>{t('billing.void.title', 'Anular venta')}</Button>
+              <Button icon="x" variant="danger" onClick={() => setAnular(true)}>
+                {row.nota ? t('billing.void.titleNote', 'Anular nota de crédito') : t('billing.void.title', 'Anular venta')}
+              </Button>
             )}
           </div>
         </div>
@@ -307,7 +307,7 @@ function BillingModule({ pushToast }) {
         <>
           <span className="billing-doc">{r.id}</span>
           {/* Solo importa en las de crédito: una de contado se entrega en el mostrador. */}
-          {r.credit && !r.deliveredAt && !r.cancelled && (
+          {r.credit && !r.nota && !r.deliveredAt && !r.cancelled && (
             <span className="badge-m3 accent billing-held" title={t('billing.heldHint', 'El original no se ha entregado al cliente')}>
               {t('billing.heldShort', 'retenida')}
             </span>
@@ -326,9 +326,9 @@ function BillingModule({ pushToast }) {
     { key: 'pay', header: t('billing.headers.payment', 'Pago'), sortable: true, hideOnTablet: true,
       render: (r) => <span className="badge-m3">{r.pay}</span> },
     { key: 'total', header: t('billing.headers.total', 'Total'), align: 'right', sortable: true, card: 'amount',
-      render: (r) => <span className={r.cancelled ? 'billing-void-amount' : 'nm'}>{Q(r.total)}</span> },
+      render: (r) => <span className={r.cancelled ? 'billing-void-amount' : r.nota ? 'nm nc-amount' : 'nm'}>{Q(r.total)}</span> },
     { key: 'status', header: t('billing.headers.status', 'Estado'), sortable: true, card: 'badge',
-      sortValue: (r) => (r.cancelled ? 2 : r.credit ? 1 : 0), render: (r) => <EstadoVenta row={r} /> },
+      sortValue: (r) => (r.cancelled ? 3 : r.nota ? 2 : r.credit ? 1 : 0), render: (r) => <EstadoVenta row={r} /> },
     ...(felEnabled ? [{ key: 'felState', header: 'FEL', sortable: true, render: (r) => <FelFlag row={r} /> }] : []),
   ];
 
@@ -346,6 +346,7 @@ function BillingModule({ pushToast }) {
     { key: 'no', header: 'No.', mono: true, width: 64, card: 'hide', hideOnTablet: true, render: (_d, i) => String(i + 1).padStart(3, '0') },
     { key: 'issuedAt', header: t('common.date', 'Fecha'), mono: true, render: (d) => diaDte(d) },
     { key: 'number', header: t('billing.book.seriesNumber', 'Serie-Número'), mono: true, card: 'title', render: (d) => `${d.series}-${d.number}` },
+    { key: 'dteType', header: t('common.type', 'Tipo'), mono: true, card: 'badge', render: (d) => d.dteType || 'FACT' },
     { key: 'uuid', header: 'UUID', mono: true, card: 'hide', hideOnTablet: true, render: (d) => (d.uuid ? `${d.uuid.slice(0, 8)}…` : '—') },
     { key: 'receptorNit', header: t('billing.book.nit', 'NIT receptor'), mono: true, hideOnTablet: true },
     { key: 'receptorName', header: t('billing.receptor', 'Receptor'), card: 'subtitle' },
@@ -387,9 +388,9 @@ function BillingModule({ pushToast }) {
         <StatCard icon="cash" label={t('billing.kpis.invoiced', 'Facturado')} value={Q(kpi.facturado)}
           foot={<>{t('common.iva', 'IVA')} {Q(kpi.iva)}</>} />
         <StatCard icon="receipt" label={t('billing.kpis.sales', 'Ventas vigentes')} value={kpi.vigentes}
-          foot={<>{kpi.total} {t('billing.kpis.inTotal', 'en total')}</>} />
+          foot={<>{kpi.total} {t('billing.kpis.inTotal', 'en total')}{kpi.notas > 0 && <> · {t('billing.kpis.creditNotes', 'notas de crédito: {{n}}', { n: kpi.notas })}</>}</>} />
         {felEnabled && (
-          <StatCard icon="shield" label={t('billing.kpis.withFel', 'Con FEL')} value={`${kpi.conFel}/${kpi.vigentes}`}
+          <StatCard icon="shield" label={t('billing.kpis.withFel', 'Con FEL')} value={`${kpi.conFel}/${kpi.documentos}`}
             foot={kpi.sinFel > 0 ? <>{kpi.sinFel} {t('billing.kpis.withoutFel', 'sin DTE')}</> : t('billing.kpis.allFel', 'Todas certificadas')} />
         )}
         <StatCard icon="return" label={t('billing.kpis.voided', 'Anuladas')} value={kpi.anuladas}
@@ -405,6 +406,7 @@ function BillingModule({ pushToast }) {
             {x.label}{x.count != null && <span className="count">{x.count}</span>}
           </button>
         ))}
+        <SlideIndicator />
       </div>
 
       {tab === 'ventas' && (
@@ -432,7 +434,7 @@ function BillingModule({ pushToast }) {
               </div>
             )}
             <div className="row gap-6" role="group" aria-label={t('billing.headers.payment', 'Pago')}>
-              {[['all', t('billing.filters.anyPay', 'Pago: todos')], ['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['transferencia', 'Transferencia'], ['crédito', 'Crédito']].map(([id, lbl]) => (
+              {[['all', t('billing.filters.anyPay', 'Pago: todos')], ['efectivo', t('billing.efectivo', 'Efectivo')], ['tarjeta', t('billing.tarjeta', 'Tarjeta')], ['transferencia', t('billing.transferencia', 'Transferencia')], ['crédito', t('billing.status.credit', 'Crédito')]].map(([id, lbl]) => (
                 <button key={id} type="button" className={`chip ${filtros.pago === id ? 'active' : ''}`} onClick={() => set('pago', id)}>{lbl}</button>
               ))}
             </div>
@@ -490,7 +492,7 @@ function BillingModule({ pushToast }) {
               options={meses.map((m) => ({ id: m, name: m }))} allowClear={false}
               placeholder={t('billing.book.month', 'Mes')} emptyText={t('billing.book.noMonths', 'Sin DTE')}
               aria-label={t('billing.book.month', 'Mes')} />
-            <span className="muted">{t('billing.book.hint', 'DTE autorizados del mes, sin notas de crédito (Art. 37 Ley del IVA).')}</span>
+            <span className="muted">{t('billing.book.hint', 'DTE autorizados del mes. Las notas de crédito restan.')}</span>
             <div className="grow" />
             <Button icon="download" disabled={libro.length === 0} onClick={exportarLibro}>
               {t('billing.book.export', 'Exportar CSV')}
@@ -527,19 +529,20 @@ function BillingModule({ pushToast }) {
               </div>
               <div className="fel-kv compact">
                 {[
-                  [t('billing.certifier.provider', 'Proveedor'), datos.certificador?.provider === 'digifact'
-                    ? 'Digifact' : t('billing.certifier.noProvider', 'Sin certificador (simulado)')],
-                  [t('billing.certifier.environment', 'Ambiente'), datos.certificador?.provider === 'digifact'
-                    ? (datos.certificador.environment === 'produccion'
-                      ? t('config.fel.production', 'Producción') : t('config.fel.sandbox', 'Pruebas (sandbox)'))
-                    : null],
-                  [t('billing.certifier.user', 'Usuario'), datos.certificador?.provider === 'digifact' ? datos.certificador.username : null],
+                  [t('billing.certifier.provider', 'Proveedor'), datos.certificador
+                    && (datos.certificador.providerName || t('billing.certifier.noProvider', 'Sin certificador (simulado)'))],
+                  [t('billing.certifier.environment', 'Ambiente'), datos.certificador?.environment && (
+                    datos.certificador.environment === 'produccion'
+                      ? t('config.fel.production', 'Producción') : t('config.fel.sandbox', 'Pruebas (sandbox)'))],
                   [t('billing.certifier.series', 'Serie activa'), ajustes['fel.series']],
                   [t('billing.certifier.resolution', 'Resolución SAT'), ajustes['fel.resolution']],
                   [t('billing.certifier.deadline', 'Plazo para anular'), plazo ? `${plazo} h` : t('billing.certifier.noDeadline', 'Sin plazo')],
                 ].map(([k, v]) => (
                   <div key={k} className="fel-kv-row"><div className="fel-kv-k">{k}</div><div className="fel-kv-v mono">{v || '—'}</div></div>
                 ))}
+              </div>
+              <div className="body-small muted mt-12">
+                {t('billing.certifier.assigned', 'El proveedor y el ambiente los asigna Stackline. Lo demás se edita en Configuración.')}
               </div>
             </div>
             <div className="fel-card">

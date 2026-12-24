@@ -1,5 +1,6 @@
 // Endpoints de inventario: existencias, kardex y ajustes.
 import { api } from './client.js';
+import { rangoDelMes } from '../lib/fechas.js';
 
 export function listStock({ branchId, productId } = {}) {
   const q = new URLSearchParams();
@@ -9,10 +10,28 @@ export function listStock({ branchId, productId } = {}) {
   return api.get(`/api/stock${qs ? `?${qs}` : ''}`);
 }
 
-export function listMovements({ productId, page = 0, size = 50 } = {}) {
+export function listMovements({ productId, from, to, page = 0, size = 50 } = {}) {
   const q = new URLSearchParams({ page: String(page), size: String(size) });
   if (productId) q.set('productId', String(productId));
+  if (from) q.set('from', from);
+  if (to) q.set('to', to);
   return api.get(`/api/stock/movements?${q.toString()}`);
+}
+
+/**
+ * Kárdex para la pantalla: los últimos movimientos o, con `mes` (YYYY-MM),
+ * todos los de ese mes. El ERP entrega como mucho 100 por página.
+ */
+export async function listKardex({ mes } = {}) {
+  if (!mes) return listMovements();
+  const filas = [];
+  for (let page = 0; page < 50; page += 1) {
+    const r = await listMovements({ ...rangoDelMes(mes), page, size: 100 });
+    const nuevas = r?.content ?? [];
+    filas.push(...nuevas);
+    if (nuevas.length < 100) break;
+  }
+  return filas;
 }
 
 export const createAdjustment = (data) => api.post('/api/stock/adjustments', data);

@@ -27,6 +27,9 @@ export function mapPromo(p) {
     uses: Number(p.uses || 0),
     savings: Number(p.savings || 0),
     tickets: Number(p.tickets || 0),
+    // null si el ERP desplegado aún no los envía.
+    usesMonth: p.usesMonth ?? null,
+    usesPrevMonth: p.usesPrevMonth ?? null,
   };
 }
 

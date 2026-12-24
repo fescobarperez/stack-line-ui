@@ -1,4 +1,5 @@
 // Hook de toma física (conteo). 100% backend (sin mock).
+import i18n from 'i18next';
 import { useState, useEffect, useCallback } from 'react';
 import { listStockCounts } from '../api/wave2.js';
 
@@ -11,7 +12,8 @@ export function mapSession(s) {
     branch: s.branchName || '',
     branchId: s.branchId,
     category: s.category || 'all',
-    categoryLabel: s.categoryLabel || 'Todas las categorías',
+    categoryLabel: !s.categoryLabel || s.categoryLabel === 'Todas las categorías'
+      ? i18n.t('stockcount.allCategories', 'Todas las categorías') : s.categoryLabel,
     responsible: s.responsible || '',
     status: s.status || 'in_progress',
     notes: s.notes || '',

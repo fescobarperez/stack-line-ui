@@ -3,6 +3,7 @@
 // manuales (fixed / percent sobre el subtotal de costo), y permite agregarlos
 // y eliminarlos. Cada operación devuelve el resumen recalculado del backend.
 import React, { useEffect, useState, useCallback } from 'react';
+import SlideIndicator from './SlideIndicator.jsx';
 import Button from './Button.jsx';
 import Icon from './Icon.jsx';
 import { getQuoteCharges, addQuoteCharge, deleteQuoteCharge, listChargeCategories,
@@ -234,8 +235,8 @@ export default function QuoteChargesPanel({ quoteId, canEdit = true, pushToast, 
                   onChange={(id) => setPa('calcType', id == null ? '' : String(id))}
                   options={[{ id: 'fixed', name: t('quotes.fixed', 'fijo') }, { id: 'percent', name: '%' }]}
                   allowClear={false}
-                  emptyText="Sin coincidencias"
-                  aria-label="Cálculo" />
+                  emptyText={t('common.noMatches', 'Sin coincidencias')}
+                  aria-label={t('quotes.chargeCalc', 'Cálculo')} />
               </div>
               <div className="field-group">
                 <label className="field-label">{partida.calcType === 'percent' ? '%' : t('projects.amount', 'Monto')}</label>
@@ -248,8 +249,7 @@ export default function QuoteChargesPanel({ quoteId, canEdit = true, pushToast, 
             </div>
             {conceptosOperativos.length === 0 && (
               <div className="cfg-hint" style={{ marginTop: 8 }}>
-                No hay conceptos marcados como gasto operativo. Créalos en
-                Mantenimientos → Cotizaciones → Conceptos de gasto.
+                {t('quotes.noHayConceptosMarcadosComoGasto', 'No hay conceptos marcados como gasto operativo. Créalos en Mantenimientos → Cotizaciones → Conceptos de gasto.')}
               </div>
             )}
           </div>
@@ -305,19 +305,20 @@ export default function QuoteChargesPanel({ quoteId, canEdit = true, pushToast, 
             </td>
             <td data-label={t('quotes.chargeCalc', 'Cálculo')}>
               {canEdit && (
-                <div className="segmented quote-op-modo">
-                  <button type="button" className={`seg ${modo === 'single' ? 'sel' : ''}`}
+                <div className="slide-seg quote-op-modo">
+                  <button type="button" className={`chip ${modo === 'single' ? 'active' : ''}`}
                     onClick={() => cambiarModo('single')} disabled={busy}>
                     {t('quotes.opModeSingle', 'Monto')}
                   </button>
-                  <button type="button" className={`seg ${modo === 'detailed' ? 'sel' : ''}`}
+                  <button type="button" className={`chip ${modo === 'detailed' ? 'active' : ''}`}
                     onClick={() => cambiarModo('detailed')} disabled={busy}>
                     {t('quotes.opModeDetailed', 'Desglose')}
                   </button>
-                  <button type="button" className={`seg ${modo === 'percent' ? 'sel' : ''}`}
+                  <button type="button" className={`chip ${modo === 'percent' ? 'active' : ''}`}
                     onClick={() => cambiarModo('percent')} disabled={busy}>
                     {t('quotes.opModePercent', '%')}
                   </button>
+                  <SlideIndicator />
                 </div>
               )}
             </td>
@@ -369,7 +370,7 @@ export default function QuoteChargesPanel({ quoteId, canEdit = true, pushToast, 
                 : <span className="muted">{t('quotes.fixed', 'fijo')}</span>}</td>
               <td className="num" data-label={t('projects.amount', 'Monto')} style={{ textAlign: 'right' }}>{Q(c.computedAmount)}</td>
               <td className="stack-actions" style={{ textAlign: 'right' }}>
-                {canEdit && <button className="icon-btn" onClick={() => remove(c.id)} disabled={busy} aria-label="Eliminar gasto"><Icon name="close" size={12} /></button>}
+                {canEdit && <button className="icon-btn" onClick={() => remove(c.id)} disabled={busy} aria-label={t('quotes.eliminarGasto', 'Eliminar gasto')}><Icon name="close" size={12} /></button>}
               </td>
             </tr>
           ))}
@@ -392,8 +393,8 @@ export default function QuoteChargesPanel({ quoteId, canEdit = true, pushToast, 
               onChange={(id) => set('calcType', id == null ? '' : String(id))}
               options={[{ id: 'fixed', name: t('quotes.fixed', 'Fijo') }, { id: 'percent', name: t('quotes.percent', 'Porcentaje') }]}
               allowClear={false}
-              emptyText="Sin coincidencias"
-              aria-label="Cálculo" />
+              emptyText={t('common.noMatches', 'Sin coincidencias')}
+              aria-label={t('quotes.chargeCalc', 'Cálculo')} />
           </div>
           <div className="field-group" style={{ width: 140 }}>
             <label className="field-label">{t('quotes.category', 'Categoría')}</label>

@@ -13,7 +13,7 @@ vi.mock('../api/pos.js', () => ({
 }));
 vi.mock('../api/fel.js', () => ({
   listFelDocuments: vi.fn(), certifyFel: vi.fn(),
-  getFelSettings: vi.fn(() => Promise.resolve({ provider: 'digifact', environment: 'pruebas', username: 'USER_TEST' })),
+  getFelSettings: vi.fn(() => Promise.resolve({ provider: 'digifact', providerName: 'Digifact', environment: 'pruebas' })),
 }));
 vi.mock('../api/wave2.js', () => ({ listSettings: vi.fn(() => Promise.resolve([])) }));
 vi.mock('../lib/modules.js', () => ({ screenEnabled: () => true }));
@@ -72,5 +72,21 @@ describe('Facturación unificada', () => {
     const detalle = await screen.findByRole('dialog', { name: /FAC-2/ });
     fireEvent.click(within(detalle).getByRole('button', { name: 'Certificar ante la SAT' }));
     await waitFor(() => expect(fel.certifyFel).toHaveBeenCalledWith({ saleId: 2, dteType: 'FACT', series: null }));
+  });
+
+  it('dice qué certificador le asignó Stackline, o que no tiene', async () => {
+    const fila = (k) => screen.getByText(k).closest('.fel-kv-row').textContent;
+    const abrir = async () => fireEvent.click(await screen.findByRole('tab', { name: 'Certificador y emisor' }));
+    const { unmount } = montar();
+    await abrir();
+    expect(fila('Proveedor')).toBe('ProveedorDigifact');
+    expect(fila('Ambiente')).toBe('AmbientePruebas (sandbox)');
+    unmount();
+
+    fel.getFelSettings.mockResolvedValueOnce({ provider: 'simulado' });
+    montar();
+    await abrir();
+    expect(fila('Proveedor')).toBe('ProveedorSin certificador (simulado)');
+    expect(fila('Ambiente')).toBe('Ambiente—');
   });
 });

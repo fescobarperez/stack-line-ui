@@ -128,7 +128,7 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
 
   // Árbol para TreeView, con solo materiales disponibles bajo cada carpeta.
   const tree = useMemo(() => {
-    const rows = [{ id: 'project-root', parent: 0, text: 'Raíz del proyecto', droppable: true, data: { kind: 'root' } }];
+    const rows = [{ id: 'project-root', parent: 0, text: t('quotes.raizDelProyecto', 'Raíz del proyecto'), droppable: true, data: { kind: 'root' } }];
     ungrouped.filter(isAvailable).forEach((m) => rows.push({
       id: `material:${m.id}`, parent: 'project-root',
       text: m.productName || m.sku || `#${m.id}`, data: { kind: 'material', material: m },
@@ -142,7 +142,7 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
     });
     return rows;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, materialsByGroup, ungrouped, usedIds]);
+  }, [groups, materialsByGroup, ungrouped, usedIds, t]);
 
   const materialNodes = useMemo(
     () => treeNodesInDisplayOrder(tree).filter((node) => node.data?.kind === 'material'),
@@ -308,14 +308,14 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
     const material = node.data?.material;
     const rowClass = [treeStyles.row, selected && treeStyles.selected].filter(Boolean).join(' ');
     const toggle = (isFolder || isRoot)
-      ? <button type="button" className={treeStyles.toggle} onClick={(e) => { e.stopPropagation(); onToggle?.(); }} aria-label={isOpen ? 'Colapsar' : 'Expandir'}><Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={17} /></button>
+      ? <button type="button" className={treeStyles.toggle} onClick={(e) => { e.stopPropagation(); onToggle?.(); }} aria-label={isOpen ? t('quotes.colapsar', 'Colapsar') : t('quotes.expandir', 'Expandir')}><Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={17} /></button>
       : <span className={treeStyles.toggleSpacer} />;
     const leading = isRoot ? <Icon name="home" size={18} /> : <Icon name={isFolder ? 'folder' : 'box'} size={17} fill={isFolder} />;
     const folderCost = isFolder ? materialIdsOfGroup(node.data.groupId).reduce((s, id) => s + matAmount(allMaterials.get(id) || {}), 0) : 0;
     const label = isRoot
-      ? <><strong>Raíz del proyecto</strong><span className="muted">{materialNodes.length} disponibles</span></>
+      ? <><strong>{t('quotes.raizDelProyecto', 'Raíz del proyecto')}</strong><span className="muted">{materialNodes.length} {t('quotes.disponibles', 'disponibles')}</span></>
       : <><strong>{node.text}</strong><span className="muted">{isFolder
-          ? `${materialIdsOfGroup(node.data.groupId).length} disponibles · ${Q(folderCost)}`
+          ? t('quotes.disponibles2', '{{n}} disponibles · {{folderCost}}', { n: materialIdsOfGroup(node.data.groupId).length, folderCost: Q(folderCost) })
           : `${material?.sku || ''} · ${material?.quantityPlanned} ${material?.uom}`}</span></>;
     const onKeyDown = (e) => { if (kind === 'material') extend(node, e); };
     return (
@@ -377,7 +377,7 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
                       ...(appendingToDraft
                         ? (draftQuotes.find((draft) => String(draft.id) === String(targetQuoteId))?.items || []).map((item) => ({
                             id: `draft:${item.id}`,
-                            name: `${t('quotes.addToLine', 'Agregar a')} · ${item.productName || `Línea ${item.id}`}`,
+                            name: `${t('quotes.addToLine', 'Agregar a')} · ${item.productName || t('quotes.linea', 'Línea {{id}}', { id: item.id })}`,
                           }))
                         : []),
                       ...lines.map((line, index) => ({
@@ -397,11 +397,11 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
           {/* Líneas de la cotización */}
           <div>
             <div className="field-group" style={{ marginBottom: 16 }}>
-              <label className="field-label">{t('quotes.lineDestination', 'Destino de las líneas')}</label>
+              <label className="field-label">{t('quotes.linesDestination', 'Destino de las líneas')}</label>
               <Autocomplete value={targetQuoteId}
                 onChange={(id) => { setTargetQuoteId(id == null || id === '' ? 'new' : String(id)); setTargetLineId('new'); }}
                 options={[{ id: 'new', name: t('quotes.createNewQuote', 'Crear una cotización nueva') },
-                  ...draftQuotes.map((draft) => ({ id: draft.id, name: `${draft.docNumber} · ${draft.clientName || 'Borrador'}` }))]}
+                  ...draftQuotes.map((draft) => ({ id: draft.id, name: `${draft.docNumber} · ${draft.clientName || t('common.draft', 'Borrador')}` }))]}
                 allowClear={false} emptyText={t('quotes.noDrafts', 'Sin borradores')}
                 aria-label={t('quotes.targetQuote', 'Cotización destino')} />
             </div>
@@ -461,8 +461,8 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
                   onChange={(id) => setProfitField('calcType', id == null ? '' : String(id))}
                   options={[{ id: 'fixed', name: t('quotes.fixed', 'Fijo') }, { id: 'percent', name: '%' }]}
                   allowClear={false}
-                  emptyText="Sin coincidencias"
-                  aria-label="Cálculo de utilidad" />
+                  emptyText={t('common.noMatches', 'Sin coincidencias')}
+                  aria-label={t('quotes.calculoDeUtilidad', 'Cálculo de utilidad')} />
                 <input className="field-input mono" type="number" min="0" step="0.01" style={{ width: 120 }} value={profit.value} onChange={(e) => setProfitField('value', e.target.value)} placeholder={profit.calcType === 'percent' ? '%' : 'Q'} />
               </div>
 
@@ -480,11 +480,11 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
             <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end', marginTop: 6, flexWrap: 'wrap' }}>
               <Autocomplete value={charge.calcType}
                 onChange={(id) => setCh('calcType', id == null ? '' : String(id))}
-                options={[{ id: 'fixed', name: t('quotes.fixed', 'Fijo') }, { id: 'percent', name: t('quotes.percent', '%') }]}
+                options={[{ id: 'fixed', name: t('quotes.fixed', 'Fijo') }, { id: 'percent', name: t('quotes.percentSign', '%') }]}
                 allowClear={false}
-                emptyText="Sin coincidencias"
-                aria-label="Cálculo del cargo" />
-              <input className="field-input" style={{ flex: 1, minWidth: 120 }} placeholder={t('quotes.chargeDescPh', 'Descripción (mano de obra…)')}
+                emptyText={t('common.noMatches', 'Sin coincidencias')}
+                aria-label={t('quotes.calculoDelCargo', 'Cálculo del cargo')} />
+              <input className="field-input" style={{ flex: 1, minWidth: 120 }} placeholder={t('quotes.builderChargeDescPh', 'Descripción (mano de obra…)')}
                 value={charge.description} onChange={(e) => setCh('description', e.target.value)} />
               <input className="field-input mono" type="number" min="0" step="0.01" style={{ width: 90 }} placeholder={charge.calcType === 'percent' ? '%' : 'Q'}
                 value={charge.value} onChange={(e) => setCh('value', e.target.value)} />

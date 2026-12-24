@@ -1,6 +1,7 @@
 // Stackline — POSModule (ES module)
 // Data-driven: productos/categorías reales; el cobro crea una venta real
 // (POST /api/sales) contra la caja abierta y descuenta stock en el backend.
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import CategoryIcon from '../components/CategoryIcon.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
@@ -9,6 +10,7 @@ import { applyPromotions } from '../api/marketing.js';
 import { useProducts, useCategories } from '../hooks/useCatalog.js';
 import ProductThumb from '../components/ProductThumb.jsx';
 import { useCashRegisters } from '../hooks/useOperations.js';
+import { useBranches } from '../hooks/useMasters.js';
 import { sessionUser } from '../api/auth.js';
 import useAuthorization from '../hooks/useAuthorization.js';
 import AuthorizationDialog from '../components/AuthorizationDialog.jsx';
@@ -38,7 +40,7 @@ function POSModule({ pushToast }) {
   // (mano de obra) no se cobran por caja.
   const { items: products, reload: reloadProducts } = useProducts({ itemType: 'sellable' });
   const rawCats = useCategories();
-  const CATEGORIES = useMemoPOS(() => [{ id: 'todos', name: 'Todos', icon: '' }, ...rawCats], [rawCats]);
+  const CATEGORIES = useMemoPOS(() => [{ id: 'todos', name: t('common.all', 'Todos'), icon: '' }, ...rawCats], [rawCats]);
   const { items: registers } = useCashRegisters();
   // El turno del cajero que está usando el POS. Antes era `find(status==='open')`
   // a secas: cogía cualquier turno abierto, incluido el que quedó de ayer, y las
@@ -49,6 +51,11 @@ function POSModule({ pushToast }) {
     () => registers.find((r) => r.status === 'open' && r.userId === user?.id && r.businessDate === today),
     [registers, user, today],
   );
+  // La venta se puede armar antes de abrir caja: mientras tanto, las promociones
+  // de sucursal se buscan en la del usuario o en la única que haya.
+  const { items: branches } = useBranches();
+  const sucursalVenta = openRegister?.branchId
+    ?? (branches.length === 1 ? branches[0] : branches.find((b) => b.name === user?.branch))?.id ?? null;
 
   // ── Lógica de venta ──────────────────────────────────────────────────────
   const [cat, setCat]               = useStatePOS('todos');
@@ -116,18 +123,18 @@ function POSModule({ pushToast }) {
     let cancelled = false;
     applyPromotions({
       clientType: client.type,
-      branchId: openRegister?.branchId ?? null,
-      items: cart.map((i) => ({
-        productId: products.find((p) => p.sku === i.sku)?.id ?? null,
-        name: i.name, category: i.cat,
-        quantity: i.qty, unitPrice: i.price,
-      })).filter((i) => i.productId != null),
+      branchId: sucursalVenta,
+      items: cart.map((i) => {
+        const p = products.find((x) => x.sku === i.sku);
+        // El motor compara por nombre de categoría, que es como se guarda la promoción.
+        return { productId: p?.id ?? null, name: i.name, category: p?.catName ?? null, quantity: i.qty, unitPrice: i.price };
+      }).filter((i) => i.productId != null),
     })
       .then((r) => { if (!cancelled) setPromoResult(r); })
       // Si el motor falla no se bloquea la venta: se cobra sin promociones.
       .catch(() => { if (!cancelled) setPromoResult(EMPTY_PROMOS); });
     return () => { cancelled = true; };
-  }, [cart, client.type, products, openRegister]);
+  }, [cart, client.type, products, sucursalVenta]);
 
   const appliedPromos = promoResult.promotions || [];
   const totalPromoDiscount = Number(promoResult.totalDiscount || 0);
@@ -178,7 +185,7 @@ function POSModule({ pushToast }) {
       return;
     }
     if (!openRegister) {
-      pushToast && pushToast('Abre una caja antes de cobrar', 'danger');
+      pushToast && pushToast(t('pos.abreUnaCajaAntesDeCobrar', 'Abre una caja antes de cobrar'), 'danger');
       return;
     }
     // El descuento manual puede requerir autorización. El POS no conoce los
@@ -226,7 +233,7 @@ function POSModule({ pushToast }) {
       };
     });
     if (items.some((it) => !it.productId)) {
-      pushToast && pushToast('Algún producto no existe en el catálogo real', 'danger');
+      pushToast && pushToast(t('pos.algunProductoNoExisteEnEl', 'Algún producto no existe en el catálogo real'), 'danger');
       return;
     }
     // El cliente capturado en el POS se registra ahora, al emitir: si la
@@ -269,7 +276,7 @@ function POSModule({ pushToast }) {
       await reloadProducts();
       pushToast && pushToast(t('pos.saleRegistered', { id: sale.docNumber || sale.id }), 'success');
     } catch (err) {
-      pushToast && pushToast('No se pudo registrar la venta: ' + err.message, 'danger');
+      pushToast && pushToast(t('pos.noSePudoRegistrarLaVenta', 'No se pudo registrar la venta:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -369,7 +376,7 @@ function POSModule({ pushToast }) {
     <div className="field pos-pay-ref">
       <label htmlFor="pos-pay-ref">{t('pos.authNumberOptional', 'No. autorización / boleta (opcional)')}</label>
       <input id="pos-pay-ref" type="text" maxLength={60} value={pagos[0]?.reference || ''}
-        onChange={(e) => setPago(0, 'reference', e.target.value)} placeholder="Ej. 8472395" />
+        onChange={(e) => setPago(0, 'reference', e.target.value)} placeholder={t('pos.ej8472395', 'Ej. 8472395')} />
     </div>
   );
 
@@ -527,10 +534,11 @@ function POSModule({ pushToast }) {
             <div className="row pos-discount">
               <span className="pos-discount-ctl">
                 {t('pos.discount', 'Descuento')}
-                <span className="pos-seg" role="radiogroup" aria-label={t('pos.discountType', 'Tipo de descuento')}>
+                <span className="slide-seg sm" role="radiogroup" aria-label={t('pos.discountType', 'Tipo de descuento')}>
                   {['%', 'Q'].map((k) => (
-                    <button key={k} type="button" role="radio" aria-checked={discountType === k} className={discountType === k ? 'on' : ''} onClick={() => setDiscountType(k)}>{k}</button>
+                    <button key={k} type="button" role="radio" aria-checked={discountType === k} className={`chip${discountType === k ? ' active' : ''}`} onClick={() => setDiscountType(k)}>{k}</button>
                   ))}
+                  <SlideIndicator />
                 </span>
                 <input type="number" min="0" step="0.01" inputMode="decimal" autoFocus={showDiscount && !descManual}
                   max={discountType === '%' ? 100 : subtotal} value={discount || ''} placeholder="0"
@@ -582,6 +590,7 @@ function POSModule({ pushToast }) {
               {totalItems > 0 && <span className="pos-touch-cart-badge">{totalItems}</span>}
             </span>
           </button>
+          <SlideIndicator />
         </div>
       )}
 
@@ -929,10 +938,11 @@ export function ClientDialog({ current, touchMode, onClose, onSelect }) {
 
           <div className="field pos-client-type">
             <label>{t('pos.clientType', 'Tipo de cliente (para promociones)')}</label>
-            <div className="pos-seg wide">
+            <div className="slide-seg full">
               {tipos.map((x) => (
-                <button key={x} type="button" className={tipo === x ? 'on' : ''} onClick={() => setTipo(x)}>{x}</button>
+                <button key={x} type="button" className={`chip${tipo === x ? ' active' : ''}`} onClick={() => setTipo(x)}>{x}</button>
               ))}
+              <SlideIndicator />
             </div>
           </div>
         </div>

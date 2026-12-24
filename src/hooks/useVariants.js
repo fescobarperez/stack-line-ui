@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { listVariants } from '../api/wave2.js';
 import { listProducts } from '../api/catalog.js';
+import i18n from 'i18next';
 
 function mapVariant(v) {
   return {
@@ -38,7 +39,7 @@ export function useVariants() {
           map.set(pid, {
             id: 'p' + pid,
             productId: pid,
-            name: v.productName || p?.name || ('Producto ' + pid),
+            name: v.productName || p?.name || (i18n.t('common.product', 'Producto') + ' ' + pid),
             brand: p?.categoryName || '',
             cat: (p?.categoryName || '').toLowerCase(),
             catLabel: p?.categoryName || '—',

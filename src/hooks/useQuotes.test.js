@@ -40,6 +40,15 @@ describe('mapQuote', () => {
     expect(q.items.map((i) => i.showToClient)).toEqual([true, true, false]);
   });
 
+  it('el historial sale con el día y la hora de aquí, no en UTC', () => {
+    const noche = new Date(2026, 11, 22, 20, 5, 9);
+    const q = mapQuote({ ...erp, history: [{ action: 'Enviada', timestamp: noche.toISOString() }, { action: 'Creada' }] });
+    expect(q.history).toEqual([
+      { ts: '2026-12-22 20:05', user: 'Sistema', action: 'Enviada' },
+      { ts: '', user: 'Sistema', action: 'Creada' },
+    ]);
+  });
+
   it('sin datos opcionales usa valores seguros', () => {
     const q = mapQuote({ id: 1, docNumber: 'COT-1', items: [{ productName: 'X' }] });
     expect(q.priceDisplay).toBe('detailed');

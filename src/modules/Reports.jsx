@@ -2,6 +2,7 @@
 // Ventas/Rentabilidad/Fiscal: /api/reports/sales (hook useReports). Compras: hooks
 // usePurchaseOrders/useSuppliers. Caja: historial inline (sin endpoint de cierres).
 import { AreaChart } from './Dashboard.jsx';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
@@ -46,57 +47,57 @@ function ReportsModule({ pushToast }) {
 
   const bloquesExport = () => {
     if (section === 'ventas') return [
-      { titulo: 'Resumen', cabeceras: ['Indicador', 'Valor'], filas: [
-        ['Ventas totales (Q)', n(rpt.totalSales)],
-        ['Tickets emitidos', rpt.totalTickets],
-        ['Ticket promedio (Q)', n(rpt.avgTicket)],
-        ['Sucursales con ventas', rpt.byBranch.length],
+      { titulo: t('reports.resumen', 'Resumen'), cabeceras: [t('reports.indicador', 'Indicador'), t('reports.valor', 'Valor')], filas: [
+        [t('reports.ventasTotalesQ', 'Ventas totales (Q)'), n(rpt.totalSales)],
+        [t('reports.ticketsEmitidos', 'Tickets emitidos'), rpt.totalTickets],
+        [t('reports.ticketPromedioQ', 'Ticket promedio (Q)'), n(rpt.avgTicket)],
+        [t('reports.sucursalesConVentas', 'Sucursales con ventas'), rpt.byBranch.length],
       ] },
-      { titulo: 'Tendencia de ventas', cabeceras: ['Fecha', 'Ventas (Q)', 'Tickets'], moneda: [1],
+      { titulo: t('reports.tendenciaDeVentas', 'Tendencia de ventas'), cabeceras: [t('common.date', 'Fecha'), t('reports.ventasQ', 'Ventas (Q)'), t('reports.tickets', 'Tickets')], moneda: [1],
         filas: rpt.trend.map((p) => [p.d, n(p.total), p.tickets]) },
-      { titulo: 'Ventas por sucursal', cabeceras: ['Sucursal', 'Tickets', 'Total (Q)', 'Ticket promedio (Q)', '%'], moneda: [2, 3],
+      { titulo: t('reports.ventasPorSucursal', 'Ventas por sucursal'), cabeceras: [t('common.branch', 'Sucursal'), t('reports.tickets', 'Tickets'), t('reports.totalQ', 'Total (Q)'), t('reports.ticketPromedioQ', 'Ticket promedio (Q)'), '%'], moneda: [2, 3],
         filas: rpt.byBranch.map((b) => [b.name, b.tickets, n(b.total), n(b.tickets ? b.total / b.tickets : 0), b.pct]) },
-      { titulo: 'Ventas por método de pago', cabeceras: ['Método', 'Total (Q)', '%'], moneda: [1],
+      { titulo: t('reports.ventasPorMetodoDePago', 'Ventas por método de pago'), cabeceras: [t('reports.metodo', 'Método'), t('reports.totalQ', 'Total (Q)'), '%'], moneda: [1],
         filas: rpt.byPayment.map((r) => [etiquetaMetodoPago(r.method, t), n(r.total), r.pct]) },
-      { titulo: 'Top productos vendidos', cabeceras: ['#', 'SKU', 'Producto', 'Unidades', 'Ventas (Q)'], moneda: [4],
+      { titulo: t('reports.topProductosVendidos', 'Top productos vendidos'), cabeceras: ['#', 'SKU', t('common.product', 'Producto'), t('reports.unidades', 'Unidades'), t('reports.ventasQ', 'Ventas (Q)')], moneda: [4],
         filas: rpt.topProducts.map((p, i) => [i + 1, p.sku, p.name, p.qty, n(p.total)]) },
-      { titulo: 'Detalle de ventas',
-        cabeceras: ['Documento', 'Tipo', 'Fecha', 'NIT', 'Cliente', 'Método de pago', 'Estado', 'Subtotal (Q)', 'IVA (Q)', 'Total (Q)'],
+      { titulo: t('reports.detalleDeVentas', 'Detalle de ventas'),
+        cabeceras: [t('reports.documento', 'Documento'), t('common.type', 'Tipo'), t('common.date', 'Fecha'), 'NIT', t('common.client', 'Cliente'), t('reports.metodoDePago', 'Método de pago'), t('common.status', 'Estado'), t('reports.subtotalQ', 'Subtotal (Q)'), t('reports.ivaQ', 'IVA (Q)'), t('reports.totalQ', 'Total (Q)')],
         moneda: [7, 8, 9],
         filas: rpt.salesDetail.map((v) => [v.doc, v.docType, fechaISO(v.date), v.nit || 'C/F',
-          v.client || 'Consumidor final', etiquetaMetodoPago(v.method, t), v.status,
+          v.client || t('reports.consumidorFinal', 'Consumidor final'), etiquetaMetodoPago(v.method, t), v.status,
           n(v.subtotal), n(v.iva), n(v.total)]) },
     ];
 
     if (section === 'compras') return [
-      { titulo: 'Resumen', cabeceras: ['Indicador', 'Valor'], filas: [
-        ['Compras en órdenes (Q)', n(totalPurchases)],
-        ['Órdenes', purchaseOrders.length],
-        ['Órdenes pendientes', purchaseOrders.filter((p) => p.status === 'pending').length],
-        ['Proveedores', suppliers.length],
-        ['Cuentas por pagar (Q)', n(suppliers.reduce((acc, sp) => acc + Number(sp.balance || 0), 0))],
+      { titulo: t('reports.resumen', 'Resumen'), cabeceras: [t('reports.indicador', 'Indicador'), t('reports.valor', 'Valor')], filas: [
+        [t('reports.comprasEnOrdenesQ', 'Compras en órdenes (Q)'), n(totalPurchases)],
+        [t('reports.ordenes', 'Órdenes'), purchaseOrders.length],
+        [t('reports.ordenesPendientes', 'Órdenes pendientes'), purchaseOrders.filter((p) => p.status === 'pending').length],
+        [t('reports.proveedores', 'Proveedores'), suppliers.length],
+        [t('reports.cuentasPorPagarQ', 'Cuentas por pagar (Q)'), n(suppliers.reduce((acc, sp) => acc + Number(sp.balance || 0), 0))],
       ] },
-      { titulo: 'Órdenes de compra', cabeceras: ['No. OC', 'Fecha', 'Proveedor', 'Total (Q)', 'Estado'], moneda: [3],
+      { titulo: t('reports.ordenesDeCompra', 'Órdenes de compra'), cabeceras: [t('reports.noOc', 'No. OC'), t('common.date', 'Fecha'), t('common.supplier', 'Proveedor'), t('reports.totalQ', 'Total (Q)'), t('common.status', 'Estado')], moneda: [3],
         filas: purchaseOrders.map((po) => [String(po.docNumber || po.id), (po.orderDate || po.date || '').toString().slice(0, 10),
           po.supplierName || po.supplier || '', n(po.total), po.status]) },
-      { titulo: 'Proveedores y saldos', cabeceras: ['#', 'Proveedor', 'NIT', 'Saldo (Q)'], moneda: [3],
+      { titulo: t('reports.proveedoresYSaldos', 'Proveedores y saldos'), cabeceras: ['#', t('common.supplier', 'Proveedor'), 'NIT', t('reports.saldoQ', 'Saldo (Q)')], moneda: [3],
         filas: suppliers.map((sp, i) => [i + 1, sp.name, sp.nit || '', n(sp.balance)]) },
     ];
 
     if (section === 'rentabilidad') return [
-      { titulo: 'Resumen', cabeceras: ['Indicador', 'Valor'], filas: [
-        ['Ingresos brutos (Q)', n(rpt.totalSales)],
-        ['Costo de ventas (Q)', n(rpt.byCategory.reduce((acc, c) => acc + c.cost, 0))],
-        ['Utilidad bruta (Q)', n(rpt.byCategory.reduce((acc, c) => acc + c.profit, 0))],
-        ['Categorías', rpt.byCategory.length],
+      { titulo: t('reports.resumen', 'Resumen'), cabeceras: [t('reports.indicador', 'Indicador'), t('reports.valor', 'Valor')], filas: [
+        [t('reports.ingresosBrutosQ', 'Ingresos brutos (Q)'), n(rpt.totalSales)],
+        [t('reports.costoDeVentasQ', 'Costo de ventas (Q)'), n(rpt.byCategory.reduce((acc, c) => acc + c.cost, 0))],
+        [t('reports.utilidadBrutaQ', 'Utilidad bruta (Q)'), n(rpt.byCategory.reduce((acc, c) => acc + c.profit, 0))],
+        [t('reports.categorias', 'Categorías'), rpt.byCategory.length],
       ] },
-      { titulo: 'Margen por categoría', cabeceras: ['Categoría', 'Ventas (Q)', 'Costo (Q)', 'Utilidad (Q)', 'Margen %'], moneda: [1, 2, 3],
+      { titulo: t('reports.margenPorCategoria', 'Margen por categoría'), cabeceras: [t('common.category', 'Categoría'), t('reports.ventasQ', 'Ventas (Q)'), t('reports.costoQ', 'Costo (Q)'), t('reports.utilidadQ', 'Utilidad (Q)'), t('reports.margen', 'Margen %')], moneda: [1, 2, 3],
         filas: rpt.byCategory.map((c) => [c.cat, n(c.sales), n(c.cost), n(c.profit), n(c.marginPct)]) },
     ];
 
     if (section === 'fiscal') return [
-      { titulo: 'Libro de Ventas (SAT)',
-        cabeceras: ['Día', 'Facturas', 'Gravable (Q)', `IVA ${taxRate}% (Q)`, 'Total (Q)'],
+      { titulo: t('reports.libroDeVentasSat', 'Libro de Ventas (SAT)'),
+        cabeceras: [t('reports.dia', 'Día'), t('reports.facturas', 'Facturas'), t('reports.gravableQ', 'Gravable (Q)'), t('reports.ivaQ2', 'IVA {{taxRate}}% (Q)', { taxRate }), t('reports.totalQ', 'Total (Q)')],
         moneda: [2, 3, 4],
         filas: [
           ...rpt.salesBook.map((d) => [d.d, d.tickets, n(d.taxable), n(d.iva), n(d.total)]),
@@ -113,16 +114,16 @@ function ReportsModule({ pushToast }) {
       if (!d) return [];
       const filas = (lista) => (lista || []).map((f) => [f.code, f.name, f.clientName || '',
         n(f.contracted), n(f.executed), n(f.margin), n(f.marginPct)]);
-      const cab = ['Código', 'Proyecto', 'Cliente', 'Contratado (Q)', 'Ejecutado (Q)', 'Margen (Q)', 'Margen %'];
+      const cab = [t('common.code', 'Código'), t('common.project', 'Proyecto'), t('common.client', 'Cliente'), t('reports.contratadoQ', 'Contratado (Q)'), t('reports.ejecutadoQ', 'Ejecutado (Q)'), t('reports.margenQ', 'Margen (Q)'), t('reports.margen', 'Margen %')];
       const mon = [3, 4, 5];
       return [
-        { titulo: 'Resumen', cabeceras: ['Indicador', 'Valor'], filas: [
-          ['Proyectos evaluados', d.evaluated],
-          ['Margen acumulado (Q)', n(d.totalMargin)],
-          ['Margen promedio %', n(d.avgMarginPct)],
+        { titulo: t('reports.resumen', 'Resumen'), cabeceras: [t('reports.indicador', 'Indicador'), t('reports.valor', 'Valor')], filas: [
+          [t('reports.proyectosEvaluados', 'Proyectos evaluados'), d.evaluated],
+          [t('reports.margenAcumuladoQ', 'Margen acumulado (Q)'), n(d.totalMargin)],
+          [t('reports.margenPromedio', 'Margen promedio %'), n(d.avgMarginPct)],
         ] },
-        { titulo: 'Donde más gané', cabeceras: cab, moneda: mon, filas: filas(d.best) },
-        { titulo: 'Donde menos gané', cabeceras: cab, moneda: mon, filas: filas(d.worst) },
+        { titulo: t('reports.dondeMasGane', 'Donde más gané'), cabeceras: cab, moneda: mon, filas: filas(d.best) },
+        { titulo: t('reports.dondeMenosGane', 'Donde menos gané'), cabeceras: cab, moneda: mon, filas: filas(d.worst) },
       ];
     }
 
@@ -132,10 +133,10 @@ function ReportsModule({ pushToast }) {
   const exportar = () => {
     const filas = descargaXlsx(`reporte-${section}-${range}-${hoyISO()}`, bloquesExport());
     if (!filas) {
-      pushToast?.('No hay datos que exportar en esta pestaña');
+      pushToast?.(t('reports.noHayDatosQueExportarEn', 'No hay datos que exportar en esta pestaña'));
       return;
     }
-    pushToast?.(`Reporte exportado · ${filas} filas`, 'success');
+    pushToast?.(t('reports.reporteExportadoFilas', 'Reporte exportado · {{filas}} filas', { filas }), 'success');
   };
 
   return (
@@ -151,7 +152,7 @@ function ReportsModule({ pushToast }) {
         <div className="page-head-actions">
           <div className="filterbar" style={{ margin: 0, padding: '4px 6px' }}>
             {['Hoy', '7d', '14d', '30d', '90d', 'MTD', 'YTD'].map((r) => (
-              <button key={r} className={`chip ${range === r.toLowerCase() ? 'active' : ''}`} onClick={() => setRange(r.toLowerCase())}>{r}</button>
+              <button key={r} className={`chip ${range === r.toLowerCase() ? 'active' : ''}`} onClick={() => setRange(r.toLowerCase())}>{r === 'Hoy' ? t('common.today', 'Hoy') : r}</button>
             ))}
           </div>
           <Button icon="download" onClick={exportar}>{t('reports.export', 'Excel')}</Button>
@@ -159,11 +160,12 @@ function ReportsModule({ pushToast }) {
       </div>
 
       <div className="tabs">
-        <div className={`tab ${section === 'ventas' ? 'active' : ''}`} onClick={() => setSection('ventas')}>{t('reports.tabs.sales', 'Reportes de ventas')}</div>
-        <div className={`tab ${section === 'compras' ? 'active' : ''}`} onClick={() => setSection('compras')}>Reportes de compras</div>
-        <div className={`tab ${section === 'rentabilidad' ? 'active' : ''}`} onClick={() => setSection('rentabilidad')}>Rentabilidad &amp; márgenes</div>
-        <div className={`tab ${section === 'proyectos' ? 'active' : ''}`} onClick={() => setSection('proyectos')}>Rentabilidad de proyectos</div>
-        <div className={`tab ${section === 'fiscal' ? 'active' : ''}`} onClick={() => setSection('fiscal')}>Reportes fiscales (SAT)</div>
+        <div className={`tab ${section === 'ventas' ? 'active' : ''}`} onClick={() => setSection('ventas')}>{t('reports.tabs.salesReports', 'Reportes de ventas')}</div>
+        <div className={`tab ${section === 'compras' ? 'active' : ''}`} onClick={() => setSection('compras')}>{t('reports.reportesDeCompras', 'Reportes de compras')}</div>
+        <div className={`tab ${section === 'rentabilidad' ? 'active' : ''}`} onClick={() => setSection('rentabilidad')}>{t('reports.rentabilidadMargenes', 'Rentabilidad & márgenes')}</div>
+        <div className={`tab ${section === 'proyectos' ? 'active' : ''}`} onClick={() => setSection('proyectos')}>{t('reports.rentabilidadDeProyectos', 'Rentabilidad de proyectos')}</div>
+        <div className={`tab ${section === 'fiscal' ? 'active' : ''}`} onClick={() => setSection('fiscal')}>{t('reports.reportesFiscalesSat', 'Reportes fiscales (SAT)')}</div>
+        <SlideIndicator />
       </div>
 
       {section === 'ventas' && (
@@ -171,12 +173,12 @@ function ReportsModule({ pushToast }) {
           <div className="stat-grid">
             <StatCard
               icon="cash" tone="pri"
-              label="Ventas totales"
+              label={t('reports.ventasTotales', 'Ventas totales')}
               value={Qs(rpt.totalSales)}
             />
             <StatCard
               icon="receipt" tone="ter"
-              label="Tickets emitidos"
+              label={t('reports.ticketsEmitidos', 'Tickets emitidos')}
               value={rpt.totalTickets.toLocaleString()}
             />
             <StatCard
@@ -186,24 +188,24 @@ function ReportsModule({ pushToast }) {
             />
             <StatCard
               icon="branch" tone="err"
-              label="Sucursales con ventas"
+              label={t('reports.sucursalesConVentas', 'Sucursales con ventas')}
               value={rpt.byBranch.length}
             />
           </div>
 
           <div className="card">
-            <div className="card-head"><div><h3>Tendencia de ventas</h3><div className="meta">Q · diario</div></div></div>
+            <div className="card-head"><div><h3>{t('reports.tendenciaDeVentas', 'Tendencia de ventas')}</h3><div className="meta">{t('reports.qDiario', 'Q · diario')}</div></div></div>
             <div className="card-body"><AreaChart data={rpt.trend} /></div>
           </div>
 
           <div className="grid-2 mt-12">
             <div className="card">
-              <div className="card-head"><h3>Ventas por sucursal</h3></div>
+              <div className="card-head"><h3>{t('reports.ventasPorSucursal', 'Ventas por sucursal')}</h3></div>
               <div className="card-body flush">
                 <table className="mtable tbl-stack">
-                  <thead><tr><th>{t('common.branch', 'Sucursal')}</th><th className="num">Tickets</th><th className="num">Ventas</th><th className="num">Promedio</th><th className="num">% Total</th></tr></thead>
+                  <thead><tr><th>{t('common.branch', 'Sucursal')}</th><th className="num">{t('reports.tickets', 'Tickets')}</th><th className="num">{t('reports.tabs.sales', 'Ventas')}</th><th className="num">{t('reports.promedio', 'Promedio')}</th><th className="num">{t('reports.total', '% Total')}</th></tr></thead>
                   <tbody>
-                    {rpt.byBranch.length === 0 && <tr><td colSpan={5}><div className="empty" style={{ padding: 20 }}>Sin ventas en el período</div></td></tr>}
+                    {rpt.byBranch.length === 0 && <tr><td colSpan={5}><div className="empty" style={{ padding: 20 }}>{t('reports.sinVentasEnElPeriodo', 'Sin ventas en el período')}</div></td></tr>}
                     {rpt.byBranch.map((b) => (
                       <tr key={b.id}>
                         <td style={{ fontWeight: 500 }}>{b.name}</td>
@@ -218,9 +220,9 @@ function ReportsModule({ pushToast }) {
               </div>
             </div>
             <div className="card">
-              <div className="card-head"><h3>Ventas por método de pago</h3></div>
+              <div className="card-head"><h3>{t('reports.ventasPorMetodoDePago', 'Ventas por método de pago')}</h3></div>
               <div className="card-body">
-                {rpt.byPayment.length === 0 && <div className="empty" style={{ padding: 20 }}>Sin datos</div>}
+                {rpt.byPayment.length === 0 && <div className="empty" style={{ padding: 20 }}>{t('reports.sinDatos', 'Sin datos')}</div>}
                 {rpt.byPayment.map((r) => (
                   <div key={r.method} style={{ marginBottom: 14 }}>
                     <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4, fontSize: 12 }}>
@@ -238,9 +240,9 @@ function ReportsModule({ pushToast }) {
             <div className="card-head"><h3>{t('dashboard.charts.topProducts', 'Top productos vendidos')}</h3></div>
             <div className="card-body flush">
               <table className="mtable tbl-stack" data-title-col="1">
-                <thead><tr><th>#</th><th>{t('common.product', 'Producto')}</th><th className="num">{t('common.quantity', 'Unidades')}</th><th className="num">Ventas</th></tr></thead>
+                <thead><tr><th>#</th><th>{t('common.product', 'Producto')}</th><th className="num">{t('reports.units', 'Unidades')}</th><th className="num">{t('reports.tabs.sales', 'Ventas')}</th></tr></thead>
                 <tbody>
-                  {rpt.topProducts.length === 0 && <tr><td colSpan={4}><div className="empty" style={{ padding: 20 }}>Sin ventas</div></td></tr>}
+                  {rpt.topProducts.length === 0 && <tr><td colSpan={4}><div className="empty" style={{ padding: 20 }}>{t('reports.sinVentas', 'Sin ventas')}</div></td></tr>}
                   {rpt.topProducts.map((p, i) => (
                     <tr key={p.sku}>
                       <td className="code">{String(i + 1).padStart(2, '0')}</td>
@@ -259,34 +261,34 @@ function ReportsModule({ pushToast }) {
       {section === 'ventas' && (
         <div className="card mt-12">
           <div className="card-head">
-            <h3>Detalle de ventas</h3>
+            <h3>{t('reports.detalleDeVentas', 'Detalle de ventas')}</h3>
             <span className="body-small muted">
-              {rpt.salesDetail.length} {rpt.salesDetail.length === 1 ? 'venta' : 'ventas'} en el período
+              {rpt.salesDetail.length} {rpt.salesDetail.length === 1 ? t('reports.venta', 'venta') : t('reports.ventas', 'ventas')} {t('reports.enElPeriodo', 'en el período')}
             </span>
           </div>
           <div className="card-body flush">
             <div style={{ maxHeight: 460, overflow: 'auto' }}>
               <table className="mtable tbl-stack">
                 <thead><tr>
-                  <th>Documento</th>
+                  <th>{t('reports.documento', 'Documento')}</th>
                   <th>{t('common.date', 'Fecha')}</th>
                   <th>NIT</th>
                   <th>{t('common.client', 'Cliente')}</th>
                   <th>{t('projects.method', 'Método')}</th>
                   <th className="num">Subtotal</th>
-                  <th className="num">IVA</th>
+                  <th className="num">{t('common.iva', 'IVA')}</th>
                   <th className="num">{t('common.total', 'Total')}</th>
                 </tr></thead>
                 <tbody>
                   {rpt.salesDetail.length === 0 && (
-                    <tr><td colSpan={8}><div className="empty" style={{ padding: 20 }}>Sin ventas en el período</div></td></tr>
+                    <tr><td colSpan={8}><div className="empty" style={{ padding: 20 }}>{t('reports.sinVentasEnElPeriodo', 'Sin ventas en el período')}</div></td></tr>
                   )}
                   {rpt.salesDetail.slice(0, MAX_DETALLE).map((v) => (
                     <tr key={v.id}>
                       <td className="code" style={{ color: 'var(--accent)', fontWeight: 500 }}>{v.doc}</td>
                       <td className="code">{fechaISO(v.date)}</td>
                       <td className="code">{v.nit || 'C/F'}</td>
-                      <td>{v.client || <span className="muted">Consumidor final</span>}</td>
+                      <td>{v.client || <span className="muted">{t('reports.consumidorFinal', 'Consumidor final')}</span>}</td>
                       <td><span className="badge-m3">{etiquetaMetodoPago(v.method, t)}</span></td>
                       <td className="num muted">{Qs(v.subtotal)}</td>
                       <td className="num muted">{Qs(v.iva)}</td>
@@ -309,8 +311,7 @@ function ReportsModule({ pushToast }) {
               entero de ventas; el archivo exportado sí las trae todas. */}
           {rpt.salesDetail.length > MAX_DETALLE && (
             <div className="cfg-hint" style={{ margin: '0 16px 16px' }}>
-              Mostrando las {MAX_DETALLE} más recientes de {rpt.salesDetail.length}. El archivo exportado
-              incluye todas, y los totales de arriba ya suman el período completo.
+              {t('reports.mostrandoLas', 'Mostrando las')} {MAX_DETALLE} {t('reports.masRecientesDe', 'más recientes de')} {rpt.salesDetail.length}{t('reports.elArchivoExportadoIncluyeTodasY', '. El archivo exportado incluye todas, y los totales de arriba ya suman el período completo.')}
             </div>
           )}
         </div>
@@ -321,35 +322,35 @@ function ReportsModule({ pushToast }) {
           <div className="stat-grid">
             <StatCard
               icon="truck" tone="pri"
-              label="Compras (OCs)"
+              label={t('reports.comprasOcs', 'Compras (OCs)')}
               value={Qs(totalPurchases)}
             />
             <StatCard
               icon="receipt" tone="ter"
-              label="Órdenes"
+              label={t('reports.ordenes', 'Órdenes')}
               value={purchaseOrders.length}
-              foot={<>{purchaseOrders.filter((p) => p.status === 'pending').length} {t('common.pending', 'pendientes')}</>}
+              foot={<>{purchaseOrders.filter((p) => p.status === 'pending').length} {t('reports.pendingPlural', 'pendientes')}</>}
             />
             <StatCard
               icon="supplier" tone="sec"
-              label="Proveedores"
+              label={t('reports.proveedores', 'Proveedores')}
               value={suppliers.length}
             />
             <StatCard
               icon="cash" tone="err"
-              label="Cuentas por pagar"
+              label={t('reports.cuentasPorPagar', 'Cuentas por pagar')}
               valueColor={'var(--warning)'}
               value={Qs(suppliers.reduce((s, sp) => s + Number(sp.balance || 0), 0))}
             />
           </div>
 
           <div className="card">
-            <div className="card-head"><h3>Órdenes de compra</h3></div>
+            <div className="card-head"><h3>{t('reports.ordenesDeCompra', 'Órdenes de compra')}</h3></div>
             <div className="card-body flush">
               <table className="mtable tbl-stack">
-                <thead><tr><th>No. OC</th><th>{t('common.date', 'Fecha')}</th><th>{t('common.supplier', 'Proveedor')}</th><th className="num">{t('common.total', 'Total')}</th><th>{t('common.status', 'Estado')}</th></tr></thead>
+                <thead><tr><th>{t('reports.noOc', 'No. OC')}</th><th>{t('common.date', 'Fecha')}</th><th>{t('common.supplier', 'Proveedor')}</th><th className="num">{t('common.total', 'Total')}</th><th>{t('common.status', 'Estado')}</th></tr></thead>
                 <tbody>
-                  {purchaseOrders.length === 0 && <tr><td colSpan={5}><div className="empty" style={{ padding: 20 }}>Sin órdenes de compra</div></td></tr>}
+                  {purchaseOrders.length === 0 && <tr><td colSpan={5}><div className="empty" style={{ padding: 20 }}>{t('reports.sinOrdenesDeCompra', 'Sin órdenes de compra')}</div></td></tr>}
                   {purchaseOrders.map((po) => (
                     <tr key={po.id}>
                       <td className="code" style={{ color: 'var(--accent)', fontWeight: 500 }}>{po.docNumber || po.id}</td>
@@ -365,12 +366,12 @@ function ReportsModule({ pushToast }) {
           </div>
 
           <div className="card mt-12">
-            <div className="card-head"><h3>Proveedores &amp; saldos</h3></div>
+            <div className="card-head"><h3>{t('reports.proveedoresSaldos', 'Proveedores & saldos')}</h3></div>
             <div className="card-body flush">
               <table className="mtable tbl-stack" data-title-col="1">
-                <thead><tr><th>#</th><th>{t('common.supplier', 'Proveedor')}</th><th>NIT</th><th className="num">Saldo</th></tr></thead>
+                <thead><tr><th>#</th><th>{t('common.supplier', 'Proveedor')}</th><th>NIT</th><th className="num">{t('reports.saldo', 'Saldo')}</th></tr></thead>
                 <tbody>
-                  {suppliers.length === 0 && <tr><td colSpan={4}><div className="empty" style={{ padding: 20 }}>Sin proveedores</div></td></tr>}
+                  {suppliers.length === 0 && <tr><td colSpan={4}><div className="empty" style={{ padding: 20 }}>{t('reports.sinProveedores', 'Sin proveedores')}</div></td></tr>}
                   {suppliers.map((s, i) => (
                     <tr key={s.id}>
                       <td className="code">{String(i + 1).padStart(2, '0')}</td>
@@ -393,12 +394,12 @@ function ReportsModule({ pushToast }) {
           <div className="stat-grid">
             <StatCard icon="cash"
               tone="pri"
-              label="Ingresos brutos"
+              label={t('reports.ingresosBrutos', 'Ingresos brutos')}
               value={Qs(rpt.totalSales)}
             />
             <StatCard icon="box"
               tone="ter"
-              label="Costo de ventas"
+              label={t('reports.costoDeVentas', 'Costo de ventas')}
               value={Qs(rpt.byCategory.reduce((s, c) => s + c.cost, 0))}
             />
             <StatCard icon="chart"
@@ -409,18 +410,18 @@ function ReportsModule({ pushToast }) {
             />
             <StatCard icon="folder"
               tone="err"
-              label="Categorías"
+              label={t('reports.categorias', 'Categorías')}
               value={rpt.byCategory.length}
             />
           </div>
 
           <div className="card">
-            <div className="card-head"><h3>Análisis de margen por categoría</h3></div>
+            <div className="card-head"><h3>{t('reports.analisisDeMargenPorCategoria', 'Análisis de margen por categoría')}</h3></div>
             <div className="card-body flush">
               <table className="mtable tbl-stack">
-                <thead><tr><th>{t('common.category', 'Categoría')}</th><th className="num">Ventas</th><th className="num">{t('common.cost', 'Costo')}</th><th className="num">Utilidad</th><th className="num">{t('common.margin', 'Margen')} %</th></tr></thead>
+                <thead><tr><th>{t('common.category', 'Categoría')}</th><th className="num">{t('reports.tabs.sales', 'Ventas')}</th><th className="num">{t('common.cost', 'Costo')}</th><th className="num">{t('reports.utilidad', 'Utilidad')}</th><th className="num">{t('common.margin', 'Margen')} %</th></tr></thead>
                 <tbody>
-                  {rpt.byCategory.length === 0 && <tr><td colSpan={5}><div className="empty" style={{ padding: 20 }}>Sin ventas en el período</div></td></tr>}
+                  {rpt.byCategory.length === 0 && <tr><td colSpan={5}><div className="empty" style={{ padding: 20 }}>{t('reports.sinVentasEnElPeriodo', 'Sin ventas en el período')}</div></td></tr>}
                   {rpt.byCategory.map((c) => (
                     <tr key={c.cat}>
                       <td style={{ fontWeight: 500 }}>{c.cat}</td>
@@ -439,12 +440,12 @@ function ReportsModule({ pushToast }) {
 
       {section === 'fiscal' && (
         <div className="card">
-          <div className="card-head"><h3>Libro de Ventas (SAT)</h3><Button icon="download" size="sm" onClick={exportar}>Excel SAT</Button></div>
+          <div className="card-head"><h3>{t('reports.libroDeVentasSat', 'Libro de Ventas (SAT)')}</h3><Button icon="download" size="sm" onClick={exportar}>Excel SAT</Button></div>
           <div className="card-body flush">
             <table className="mtable tbl-stack">
-              <thead><tr><th>Día</th><th className="num">Facturas</th><th className="num">Gravable</th><th className="num">IVA {taxRate}%</th><th className="num">{t('common.total', 'Total')}</th></tr></thead>
+              <thead><tr><th>{t('reports.dia', 'Día')}</th><th className="num">{t('reports.facturas', 'Facturas')}</th><th className="num">{t('reports.gravable', 'Gravable')}</th><th className="num">{t('common.iva', 'IVA')} {taxRate}%</th><th className="num">{t('common.total', 'Total')}</th></tr></thead>
               <tbody>
-                {rpt.salesBook.length === 0 && <tr><td colSpan={5}><div className="empty" style={{ padding: 20 }}>Sin ventas en el período</div></td></tr>}
+                {rpt.salesBook.length === 0 && <tr><td colSpan={5}><div className="empty" style={{ padding: 20 }}>{t('reports.sinVentasEnElPeriodo', 'Sin ventas en el período')}</div></td></tr>}
                 {rpt.salesBook.map((d) => (
                   <tr key={d.d}>
                     <td className="code">{d.d}</td>

@@ -1,6 +1,8 @@
 // Stackline — Usuarios & Roles (ES module)
 import React, { useState, useMemo, useEffect } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
+import Switch from '../components/Switch.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -74,7 +76,7 @@ export default function Users({ pushToast }) {
     total:    users.length,
     active:   users.filter(u => u.status === 'active').length,
     inactive: users.filter(u => u.status === 'inactive').length,
-    online:   users.filter(u => u.last === 'En línea').length,
+    online:   users.filter(u => u.online).length,
   }), [users]);
 
   // Sin vacíos: un usuario sin rol o sucursal (el asistente) metía una opción en
@@ -105,19 +107,19 @@ export default function Users({ pushToast }) {
       // Conserva jefe, nivel y sucursales: el ERP aplica lo que recibe.
       await updateUser(u.id, statusPayload(u, status));
       await reloadUsers();
-      pushToast('Estado de usuario actualizado', 'success');
+      pushToast(t('users.estadoDeUsuarioActualizado', 'Estado de usuario actualizado'), 'success');
     } catch (err) {
-      pushToast('No se pudo actualizar el estado: ' + err.message, 'danger');
+      pushToast(t('users.noSePudoActualizarElEstado', 'No se pudo actualizar el estado:') + ' ' + err.message, 'danger');
     }
   };
 
   const validateUserForm = () => {
     const e = {};
-    if (!userForm.name.trim())  e.name  = 'Requerido';
-    if (!userForm.email.trim()) e.email = 'Requerido';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userForm.email)) e.email = 'Correo inválido';
-    if (!userForm.role)   e.role   = 'Selecciona un rol';
-    if (!editingUser && !userForm.password) e.password = 'Requerida para usuarios nuevos';
+    if (!userForm.name.trim())  e.name  = t('users.form.required', 'Requerido');
+    if (!userForm.email.trim()) e.email = t('users.form.required', 'Requerido');
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userForm.email)) e.email = t('users.form.emailInvalid', 'Correo inválido');
+    if (!userForm.role)   e.role   = t('users.form.roleRequired', 'Selecciona un rol');
+    if (!editingUser && !userForm.password) e.password = t('users.form.passwordRequired', 'Requerida para usuarios nuevos');
     const digitos = userForm.phone.replace(/\D/g, '');
     if (digitos && (digitos.length < 8 || digitos.length > 15)) e.phone = t('users.form.phoneInvalid', 'Entre 8 y 15 dígitos');
     else if (!digitos && (userForm.whatsappStaff || userForm.whatsappAlerts)) e.phone = t('users.form.phoneRequired', 'Necesario para WhatsApp');
@@ -148,10 +150,10 @@ export default function Users({ pushToast }) {
       if (editingUser) await updateUser(editingUser.id, payload);
       else await createUser(payload);
       await reloadUsers();
-      pushToast(editingUser ? 'Usuario actualizado' : 'Usuario creado', 'success');
+      pushToast(editingUser ? t('users.usuarioActualizado', 'Usuario actualizado') : t('users.usuarioCreado', 'Usuario creado'), 'success');
       setShowUserModal(false);
     } catch (err) {
-      pushToast('No se pudo guardar el usuario: ' + err.message, 'danger');
+      pushToast(t('users.noSePudoGuardarElUsuario', 'No se pudo guardar el usuario:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -193,10 +195,10 @@ export default function Users({ pushToast }) {
       if (editingRole) await updateRole(editingRole.id, payload);
       else await createRole(payload);
       await reloadRoles();
-      pushToast(editingRole ? 'Rol actualizado' : 'Rol creado', 'success');
+      pushToast(editingRole ? t('users.rolActualizado', 'Rol actualizado') : t('users.rolCreado', 'Rol creado'), 'success');
       setShowRoleModal(false);
     } catch (err) {
-      pushToast('No se pudo guardar el rol: ' + err.message, 'danger');
+      pushToast(t('users.noSePudoGuardarElRol', 'No se pudo guardar el rol:') + ' ' + err.message, 'danger');
     }
   };
 
@@ -233,6 +235,7 @@ export default function Users({ pushToast }) {
         <div className={`tab ${tab === 'roles' ? 'active' : ''}`} onClick={() => setTab('roles')}>
           {t('users.tabs.roles', 'Roles & permisos')} <span className="count">{roles.length}</span>
         </div>
+        <SlideIndicator />
       </div>
 
       {/* ── TAB: USUARIOS ─────────────────────────────────────────────────── */}
@@ -285,7 +288,7 @@ export default function Users({ pushToast }) {
           {selected.length > 0 && (
             <div className="tbl-toolbar" style={{ borderRadius: 'var(--shape-md)', border: '1px solid var(--md-sys-color-outline-variant)', background: 'var(--md-sys-color-secondary-container)' }}>
               <span className="label-large" style={{ color: 'var(--md-sys-color-on-secondary-container)' }}>
-                {selected.length} {t('users.selected', 'seleccionado')}{selected.length > 1 ? 's' : ''}
+                {t('users.selectedCount', '{{count}} seleccionados', { count: selected.length })}
               </span>
               <Button variant="ghost" onClick={() => setSelected([])}>{t('users.deselect', 'Deseleccionar')}</Button>
               <Button icon="trash" variant="ghost" style={{ marginLeft: 'auto', color: 'var(--md-sys-color-error)' }}>{t('users.deactivateSelected', 'Desactivar seleccionados')}
@@ -320,8 +323,8 @@ export default function Users({ pushToast }) {
                 render: (u) => u.branch || <span className="muted">—</span> },
               { key: 'last', header: t('users.lastAccess', 'Último acceso'), hideOnTablet: true, render: (u) => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {u.last === 'En línea' && <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--success)', flexShrink: 0 }} />}
-                  <span className="sku">{u.last}</span>
+                  {u.online && <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--success)', flexShrink: 0 }} />}
+                  <span className="sku">{u.online ? t('users.enLinea', 'En línea') : u.last}</span>
                 </div>
               ) },
               { key: 'status', header: t('common.status', 'Estado'), sortable: true, card: 'badge', render: (u) => u.status === 'active'
@@ -486,7 +489,7 @@ export default function Users({ pushToast }) {
                   {userErrors.name && <span className="login-error">{userErrors.name}</span>}
                 </div>
                 <div className="field">
-                  <label>{t('common.email', 'Correo electrónico *')}</label>
+                  <label>{t('users.emailRequired', 'Correo electrónico *')}</label>
                   <input
                     type="email"
                     placeholder={t('users.form.emailPlaceholder', 'usuario@empresa.com')}
@@ -496,7 +499,7 @@ export default function Users({ pushToast }) {
                   {userErrors.email && <span className="login-error">{userErrors.email}</span>}
                 </div>
                 <div className="field">
-                  <label>{t('users.role', 'Rol *')}</label>
+                  <label>{t('users.roleRequired', 'Rol *')}</label>
                   <Autocomplete value={userForm.role} onChange={(id) => setUF('role', id == null ? '' : String(id))}
                     options={roles.map((r) => ({ id: r.name, name: r.name }))}
                     placeholder={t('users.form.selectRole', 'Seleccionar…')}
@@ -505,7 +508,7 @@ export default function Users({ pushToast }) {
                   {userErrors.role && <span className="login-error">{userErrors.role}</span>}
                 </div>
                 <div className="field">
-                  <label>{t('common.branch', 'Sucursal *')}</label>
+                  <label>{t('users.branchRequired', 'Sucursal *')}</label>
                   <Autocomplete value={userForm.branch} onChange={(id) => setUF('branch', id == null ? '' : String(id))}
                     options={branchesData.map((b) => ({ id: b.name, name: b.name }))}
                     placeholder={t('users.form.selectBranch', 'Seleccionar…')}
@@ -563,16 +566,12 @@ export default function Users({ pushToast }) {
                   {userErrors.phone && <span className="login-error">{userErrors.phone}</span>}
                 </div>
                 <div className="field users-wa">
-                  <label className="salud-check">
-                    <input type="checkbox" checked={userForm.whatsappStaff}
-                      onChange={e => setUF('whatsappStaff', e.target.checked)} />
+                  <Switch checked={userForm.whatsappStaff} onChange={(v) => setUF('whatsappStaff', v)}>
                     {t('users.form.whatsappStaff', 'Atenderme por WhatsApp')}
-                  </label>
-                  <label className="salud-check">
-                    <input type="checkbox" checked={userForm.whatsappAlerts}
-                      onChange={e => setUF('whatsappAlerts', e.target.checked)} />
+                  </Switch>
+                  <Switch checked={userForm.whatsappAlerts} onChange={(v) => setUF('whatsappAlerts', v)}>
                     {t('users.form.whatsappAlerts', 'Recibir avisos de inventario por WhatsApp')}
-                  </label>
+                  </Switch>
                 </div>
                 <span className="cfg-hint" style={{ gridColumn: '1 / -1' }}>
                   {t('users.form.whatsappHint', 'Si escribe al WhatsApp de la empresa, TINO lo reconoce por este número y lo atiende con sus propios permisos (si la empresa tiene un agente del personal). Los avisos de inventario salen según Configuración → Inventario.')}
@@ -609,7 +608,7 @@ export default function Users({ pushToast }) {
             </div>
             <div className="modal-foot">
               <Button onClick={() => setShowUserModal(false)}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" onClick={saveUser}>{editingUser ? t('users.saveChanges', 'Guardar cambios') : t('users.newUser', 'Crear usuario')}
+              <Button icon="check" variant="accent" onClick={saveUser}>{editingUser ? t('users.saveChanges', 'Guardar cambios') : t('users.createUser', 'Crear usuario')}
               </Button>
             </div>
           </div>
@@ -655,7 +654,7 @@ export default function Users({ pushToast }) {
             </div>
             <div className="modal-foot">
               <Button onClick={() => setShowRoleModal(false)}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" disabled={!roleForm.name.trim()} onClick={saveRole}>{editingRole ? t('users.saveChanges', 'Guardar cambios') : t('users.newRole', 'Crear rol')}
+              <Button icon="check" variant="accent" disabled={!roleForm.name.trim()} onClick={saveRole}>{editingRole ? t('users.saveChanges', 'Guardar cambios') : t('users.createRole', 'Crear rol')}
               </Button>
             </div>
           </div>

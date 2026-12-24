@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Autocomplete from './Autocomplete.jsx';
+import Switch from './Switch.jsx';
 import DatePicker from './DatePicker.jsx';
 import Button from './Button.jsx';
 import Icon from './Icon.jsx';
 import { updateQuote, getQuoteConditionValues, saveQuoteConditionValues } from '../api/wave2.js';
 import { useTranslation } from 'react-i18next';
 import { formatDimensions } from '../hooks/useQuotes.js';
+import i18n from 'i18next';
 
 const localToday = () => {
   const d = new Date();
@@ -14,8 +16,8 @@ const localToday = () => {
 
 /** Cómo ve el cliente los precios en el PDF. */
 export const PRICE_DISPLAY_OPTIONS = [
-  { id: 'detailed', key: 'quotes.priceDetailed', label: 'Detallado (precio por línea)' },
-  { id: 'global', key: 'quotes.priceGlobal', label: 'Precio global (solo el total)' },
+  { id: 'detailed', key: 'quotes.priceDetailed', get label() { return i18n.t('quotes.priceDetailed', 'Detallado (precio por línea)'); } },
+  { id: 'global', key: 'quotes.priceGlobal', get label() { return i18n.t('quotes.priceGlobal', 'Precio global (solo el total)'); } },
 ];
 
 const medida = (v) => (v === '' || v == null || !(Number(v) > 0) ? null : Number(v));
@@ -147,8 +149,8 @@ export default function QuoteDraftEditModal({ quote, onClose, onSaved, pushToast
                   onChange={(id) => setProfitCalcType(id == null ? '' : String(id))}
                   options={[{ id: 'fixed', name: t('quotes.fixed', 'Fijo') }, { id: 'percent', name: '%' }]}
                   allowClear={false}
-                  emptyText="Sin coincidencias"
-                  aria-label="Estado" />
+                  emptyText={t('common.noMatches', 'Sin coincidencias')}
+                  aria-label={t('common.status', 'Estado')} />
                 <input className="field-input mono" type="number" min="0" step="0.01" value={profitValue} onChange={(e) => setProfitValue(e.target.value)} placeholder={profitCalcType === 'percent' ? '%' : 'Q'} />
               </div>
             </div>
@@ -161,7 +163,7 @@ export default function QuoteDraftEditModal({ quote, onClose, onSaved, pushToast
                 aria-label={t('quotes.priceDisplay', 'Presentación al cliente')} />
               {global && (
                 <div className="body-small muted" style={{ marginTop: 4 }}>
-                  {t('quotes.globalHint', 'El PDF muestra las líneas marcadas como «Incluido» y solo el total. Desmarca las líneas internas (p. ej. materiales).')}
+                  {t('quotes.globalHint', 'El PDF muestra como «Incluido» las líneas con «Cliente» encendido, y solo el total. Apaga las líneas internas (p. ej. materiales).')}
                 </div>
               )}
             </div>
@@ -206,9 +208,9 @@ export default function QuoteDraftEditModal({ quote, onClose, onSaved, pushToast
                     </td>
                     {global && (
                       <td data-label={t('quotes.showToClient', 'Cliente')} style={{ textAlign: 'center' }}>
-                        <input type="checkbox" checked={item.showToClient}
+                        <Switch className="sm" checked={item.showToClient}
                           aria-label={t('quotes.showToClientHint', 'Sale en el PDF del cliente')}
-                          onChange={(e) => setItem(item.id, 'showToClient', e.target.checked)} />
+                          onChange={(v) => setItem(item.id, 'showToClient', v)} />
                       </td>
                     )}
                     <td className="stack-actions" style={{ textAlign: 'right' }}>
@@ -257,7 +259,7 @@ export default function QuoteDraftEditModal({ quote, onClose, onSaved, pushToast
 
         <div className="modal-foot">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={!valid || busy} onClick={save}>{busy ? t('common.saving', 'Guardando…') : t('common.save', 'Guardar cambios')}</Button>
+          <Button icon="check" variant="accent" disabled={!valid || busy} onClick={save}>{busy ? t('common.saving', 'Guardando…') : t('common.saveChanges', 'Guardar cambios')}</Button>
         </div>
       </div>
     </div>

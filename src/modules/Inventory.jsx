@@ -1,4 +1,5 @@
 // Stackline — InventoryModule (ES module)
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Button from '../components/Button.jsx';
@@ -11,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { DESCRIPTION_MAX, dimensionsPayload, useProducts, useCategories } from '../hooks/useCatalog.js';
 import DimensionsFields from '../components/DimensionsFields.jsx';
+import Switch from '../components/Switch.jsx';
 import SupplierPriceModal from '../components/SupplierPriceModal.jsx';
 import ProductReviewPanel from '../components/ProductReviewPanel.jsx';
 import { productReviewCount, uploadProductImage, deleteProductImage } from '../api/catalog.js';
@@ -20,17 +22,19 @@ import ImageViewer from '../components/ImageViewer.jsx';
 import { margenPct, sobre, pctTexto } from '../lib/margen.js';
 import { useSuppliers, useBranches } from '../hooks/useMasters.js';
 import { useStockMovements, useStockLocations } from '../hooks/useOperations.js';
-import { fechaISO } from '../lib/fechas.js';
+import { fechaISO, ultimosMeses } from '../lib/fechas.js';
+import { nombreMes } from '../i18n/meses.js';
 import { listStock, listLots, getStockAlerts } from '../api/inventory.js';
 import { listSettings } from '../api/wave2.js';
 import { stockEnUbicaciones, stockPorSucursal } from '../lib/branchStock.js';
-import { DEFAULT_THRESHOLDS, needsAttention, thresholdsFrom } from '../lib/lots.js';
+import { DEFAULT_THRESHOLDS, MOVEMENT_TYPES, needsAttention, thresholdsFrom } from '../lib/lots.js';
 import { moduleEnabled } from '../lib/modules.js';
 import InventoryLotsPanel, { MovementBadge } from '../components/InventoryLotsPanel.jsx';
 import StockAdjustmentForm from '../components/StockAdjustmentForm.jsx';
 import StockRelocationForm from '../components/StockRelocationForm.jsx';
 import StockLevelsEditor from '../components/StockLevelsEditor.jsx';
 import InventoryAlertsCenter from '../components/InventoryAlertsCenter.jsx';
+import i18n from 'i18next';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const Qs = Q;
@@ -40,8 +44,8 @@ const Qs = Q;
 // Etiqueta y color del tipo de artículo en la tabla.
 const ITEM_TYPES = {
   sellable:     { label: 'POS',           variant: 'success' },
-  raw_material: { label: 'Materia prima', variant: 'info'    },
-  service:      { label: 'Servicio',      variant: 'warning' },
+  raw_material: { get label() { return i18n.t('inventory.itemTypeRaw', 'Materia prima'); }, variant: 'info'    },
+  service:      { get label() { return i18n.t('inventory.servicio', 'Servicio'); },      variant: 'warning' },
 };
 
 const EMPTY_FORM = { name: '', sku: '', cat: '', unit: 'Unidad', purchaseUnit: '', purchaseFactor: '', itemType: 'sellable', supplierId: '', cost: '', price: '', stock: '', min: '', desc: '', active: true, lotControl: 'none', expCritical: '', expWarning: '', vaccine: false, height: '', width: '', depth: '', dimensionUnit: null, madeToOrder: false };
@@ -54,7 +58,10 @@ function InventoryModule({ pushToast }) {
   const CATEGORIES = useCategories();
   const { items: SUPPLIERS } = useSuppliers();
   const { items: BRANCHES } = useBranches();
-  const { items: movementsRaw, reload: reloadMovements } = useStockMovements();
+  // Kárdex: sin mes, los últimos movimientos; con mes, todos los de ese mes.
+  const [kardex, setKardex] = useStateInv({ mes: '', buscar: '', tipo: '', sucursal: '' });
+  const filtraKardex = (k) => (e) => setKardex((f) => ({ ...f, [k]: e.target.value }));
+  const { items: movementsRaw, reload: reloadMovements } = useStockMovements(kardex.mes ? { mes: kardex.mes } : {});
   const { items: LOCATIONS } = useStockLocations();
   // Kardex: mapea los movimientos del backend a la forma de la vista.
   const STOCK_MOVEMENTS = useMemoInv(() => movementsRaw.map((m) => ({
@@ -66,7 +73,14 @@ function InventoryModule({ pushToast }) {
     ref: m.refId || '—',
     user: m.userName || (m.userId ? `#${m.userId}` : '—'),
     lot: m.lotCode || '',
+    branchId: m.branchId,
   })), [movementsRaw]);
+  const movimientosVistos = useMemoInv(() => {
+    const q = kardex.buscar.trim().toLowerCase();
+    return STOCK_MOVEMENTS.filter((m) => (!kardex.tipo || m.type === kardex.tipo)
+      && (!kardex.sucursal || String(m.branchId) === kardex.sucursal)
+      && (!q || `${m.name} ${m.sku} ${m.ref} ${m.lot}`.toLowerCase().includes(q)));
+  }, [STOCK_MOVEMENTS, kardex]);
   // Lotes con existencia (GET /api/stock/lots) y los días del semáforo
   // (Configuración → Inventario). Lo que pide atención: vencido o por vencer.
   const [lotes, setLotes] = useStateInv({ rows: [], loading: true, error: null });
@@ -144,8 +158,11 @@ function InventoryModule({ pushToast }) {
 
   const totalValueCost = PRODUCTS.reduce((s, p) => s + p.cost * p.stock, 0);
   const totalValueSale = PRODUCTS.reduce((s, p) => s + p.price * p.stock, 0);
+  const totalValueAvg = PRODUCTS.reduce((s, p) => s + (p.avgCost || p.cost) * p.stock, 0);
   // Margen bruto potencial con costo promedio; null si el inventario no tiene valor de venta.
-  const margenInventario = margenPct(totalValueSale, PRODUCTS.reduce((s, p) => s + (p.avgCost || p.cost) * p.stock, 0));
+  const margenInventario = margenPct(totalValueSale, totalValueAvg);
+  // Cuánto se aparta el costo promedio del costo base; null si el stock no tiene costo.
+  const variacionCosto = sobre(totalValueAvg - totalValueCost, totalValueCost);
   const totalStock = filtered.reduce((s, p) => s + Number(p.stock || 0), 0);
 
   // Acciones de producto (reutilizadas por la tabla y el drawer de detalle)
@@ -180,11 +197,11 @@ function InventoryModule({ pushToast }) {
   };
   const saveProduct = async () => {
     if (!form.name.trim() || !form.sku.trim()) {
-      if (pushToast) pushToast('Nombre y SKU son obligatorios', 'danger');
+      if (pushToast) pushToast(t('inventory.nombreYSkuSonObligatorios', 'Nombre y SKU son obligatorios'), 'danger');
       return;
     }
     if (form.itemType === 'raw_material' && (!form.supplierId || !(Number(form.cost) > 0))) {
-      if (pushToast) pushToast('La materia prima requiere proveedor y costo para ese proveedor', 'danger');
+      if (pushToast) pushToast(t('inventory.laMateriaPrimaRequiereProveedorY', 'La materia prima requiere proveedor y costo para ese proveedor'), 'danger');
       return;
     }
     const payload = {
@@ -235,30 +252,30 @@ function InventoryModule({ pushToast }) {
       }
       if (imageChange?.kind === 'set') URL.revokeObjectURL(imageChange.previewUrl);
       setImageChange(null);
-      if (pushToast) pushToast(editingId != null ? `"${payload.name}" actualizado` : `"${payload.name}" creado`, 'success');
+      if (pushToast) pushToast(editingId != null ? t('inventory.actualizado', '"{{name}}" actualizado', { name: payload.name }) : t('inventory.creado', '"{{name}}" creado', { name: payload.name }), 'success');
       if (fotoError && pushToast) pushToast(t('productImage.err.saved', 'El producto se guardó, pero la foto no: {{msg}}', { msg: fotoError }), 'danger');
       setShowNew(false);
     } catch (err) {
-      if (pushToast) pushToast(err?.message || 'No se pudo guardar el producto', 'danger');
+      if (pushToast) pushToast(err?.message || t('inventory.noSePudoGuardarElProducto', 'No se pudo guardar el producto'), 'danger');
     } finally {
       setSaving(false);
     }
   };
   const deleteProduct = async (p) => {
     const ok = await confirm({
-      title: 'Eliminar producto',
-      message: `¿Seguro que querés eliminar "${p.name}"? Esta acción no se puede deshacer.`,
-      confirmLabel: 'Eliminar',
+      title: t('inventory.eliminarProducto', 'Eliminar producto'),
+      message: t('inventory.seguroQueQueresEliminarEstaAccion', '¿Seguro que querés eliminar "{{name}}"? Esta acción no se puede deshacer.', { name: p.name }),
+      confirmLabel: t('common.delete', 'Eliminar'),
       danger: true,
       icon: 'trash',
     });
     if (!ok) return;
     try {
       await removeProductApi(p.id);
-      if (pushToast) pushToast(`"${p.name}" eliminado`, 'success');
+      if (pushToast) pushToast(t('inventory.eliminado', '"{{name}}" eliminado', { name: p.name }), 'success');
       if (selected && selected.id === p.id) setSelected(null);
     } catch (err) {
-      if (pushToast) pushToast(err?.message || 'No se pudo eliminar el producto', 'danger');
+      if (pushToast) pushToast(err?.message || t('inventory.noSePudoEliminarElProducto', 'No se pudo eliminar el producto'), 'danger');
     }
   };
 
@@ -273,13 +290,13 @@ function InventoryModule({ pushToast }) {
    */
   const rowActions = (p) => (
     <>
-      <button className="icon-btn" title="Comparar precios de proveedor" aria-label="Comparar precios de proveedor"
+      <button className="icon-btn" title={t('inventory.compararPreciosDeProveedor', 'Comparar precios de proveedor')} aria-label={t('inventory.compararPreciosDeProveedor', 'Comparar precios de proveedor')}
         onClick={() => setPriceModal(p)}><Icon name="pricecompare" size={18} /></button>
-      <button className="icon-btn" title="Ver" aria-label="Ver"
+      <button className="icon-btn" title={t('common.view', 'Ver')} aria-label={t('common.view', 'Ver')}
         onClick={() => viewProduct(p)}><Icon name="eye" size={18} /></button>
-      <button className="icon-btn" title="Editar" aria-label="Editar"
+      <button className="icon-btn" title={t('common.edit', 'Editar')} aria-label={t('common.edit', 'Editar')}
         onClick={() => editProduct(p)}><Icon name="edit" size={18} /></button>
-      <button className="icon-btn" title="Eliminar" aria-label="Eliminar"
+      <button className="icon-btn" title={t('common.delete', 'Eliminar')} aria-label={t('common.delete', 'Eliminar')}
         onClick={() => deleteProduct(p)}><Icon name="trash" size={18} /></button>
     </>
   );
@@ -331,7 +348,7 @@ function InventoryModule({ pushToast }) {
       <div className="page-head">
         <div>
           <h1 className="page-title">{t('inventory.title', 'Inventario')}</h1>
-          <div className="page-subtitle">{PRODUCTS.length} SKUs activos · {CATEGORIES.length - 1} categorías · Valor cost. <span className="mono">{Qs(totalValueCost)}</span></div>
+          <div className="page-subtitle">{PRODUCTS.length} {t('inventory.skusActivos', 'SKUs activos ·')} {CATEGORIES.length - 1} {t('inventory.categoriasValorCost', 'categorías · Valor cost.')} <span className="mono">{Qs(totalValueCost)}</span></div>
         </div>
         <div className="page-head-actions">
           <Button icon="plus" variant="accent" onClick={openNew}>{t('inventory.newProduct', 'Nuevo producto')}</Button>
@@ -342,25 +359,25 @@ function InventoryModule({ pushToast }) {
       <div className="stat-grid">
         <StatCard
           icon="box" tone="pri"
-          label="Total SKUs"
+          label={t('inventory.totalSkus', 'Total SKUs')}
           value={PRODUCTS.length.toLocaleString()}
-          foot={<>{CATEGORIES.length - 1} categorías</>}
+          foot={<>{CATEGORIES.length - 1} {t('inventory.categorias', 'categorías')}</>}
         />
         <StatCard
           icon="cash" tone="ter"
-          label="Valor inventario (costo)"
+          label={t('inventory.valorInventarioCosto', 'Valor inventario (costo)')}
           value={Qs(totalValueCost)}
-          trend={{ dir: 'up', label: "4.2% vs mes anterior" }}
+          foot={t('inventory.valueAtCostFoot', 'Existencias de hoy a costo base')}
         />
         <StatCard
           icon="tag" tone="sec"
-          label="Margen potencial"
+          label={t('inventory.margenPotencial', 'Margen potencial')}
           value={Qs(totalValueSale - totalValueCost)}
-          foot={<>{pctTexto(sobre(totalValueSale - totalValueCost, totalValueCost))} sobre costo</>}
+          foot={<>{pctTexto(sobre(totalValueSale - totalValueCost, totalValueCost))} {t('inventory.sobreCosto', 'sobre costo')}</>}
         />
         <StatCard
           icon="alert" tone="err"
-          label="Requiere atención"
+          label={t('inventory.requiereAtencion', 'Requiere atención')}
           valueColor={'var(--warning)'}
           value={alertasAccionables}
           trend={{ dir: 'down', label: <>{t('alerts.statBelow', '{{count}} bajo mínimo o por reponer', { count: Number(alertas.report?.summary?.below_min || 0) + Number(alertas.report?.summary?.reorder || 0) })} · {t('lots.attention', '{{count}} lotes vencidos o por vencer', { count: Number(alertas.report?.summary?.expired || 0) + Number(alertas.report?.summary?.expiring || 0) })}</> }}
@@ -385,11 +402,12 @@ function InventoryModule({ pushToast }) {
           {t('inventory.tabs.alerts', 'Alertas')} <span className="count" style={{color:'var(--danger)'}}>{alertasAccionables}</span>
         </div>
         <div className={`tab ${tab==='ajustes'?'active':''}`} onClick={() => setTab('ajustes')}>
-          Ajustes &amp; transferencias
+          {t('inventory.ajustesTransferencias', 'Ajustes & transferencias')}
         </div>
         <div className={`tab ${tab==='valoracion'?'active':''}`} onClick={() => setTab('valoracion')}>
-          Valoración
+          {t('inventory.valoracion', 'Valoración')}
         </div>
+        <SlideIndicator />
       </div>
 
       {tab === 'productos' && (
@@ -407,15 +425,15 @@ function InventoryModule({ pushToast }) {
             <div className="row gap-6">
               {[
                 ['all', t('common.all', 'Todos')],
-                ['ok', 'Stock OK'],
-                ['low', 'Stock bajo'],
-                ['out', 'Agotados']
+                ['ok', t('inventory.stockOk', 'Stock OK')],
+                ['low', t('inventory.stockBajo', 'Stock bajo')],
+                ['out', t('inventory.agotados', 'Agotados')]
               ].map(([id, lbl]) => (
                 <button key={id} className={`chip ${stockFilter===id?'active':''}`} onClick={()=>setStockFilter(id)}>{lbl}</button>
               ))}
             </div>
             <div className="grow"></div>
-            <span className="muted mono" style={{fontSize:11}}>{filtered.length} resultados</span>
+            <span className="muted mono" style={{fontSize:11}}>{filtered.length} {t('inventory.resultados', 'resultados')}</span>
             <Button icon="filter" size="sm">{t('common.filter', 'Filtrar')}</Button>
           </div>
 
@@ -429,11 +447,11 @@ function InventoryModule({ pushToast }) {
             pageSize={12}
             density="compact"
             totals={{ sku: 'Total', stock: totalStock }}
-            title={`${filtered.length} productos`}
+            title={t('inventory.productos', '{{n}} productos', { n: filtered.length })}
             onRowClick={viewProduct}
             actions={rowActions}
-            onRefresh={() => { reloadProducts(); pushToast && pushToast('Actualizando productos…'); }}
-            empty={t('inventory.empty', 'Sin productos que coincidan con el filtro')}
+            onRefresh={() => { reloadProducts(); pushToast && pushToast(t('inventory.actualizandoProductos', 'Actualizando productos…')); }}
+            empty={t('inventory.emptyFiltered', 'Sin productos que coincidan con el filtro')}
             emptyIcon="box"
           />
         </>
@@ -450,20 +468,21 @@ function InventoryModule({ pushToast }) {
       {tab === 'kardex' && (
         <>
           <div className="filterbar">
-            <input className="input" placeholder={t('inventory.searchMovements', 'Buscar producto, SKU o ref…')} style={{width:280}}/>
-            <select className="input">
-              <option>Todos los movimientos</option>
-              <option>Ventas</option>
-              <option>Recepciones</option>
-              <option>Transferencias</option>
-              <option>Ajustes</option>
+            <input className="input" placeholder={t('inventory.searchMovements', 'Buscar producto, SKU o ref…')} style={{width:280}}
+              value={kardex.buscar} onChange={filtraKardex('buscar')}/>
+            <select className="input" value={kardex.tipo} onChange={filtraKardex('tipo')} aria-label={t('inventory.headers.type', 'Tipo')}>
+              <option value="">{t('inventory.todosLosMovimientos', 'Todos los movimientos')}</option>
+              {Object.entries(MOVEMENT_TYPES).map(([id, m]) => <option key={id} value={id}>{t(`lots.movement.${id}`, m.label)}</option>)}
             </select>
-            <select className="input">
-              <option>Todas las sucursales</option>
-              {BRANCHES.map(b => <option key={b.id}>{b.name}</option>)}
+            <select className="input" value={kardex.sucursal} onChange={filtraKardex('sucursal')} aria-label={t('common.branch', 'Sucursal')}>
+              <option value="">{t('inventory.todasLasSucursales', 'Todas las sucursales')}</option>
+              {BRANCHES.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
             <div className="grow"></div>
-            <Button icon="calendar" size="sm">Mayo 2026</Button>
+            <select className="input" value={kardex.mes} onChange={filtraKardex('mes')} aria-label={t('common.month', 'Mes')}>
+              <option value="">{t('inventory.ultimosMovimientos', 'Últimos movimientos')}</option>
+              {ultimosMeses(12).map((m) => <option key={m} value={m}>{`${nombreMes(Number(m.slice(5)) - 1)} ${m.slice(0, 4)}`}</option>)}
+            </select>
           </div>
           <div className="card card-outlined">
             <table className="mtable tbl-stack" data-title-col="3">
@@ -480,7 +499,10 @@ function InventoryModule({ pushToast }) {
                 </tr>
               </thead>
               <tbody>
-                {STOCK_MOVEMENTS.map((m, i) => (
+                {movimientosVistos.length === 0 && (
+                  <tr><td colSpan={8} className="muted">{t('inventory.sinMovimientos', 'Sin movimientos con esos filtros')}</td></tr>
+                )}
+                {movimientosVistos.map((m, i) => (
                   <tr key={i}>
                     <td className="num">{m.date}</td>
                     <td><MovementBadge type={m.type} /></td>
@@ -522,28 +544,28 @@ function InventoryModule({ pushToast }) {
           <div className="stat-grid" style={{marginBottom:16}}>
             <StatCard
               icon="cash" tone="pri"
-              label="Valor costo promedio"
+              label={t('inventory.valorCostoPromedio', 'Valor costo promedio')}
               value={Qs(PRODUCTS.reduce((s, p) => s + (p.avgCost || p.cost) * p.stock, 0))}
-              foot="Método: Promedio Ponderado"
+              foot={t('inventory.metodoPromedioPonderado', 'Método: Promedio Ponderado')}
             />
             <StatCard
               icon="tag" tone="ter"
-              label="Valor a precio de venta"
+              label={t('inventory.valorAPrecioDeVenta', 'Valor a precio de venta')}
               value={Qs(PRODUCTS.reduce((s, p) => s + p.price * p.stock, 0))}
-              trend={{ dir: margenInventario == null ? null : 'up', label: <>Margen bruto potencial {pctTexto(margenInventario)}</> }}
+              trend={{ dir: margenInventario == null ? null : 'up', label: <>{t('inventory.margenBrutoPotencial', 'Margen bruto potencial')} {pctTexto(margenInventario)}</> }}
             />
             <StatCard
               icon="box" tone="sec"
-              label="SKUs con costo promedio"
+              label={t('inventory.skusConCostoPromedio', 'SKUs con costo promedio')}
               value={PRODUCTS.filter(p => p.avgCost).length}
-              foot={<>de {PRODUCTS.length} activos</>}
+              foot={<>{t('common.of', 'de')} {PRODUCTS.length} {t('inventory.activeSkus', 'activos')}</>}
             />
             <StatCard
               icon="arrowUp" tone="err"
-              label="Variación vs. costo base"
-              valueColor={'var(--success)'}
-              value={<>{((PRODUCTS.reduce((s,p)=>s+(p.avgCost||p.cost)*p.stock,0)/PRODUCTS.reduce((s,p)=>s+p.cost*p.stock,0)-1)*100).toFixed(2)}%</>}
-              foot="Promedio vs. costo estándar"
+              label={t('inventory.variacionVsCostoBase', 'Variación vs. costo base')}
+              valueColor={variacionCosto == null ? undefined : 'var(--success)'}
+              value={pctTexto(variacionCosto, 2)}
+              foot={t('inventory.promedioVsCostoEstandar', 'Promedio vs. costo estándar')}
             />
           </div>
           <div className="card">
@@ -554,17 +576,17 @@ function InventoryModule({ pushToast }) {
                     <th>{t('inventory.headers.sku', 'SKU / Código')}</th>
                     <th>{t('inventory.headers.product', 'Producto')}</th>
                     <th className="num">{t('inventory.headers.stock', 'Stock')}</th>
-                    <th className="num">Costo base</th>
-                    <th className="num">Costo prom.</th>
-                    <th className="num">Variación</th>
-                    <th className="num">Valor (avg)</th>
-                    <th className="num">Valor (venta)</th>
+                    <th className="num">{t('inventory.costoBase', 'Costo base')}</th>
+                    <th className="num">{t('inventory.costoProm', 'Costo prom.')}</th>
+                    <th className="num">{t('inventory.variacion', 'Variación')}</th>
+                    <th className="num">{t('inventory.valorAvg', 'Valor (avg)')}</th>
+                    <th className="num">{t('inventory.valorVenta', 'Valor (venta)')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {PRODUCTS.map(p => {
                     const avg = p.avgCost || p.cost;
-                    const diff = ((avg - p.cost) / p.cost * 100);
+                    const diff = sobre(avg - p.cost, p.cost);
                     return (
                       <tr key={p.sku}>
                         <td className="mono muted">{p.sku}</td>
@@ -574,7 +596,7 @@ function InventoryModule({ pushToast }) {
                         <td className="num mono">{Q(avg)}</td>
                         <td className="num">
                           <span style={{fontSize:11, color: diff > 0 ? 'var(--danger)' : diff < 0 ? 'var(--success)' : 'var(--muted)', fontWeight: 500}}>
-                            {diff >= 0 ? '+' : ''}{diff.toFixed(2)}%
+                            {diff != null && diff >= 0 ? '+' : ''}{pctTexto(diff, 2)}
                           </span>
                         </td>
                         <td className="num mono">{Qs(avg * p.stock)}</td>
@@ -616,16 +638,16 @@ function InventoryModule({ pushToast }) {
               <div className="stat-grid" style={{gridTemplateColumns:'1fr 1fr', marginBottom:12}}>
                 <StatCard icon="box"
                   tone="pri"
-                  label="Stock total"
+                  label={t('inventory.stockTotal', 'Stock total')}
                   value={selected.stock}
-                  foot={<>Mín {selected.min} · {selected.unit}</>}
+                  foot={<>{t('inventory.headers.min', 'Mín')} {selected.min} · {selected.unit}</>}
                 />
                 <StatCard icon="tag"
                   tone="ter"
                   label={t('inventory.headers.price', 'Precio')}
                   value={Q(selected.price)}
                   trend={{ dir: margenPct(selected.price, selected.cost) == null ? null : 'up',
-                    label: <>Margen {pctTexto(margenPct(selected.price, selected.cost))}</> }}
+                    label: <>{t('inventory.headers.margin', 'Margen')} {pctTexto(margenPct(selected.price, selected.cost))}</> }}
                 />
               </div>
 
@@ -633,9 +655,9 @@ function InventoryModule({ pushToast }) {
                 <div className="card-head"><h3>{t('inventory.generalData', 'Datos generales')}</h3><Button icon="edit" variant="ghost" size="sm" onClick={() => editProduct(selected)}>{t('common.edit', 'Editar')}</Button></div>
                 <div className="card-body" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'10px 14px', fontSize: 12}}>
                   <div><div className="muted" style={{fontSize:11}}>{t('inventory.headers.category', 'Categoría')}</div><div>{CATEGORIES.find(c=>c.id===selected.cat)?.name}</div></div>
-                  <div><div className="muted" style={{fontSize:11}}>Unidad</div><div>{selected.unit}</div></div>
-                  <div><div className="muted" style={{fontSize:11}}>Costo unitario</div><div className="mono">{Q(selected.cost)}</div></div>
-                  <div><div className="muted" style={{fontSize:11}}>Precio venta</div><div className="mono">{Q(selected.price)}</div></div>
+                  <div><div className="muted" style={{fontSize:11}}>{t('inventory.unidad', 'Unidad')}</div><div>{selected.unit}</div></div>
+                  <div><div className="muted" style={{fontSize:11}}>{t('inventory.costoUnitario', 'Costo unitario')}</div><div className="mono">{Q(selected.cost)}</div></div>
+                  <div><div className="muted" style={{fontSize:11}}>{t('inventory.precioVenta', 'Precio venta')}</div><div className="mono">{Q(selected.price)}</div></div>
                   <div><div className="muted" style={{fontSize:11}}>{t('lots.control.label', 'Control de lotes')}</div><div>{lotControlLabel(selected.lotControl)}</div></div>
                   {selected.vaccine && (
                     <div><div className="muted" style={{fontSize:11}}>{t('vaccineProduct.label', 'Es vacuna')}</div><div>{t('vaccineProduct.yes', 'Sí: pasa al carnet del paciente')}</div></div>
@@ -702,9 +724,9 @@ function InventoryModule({ pushToast }) {
                   product={editingId != null ? PRODUCTS.find((x) => x.id === editingId) : null}
                   value={imageChange} onChange={setImageChange} disabled={saving} />
               </div>
-              <div className="field" style={{gridColumn:'1 / -1'}}><label>Nombre del producto</label>
-                <input placeholder="Ej. Coca-Cola 600ml" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}/></div>
-              <div className="field"><label>Código de barras / SKU</label>
+              <div className="field" style={{gridColumn:'1 / -1'}}><label>{t('inventory.nombreDelProducto', 'Nombre del producto')}</label>
+                <input placeholder={t('inventory.ejCocaCola600ml', 'Ej. Coca-Cola 600ml')} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}/></div>
+              <div className="field"><label>{t('inventory.codigoDeBarrasSku', 'Código de barras / SKU')}</label>
                 <input placeholder="7501..." value={form.sku} onChange={e => setForm(f => ({ ...f, sku: e.target.value }))}/></div>
               <div className="field"><label>{t('inventory.headers.category', 'Categoría')}</label>
                 <Autocomplete value={form.cat} onChange={(id) => setForm((f) => ({ ...f, cat: id == null ? '' : String(id) }))}
@@ -718,8 +740,8 @@ function InventoryModule({ pushToast }) {
                   onChange={(id) => setForm(f => ({ ...f, itemType: id == null ? '' : String(id) }))}
                   options={[{ id: 'sellable', name: t('inventory.itemTypeSellable', 'Vendible (POS)') }, { id: 'raw_material', name: t('inventory.itemTypeRaw', 'Materia prima') }, { id: 'service', name: t('inventory.itemTypeService', 'Servicio / mano de obra') }]}
                   allowClear={false}
-                  emptyText="Sin coincidencias"
-                  aria-label="Tipo de artículo" />
+                  emptyText={t('common.noMatches', 'Sin coincidencias')}
+                  aria-label={t('inventory.itemType', 'Tipo de artículo')} />
                 <span className="cfg-hint">
                   {form.itemType === 'sellable'
                     ? t('inventory.itemTypeHintSellable', 'Se ofrece en el punto de venta.')
@@ -728,26 +750,26 @@ function InventoryModule({ pushToast }) {
                       : t('inventory.itemTypeHintService', 'Sin existencias. Se imputa como mano de obra.')}
                 </span>
               </div>
-              <div className="field"><label>Unidad de medida</label>
+              <div className="field"><label>{t('inventory.unidadDeMedida', 'Unidad de medida')}</label>
                 <Autocomplete value={form.unit}
                   onChange={(id) => setForm(f => ({ ...f, unit: id == null ? '' : String(id) }))}
-                  options={[{ id: 'Unidad', name: 'Unidad' }, { id: 'Paquete', name: 'Paquete' }, { id: 'Kg', name: 'Kg' }, { id: 'Libra', name: 'Libra' }, { id: 'Litro', name: 'Litro' }]}
+                  options={[{ id: 'Unidad', name: t('inventory.unidad', 'Unidad') }, { id: 'Paquete', name: t('inventory.paquete', 'Paquete') }, { id: 'Kg', name: 'Kg' }, { id: 'Libra', name: t('inventory.libra', 'Libra') }, { id: 'Litro', name: t('inventory.litro', 'Litro') }]}
                   allowClear={false}
-                  emptyText="Sin coincidencias"
-                  aria-label="Unidad de medida" />
+                  emptyText={t('common.noMatches', 'Sin coincidencias')}
+                  aria-label={t('inventory.unidadDeMedida', 'Unidad de medida')} />
               </div>
               {/* Solo para lo que se compra en una presentación y se gasta en
                   otra: un paquete de 100 tornillos que se consumen de a uno.
                   Vacío es el caso normal —comprar y guardar en lo mismo—. */}
               <div className="field-row" style={{ gridColumn: '1 / -1' }}>
-                <div className="field"><label>Unidad de compra</label>
-                  <input value={form.purchaseUnit} placeholder="Paquete, Caja…"
+                <div className="field"><label>{t('inventory.unidadDeCompra', 'Unidad de compra')}</label>
+                  <input value={form.purchaseUnit} placeholder={t('inventory.paqueteCaja', 'Paquete, Caja…')}
                     onChange={e => setForm(f => ({ ...f, purchaseUnit: e.target.value }))} />
                 </div>
                 <div className="field">
                   <label>{form.purchaseUnit
-                    ? `${form.unit} por ${form.purchaseUnit.toLowerCase()}`
-                    : 'Unidades por unidad de compra'}</label>
+                    ? t('inventory.por', '{{unit}} por {{valor}}', { unit: form.unit, valor: form.purchaseUnit.toLowerCase() })
+                    : t('inventory.unidadesPorUnidadDeCompra', 'Unidades por unidad de compra')}</label>
                   <input type="number" min="0" step="0.000001" className="mono"
                     value={form.purchaseFactor} placeholder="1"
                     onChange={e => setForm(f => ({ ...f, purchaseFactor: e.target.value }))} />
@@ -765,13 +787,13 @@ function InventoryModule({ pushToast }) {
                   emptyText={t('purchases.noSuppliers', 'Sin proveedores')}
                   aria-label={t('inventory.headers.supplier', 'Proveedor')} />
               </div>
-              <div className="field"><label>Costo unitario (Q)</label>
+              <div className="field"><label>{t('inventory.costoUnitarioQ', 'Costo unitario (Q)')}</label>
                 <input type="number" placeholder="0.00" value={form.cost} onChange={e => setForm(f => ({ ...f, cost: e.target.value }))}/></div>
-              <div className="field"><label>Precio venta (Q)</label>
+              <div className="field"><label>{t('inventory.precioVentaQ', 'Precio venta (Q)')}</label>
                 <input type="number" placeholder="0.00" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))}/></div>
-              <div className="field"><label>Stock inicial</label>
+              <div className="field"><label>{t('inventory.stockInicial', 'Stock inicial')}</label>
                 <input type="number" placeholder="0" value={form.stock} onChange={e => setForm(f => ({ ...f, stock: e.target.value }))} disabled={editingId != null}/></div>
-              <div className="field"><label>Stock mínimo</label>
+              <div className="field"><label>{t('inventory.stockMinimo', 'Stock mínimo')}</label>
                 <input type="number" placeholder="0" value={form.min} onChange={e => setForm(f => ({ ...f, min: e.target.value }))}/></div>
               {form.itemType !== 'service' && !form.madeToOrder && (
                 <div className="field">
@@ -815,11 +837,9 @@ function InventoryModule({ pushToast }) {
               )}
               {saludActivo && form.itemType !== 'service' && !form.madeToOrder && (
                 <div className="field grid-span-all">
-                  <label className="row gap-6">
-                    <input type="checkbox" checked={Boolean(form.vaccine)}
-                      onChange={e => setForm(f => ({ ...f, vaccine: e.target.checked }))} />
+                  <Switch checked={form.vaccine} onChange={(v) => setForm(f => ({ ...f, vaccine: v }))}>
                     {t('vaccineProduct.label', 'Es vacuna')}
-                  </label>
+                  </Switch>
                   <span className="cfg-hint">
                     {form.vaccine && form.lotControl !== 'lot_expiry'
                       ? t('vaccineProduct.hintLots', 'Al cerrar los insumos de una cita se anota sola en el carnet del paciente. Conviene manejarla con lote y vencimiento, para que el carnet diga cuál se aplicó.')
@@ -831,11 +851,10 @@ function InventoryModule({ pushToast }) {
                 <label>{t('productDescription.label', 'Descripción')}</label>
                 <textarea rows="3" maxLength={DESCRIPTION_MAX} placeholder={t('productDescription.hint', 'Qué es, de qué está hecho y para qué sirve. La usan los agentes al hablar del producto.')} value={form.desc} onChange={e => setForm(f => ({ ...f, desc: e.target.value }))}></textarea>
               </div>
-              <div className="row gap-8" style={{gridColumn:'1 / -1'}}>
-                <label className="row gap-6" style={{fontSize:12}}>
-                  <input type="checkbox" checked={form.active} onChange={e => setForm(f => ({ ...f, active: e.target.checked }))}/>Producto activo en POS
-                </label>
-
+              <div className="grid-span-all">
+                <Switch checked={form.active} onChange={(v) => setForm(f => ({ ...f, active: v }))}>
+                  {t('inventory.activeInPos', 'Producto activo en POS')}
+                </Switch>
               </div>
             </div>
             <div className="modal-foot">

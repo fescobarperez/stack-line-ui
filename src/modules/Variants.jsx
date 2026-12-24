@@ -9,10 +9,13 @@ import DataTable from '../components/DataTable.jsx';
 import { useVariants } from '../hooks/useVariants.js';
 import { useProducts } from '../hooks/useCatalog.js';
 import { createVariant, updateVariant } from '../api/wave2.js';
+import { pctTexto } from '../lib/margen.js';
+import { atributoMasUsado, coberturaVariantes } from '../lib/variantes.js';
+import i18n from 'i18next';
 
 const Q = v => `Q ${v.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const ATTR_LABEL = { tamaño: 'Tamaño', peso: 'Peso', sabor: 'Sabor', color: 'Color', otro: 'Otro' };
+const ATTR_LABEL = { get tamaño() { return i18n.t('variants.attrSize', 'Tamaño'); }, get peso() { return i18n.t('variants.attrWeight', 'Peso'); }, get sabor() { return i18n.t('variants.attrFlavor', 'Sabor'); }, color: 'Color', get otro() { return i18n.t('variants.attrOther', 'Otro'); } };
 const CATS = ['abarrotes', 'bebidas', 'lacteos', 'limpieza', 'higiene', 'snacks'];
 
 function groupStatus(g) {
@@ -37,6 +40,8 @@ export default function Variants({ pushToast }) {
   const lowGroups     = groups.filter(g => groupStatus(g) === 'low').length;
   const outGroups     = groups.filter(g => groupStatus(g) === 'out').length;
   const alertGroups   = lowGroups + outGroups;
+  const cobertura     = coberturaVariantes(groups);
+  const masUsado      = atributoMasUsado(groups);
 
   const enriched = useMemo(() => groups.map(g => {
     const active   = g.variants.filter(v => v.active);
@@ -81,9 +86,9 @@ export default function Variants({ pushToast }) {
       });
       setVariantModal(null);
       setSelected(null);
-      pushToast('Variante agregada', 'success');
+      pushToast(t('variants.varianteAgregada', 'Variante agregada'), 'success');
       reload();
-    } catch (err) { pushToast('No se pudo agregar la variante: ' + err.message, 'danger'); }
+    } catch (err) { pushToast(t('variants.noSePudoAgregarLaVariante', 'No se pudo agregar la variante:') + ' ' + err.message, 'danger'); }
   }
 
   async function toggleVariant(group, variant) {
@@ -101,7 +106,7 @@ export default function Variants({ pushToast }) {
       });
       reload();
       setSelected(null);
-    } catch (err) { pushToast('No se pudo actualizar la variante: ' + err.message, 'danger'); }
+    } catch (err) { pushToast(t('variants.noSePudoActualizarLaVariante', 'No se pudo actualizar la variante:') + ' ' + err.message, 'danger'); }
   }
 
   const statusBg  = { ok: 'var(--success)', low: 'var(--warning)', out: 'var(--danger)' };
@@ -159,20 +164,24 @@ export default function Variants({ pushToast }) {
           label={t('variants.groupsWithAlerts', 'Grupos con alertas')}
           valueColor={alertGroups > 0 ? 'var(--danger)' : undefined}
           value={alertGroups}
-          foot={<>{outGroups} {t('variants.outOfStock', 'agotadas')} · {lowGroups} {t('variants.stockLow', 'stock bajo')}</>}
+          foot={<>{outGroups} {t('variants.outOfStockUnit', 'agotadas')} · {lowGroups} {t('variants.stockLowUnit', 'stock bajo')}</>}
         />
         <StatCard
           icon="chart" tone="sec"
           label={t('variants.mostUsedAttr', 'Tipo de atributo más usado')}
-          value={t('variants.attrSize', 'Tamaño')}
-          foot={<>5 {t('variants.of8groups', 'de 8 grupos')}</>}
+          value={masUsado ? ATTR_LABEL[masUsado.tipo] || masUsado.tipo : '—'}
+          foot={masUsado
+            ? t('variants.attrGroups', '{{n}} de {{total}} grupos', { n: masUsado.grupos, total: groups.length })
+            : t('variants.noGroups', 'Aún no hay grupos')}
         />
         <StatCard
           icon="check" tone="err"
           label={t('variants.variantCoverage', 'Cobertura de variantes')}
-          valueColor={'var(--success)'}
-          value={<>{Math.round((groups.reduce((s, g) => s + g.variants.filter(v => v.active && v.stock > v.min).length, 0) / totalVariants) * 100)}%</>}
-          foot={t('variants.variantsWithStock', 'Variantes con stock suficiente')}
+          valueColor={cobertura == null ? undefined : 'var(--success)'}
+          value={pctTexto(cobertura, 0)}
+          foot={cobertura == null
+            ? t('variants.noActiveVariants', 'Aún no hay variantes activas')
+            : t('variants.variantsWithStock', 'Variantes con stock suficiente')}
         />
       </div>
 
@@ -198,8 +207,8 @@ export default function Variants({ pushToast }) {
           onChange={(id) => setFilterAttr(id == null || id === '' ? 'all' : String(id))}
           options={[{ id: 'all', name: t('variants.allAttributes', 'Todos los atributos') }, { id: 'tamaño', name: t('variants.attrSize', 'Tamaño') }, { id: 'peso', name: t('variants.attrWeight', 'Peso') }, { id: 'sabor', name: t('variants.attrFlavor', 'Sabor') }, { id: 'color', name: t('variants.attrColor', 'Color') }]}
           allowClear={false}
-          emptyText="Sin coincidencias"
-          aria-label="Atributo" />
+          emptyText={t('common.noMatches', 'Sin coincidencias')}
+          aria-label={t('variants.attribute', 'Atributo')} />
       </div>
 
       {/* Tabla de grupos */}
@@ -314,7 +323,7 @@ function GroupModal({ products = [], onClose, onSave }) {
             <input className="field-input" placeholder={t('variants.productNamePlaceholder', 'Ej. Coca-Cola')} value={search} onChange={e => setSearch(e.target.value)} />
           </div>
           <div className="field">
-            <label className="field-label">{t('common.product', 'Producto del catálogo')}</label>
+            <label className="field-label">{t('variants.catalogProduct', 'Producto del catálogo')}</label>
             <Autocomplete value={productId} onChange={(id) => setProductId(id == null ? '' : String(id))}
               options={filtered.map((p2) => ({ id: p2.id, name: p2.name }))}
               placeholder={t('common.selectDots', 'Seleccionar…')}
@@ -327,8 +336,8 @@ function GroupModal({ products = [], onClose, onSave }) {
               onChange={(id) => setAttrType(id == null ? '' : String(id))}
               options={[{ id: 'tamaño', name: t('variants.attrSize', 'Tamaño') }, { id: 'peso', name: t('variants.attrWeight', 'Peso') }, { id: 'sabor', name: t('variants.attrFlavor', 'Sabor') }, { id: 'color', name: t('variants.attrColor', 'Color') }, { id: 'otro', name: t('variants.attrOther', 'Otro') }]}
               allowClear={false}
-              emptyText="Sin coincidencias"
-              aria-label="Tipo de atributo" />
+              emptyText={t('common.noMatches', 'Sin coincidencias')}
+              aria-label={t('variants.attributeType', 'Tipo de atributo')} />
           </div>
         </div>
         <div className="modal-foot">
@@ -364,7 +373,7 @@ function VariantModal({ group, onClose, onSave }) {
           <div className="form-grid">
             <div className="field">
               <label className="field-label">{ATTR_LABEL[group.attrType] || t('variants.variant', 'Variante')}</label>
-              <input className="field-input" placeholder={group.attrType === 'tamaño' ? 'Ej. 600ml' : group.attrType === 'peso' ? 'Ej. 1kg' : 'Ej. Original'}
+              <input className="field-input" placeholder={group.attrType === 'tamaño' ? t('variants.ej600ml', 'Ej. 600ml') : group.attrType === 'peso' ? t('variants.ej1kg', 'Ej. 1kg') : t('variants.ejOriginal', 'Ej. Original')}
                 value={label} onChange={e => setLabel(e.target.value)} />
             </div>
             <div className="field">

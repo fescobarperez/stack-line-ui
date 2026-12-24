@@ -1,9 +1,11 @@
 // Stackline — Cotizaciones a clientes + RFQ a proveedores
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
+import { idiomaFechas } from '../i18n/meses.js';
 import { useTranslation } from 'react-i18next';
 import { useTaxRate, useProjects } from '../hooks/useOperations.js';
 import { getClientByNit } from '../api/partners.js';
@@ -19,13 +21,19 @@ import QuoteChargesPanel from '../components/QuoteChargesPanel.jsx';
 import QuotePlanPanel from '../components/QuotePlanPanel.jsx';
 import QuoteDesignPanel from '../components/QuoteDesignPanel.jsx';
 import TemplateQuoteDialog from '../components/TemplateQuoteDialog.jsx';
+import ProjectInvoiceModal from '../components/ProjectInvoiceModal.jsx';
+import RfqToOrderModal from '../components/RfqToOrderModal.jsx';
+import { useConfirm } from '../components/ConfirmDialog.jsx';
+import { getProject } from '../api/projects.js';
+import { sessionUser } from '../api/auth.js';
+import i18n from 'i18next';
 
 // Estados en los que la cotización todavía se arma (los mismos que el backend).
 const EDITABLES = new Set(['borrador', 'draft', 'prospecto', 'abierta']);
 
 const Q       = v  => `Q ${Number(v).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtDate = d  => d
-  ? new Date(d + 'T00:00').toLocaleDateString('es-GT', { day: '2-digit', month: 'short', year: 'numeric' })
+  ? new Date(d + 'T00:00').toLocaleDateString(idiomaFechas(), { day: '2-digit', month: 'short', year: 'numeric' })
   : '—';
 const today   = (() => {
   const d = new Date();
@@ -33,27 +41,27 @@ const today   = (() => {
 })();
 // Motivos con los que el cliente rechaza (catálogo del ERP: MOTIVOS_CLIENTE).
 const CLIENT_REASONS = {
-  precio: 'Precio',
-  plazo_entrega: 'Plazo de entrega',
-  compro_en_otro_lugar: 'Compró en otro lugar',
-  ya_no_lo_necesita: 'Ya no lo necesita',
-  otro: 'Otro',
+  get precio() { return i18n.t('common.price', 'Precio'); },
+  get plazo_entrega() { return i18n.t('quotes.plazoDeEntrega', 'Plazo de entrega'); },
+  get compro_en_otro_lugar() { return i18n.t('quotes.comproEnOtroLugar', 'Compró en otro lugar'); },
+  get ya_no_lo_necesita() { return i18n.t('quotes.yaNoLoNecesita', 'Ya no lo necesita'); },
+  get otro() { return i18n.t('quotes.otro', 'Otro'); },
 };
 // Solo las que nacieron en una conversación de WhatsApp se reenvían por ahí.
 const isFromWhatsapp = quote => quote?.channel === 'whatsapp' && Boolean(quote?.conversationRef);
 const quoteHasCurrentExpiration = quote => Boolean(quote?.validUntil) && quote.validUntil >= today;
 
 // — Cotizaciones a clientes —
-const STATUS_LABEL = { abierta: 'En armado', abandonada: 'Abandonada', prospecto: 'Prospecto', borrador: 'Borrador', enviada: 'Enviada', aprobada: 'Aprobada', rechazada: 'Rechazada', vencida: 'Vencida', convertida: 'Convertida' };
+const STATUS_LABEL = { get abierta() { return i18n.t('quotes.enArmado', 'En armado'); }, get abandonada() { return i18n.t('quotes.abandonada', 'Abandonada'); }, get prospecto() { return i18n.t('quotes.prospecto', 'Prospecto'); }, get borrador() { return i18n.t('common.draft', 'Borrador'); }, get enviada() { return i18n.t('quotes.enviada', 'Enviada'); }, get aprobada() { return i18n.t('quotes.aprobada', 'Aprobada'); }, get rechazada() { return i18n.t('quotes.rechazada', 'Rechazada'); }, get vencida() { return i18n.t('quotes.vencida', 'Vencida'); }, get convertida() { return i18n.t('quotes.convertida', 'Convertida'); } };
 const STATUS_CLASS  = { abierta: 'neutral', abandonada: 'neutral', prospecto: 'warning', borrador: 'neutral', enviada: 'info',    aprobada: 'success',  rechazada: 'danger',    vencida: 'warning',  convertida: 'success'    };
 
 // — RFQ a proveedores —
-const RFQ_LABEL = { solicitada: 'Solicitada', recibida: 'Recibida', aprobada: 'Aprobada', rechazada: 'Rechazada', convertida: 'Conv. a OC' };
+const RFQ_LABEL = { get solicitada() { return i18n.t('quotes.solicitada', 'Solicitada'); }, get recibida() { return i18n.t('quotes.recibida', 'Recibida'); }, get aprobada() { return i18n.t('quotes.aprobada', 'Aprobada'); }, get rechazada() { return i18n.t('quotes.rechazada', 'Rechazada'); }, get convertida() { return i18n.t('quotes.convAOc', 'Conv. a OC'); } };
 const RFQ_CLASS  = { solicitada: 'info',       recibida: 'warning',  aprobada: 'success',  rechazada: 'danger',    convertida: 'success'    };
 
-// El IVA va INCLUIDO en el precio, igual que lo calcula el backend
-// (tax = total × tasa/(100+tasa)). Se usa para las tarjetas de pipeline y el
-// desglose del drawer; el precio de cada línea ya lo trae el backend.
+// Filas del detalle y total de una solicitud a proveedor, cuyo precio ya trae
+// el IVA. El total de una cotización a cliente NO sale de aquí: es el que
+// guarda el ERP (`q.total`), con gastos, ganancia e IVA.
 function computeTotals(items, taxRate = 12) {
   const lines    = (items ?? []).map(i => ({ ...i, lineTotal: (i.qty || 0) * (i.unitPrice || 0) * (1 - (i.discount || 0) / 100) }));
   const total    = lines.reduce((s, l) => s + l.lineTotal, 0);
@@ -102,6 +110,9 @@ function QuoteLineName({ line, global = false }) {
   );
 }
 
+/** Quién hace el cambio: queda en el historial de la cotización. */
+const nombreUsuario = () => sessionUser()?.name || '';
+
 const newRfqId = () => `RFQ-${Date.now()}`;
 
 // ── Modal: nueva solicitud de cotización a proveedor (RFQ) ────────────────────
@@ -125,11 +136,11 @@ function CreateRFQModal({ onSave, onClose }) {
   const handleSave = () => {
     onSave({
       id: newRfqId(), date: today, deadline,
-      supplier, createdBy: 'Carlos Méndez', status: 'solicitada',
+      supplier, createdBy: nombreUsuario(), status: 'solicitada',
       leadTime: 'Por confirmar', paymentTerms: 'Por confirmar',
       notes,
       items: items.map((i, idx) => ({ ...i, id: idx + 1, unitPrice: 0, discount: 0 })),
-      history: [{ ts: `${today} ${new Date().toTimeString().slice(0, 5)}`, user: 'Carlos Méndez', action: 'Solicitud de cotización creada' }],
+      history: [{ ts: `${today} ${new Date().toTimeString().slice(0, 5)}`, user: nombreUsuario(), action: 'Solicitud de cotización creada' }],
     });
   };
 
@@ -249,6 +260,13 @@ export default function Quotes({ pushToast }) {
   // se guarda en la cotización y sale en el PDF—. Antes solo se conservaba la
   // suma de cargos y el resto de la pantalla lo recalculaba por su cuenta.
   const [chargeSummary, setChargeSummary] = useState(null);
+  // Un cargo, un ajuste o solo abrir un borrador recalculan y guardan el total:
+  // si el del detalle ya no es el de la lista, se vuelve a pedir.
+  const totalEnDetalle = chargeSummary ? Number(chargeSummary.total) : null;
+  const totalEnLista = quotes.find((q) => q.id === selected?.id)?.total;
+  useEffect(() => {
+    if (totalEnDetalle != null && totalEnLista != null && totalEnDetalle !== totalEnLista) reloadQuotes();
+  }, [totalEnDetalle, totalEnLista, reloadQuotes]);
   // Borrador del ajuste mientras se teclea. Vacío = mostrar el guardado.
   const [ajusteBorrador, setAjusteBorrador] = useState('');
   const [reenviando, setReenviando] = useState(false);
@@ -262,11 +280,11 @@ export default function Quotes({ pushToast }) {
     setReenviando(true);
     try {
       const r = await resendQuoteEmail(quoteId);
-      pushToast(r?.message || 'Correo procesado', r?.ok ? 'success' : 'danger');
+      pushToast(r?.message || t('quotes.correoProcesado', 'Correo procesado'), r?.ok ? 'success' : 'danger');
     } catch (err) {
-      pushToast('No se pudo reenviar: ' + err.message, 'danger');
+      pushToast(t('quotes.noSePudoReenviar', 'No se pudo reenviar:') + ' ' + err.message, 'danger');
     } finally { setReenviando(false); }
-  }, [pushToast]);
+  }, [pushToast, t]);
   const [reenviandoWa, setReenviandoWa] = useState(false);
   const reenviarWhatsapp = useCallback(async (quoteId) => {
     setReenviandoWa(true);
@@ -336,9 +354,8 @@ export default function Quotes({ pushToast }) {
    * Columnas de la lista de cotizaciones.
    *
    * `sortValue` donde el render no es ordenable por sí solo: la fecha se pinta
-   * formateada y el total es un cálculo, así que sin él DataTable ordenaría por
-   * el texto que ve —"14/09/2026" antes que "03/10/2026"— en vez de por la
-   * fecha real.
+   * formateada, así que sin él DataTable ordenaría por el texto que ve
+   * —"14/09/2026" antes que "03/10/2026"— en vez de por la fecha real.
    */
   const quoteColumns = [
     { key: 'id', header: t('quotes.quoteNo', 'Cotización'), sortable: true, mono: true, width: 150, card: 'title' },
@@ -350,7 +367,7 @@ export default function Quotes({ pushToast }) {
       </>) },
     { key: 'date', header: t('common.date', 'Fecha'), sortable: true, className: 'muted', hideOnTablet: true,
       sortValue: (q) => q.date || '', render: (q) => fmtDate(q.date) },
-    { key: 'validUntil', header: t('quotes.validUntil', 'Válida hasta'), sortable: true, hideOnTablet: true,
+    { key: 'validUntil', header: t('quotes.validUntilLabel', 'Válida hasta'), sortable: true, hideOnTablet: true,
       sortValue: (q) => q.validUntil || '',
       render: (q) => {
         const vencida = q.validUntil < today && !['convertida', 'rechazada', 'vencida'].includes(q.status);
@@ -359,8 +376,7 @@ export default function Quotes({ pushToast }) {
     { key: 'items', header: t('quotes.items', 'Ítems'), align: 'center', sortable: true, hideOnTablet: true,
       sortValue: (q) => (q.items || []).length, render: (q) => (q.items || []).length },
     { key: 'total', header: t('quotes.totalWithIva', 'Total (c/IVA)'), align: 'right', sortable: true, card: 'amount',
-      sortValue: (q) => computeTotals(q.items, taxRate).total,
-      render: (q) => <span className="num" style={{ fontWeight: 500 }}>{Q(computeTotals(q.items, taxRate).total)}</span> },
+      render: (q) => <span className="num" style={{ fontWeight: 500 }}>{Q(q.total)}</span> },
     { key: 'status', header: t('common.status', 'Estado'), sortable: true, card: 'badge',
       render: (q) => <span className={`badge-m3 ${STATUS_CLASS[q.status]}`}>{STATUS_LABEL[q.status]}</span> },
   ];
@@ -403,8 +419,8 @@ export default function Quotes({ pushToast }) {
       render: (r) => <span className={`badge-m3 ${RFQ_CLASS[r.status]}`}>{RFQ_LABEL[r.status]}</span> },
   ];
 
-  const pipelineAmt = pipeline.reduce((s, q) => s + computeTotals(q.items, taxRate).total, 0);
-  const approvedAmt = quotes.filter(q => q.status === 'aprobada').reduce((s, q) => s + computeTotals(q.items, taxRate).total, 0);
+  const pipelineAmt = pipeline.reduce((s, q) => s + q.total, 0);
+  const approvedAmt = quotes.filter(q => q.status === 'aprobada').reduce((s, q) => s + q.total, 0);
 
   const filtered = useMemo(() => quotes.filter(q => {
     if (statusFilter && q.status !== statusFilter) return false;
@@ -426,11 +442,11 @@ export default function Quotes({ pushToast }) {
       return;
     }
     try {
-      const full = await updateQuoteStatus(q.backendId, { status: newStatus, note: entry, actor: '' });
+      const full = await updateQuoteStatus(q.backendId, { status: newStatus, note: entry, actor: nombreUsuario() });
       setSelected(mapQuote(full));
       reloadQuotes();
       if (okMsg) pushToast(okMsg, okTone);
-    } catch (err) { pushToast('No se pudo actualizar el estado: ' + err.message, 'danger'); }
+    } catch (err) { pushToast(t('quotes.noSePudoActualizarElEstado', 'No se pudo actualizar el estado:') + ' ' + err.message, 'danger'); }
   };
 
   const openDrawer  = async (q) => {
@@ -521,11 +537,39 @@ export default function Quotes({ pushToast }) {
     const r = rfqs.find(x => x.id === id);
     if (!r) { pushToast(t('quotes.rfqNotFound', 'No se encontró la solicitud'), 'danger'); return; }
     try {
-      const full = await updateQuoteStatus(r.backendId, { status: newStatus, note: entry, actor: '' });
+      const full = await updateQuoteStatus(r.backendId, { status: newStatus, note: entry, actor: nombreUsuario() });
       setSelectedRfq(mapRfq(full));
       reloadRfqs();
       if (okMsg) pushToast(okMsg, okTone);
-    } catch (err) { pushToast('No se pudo actualizar el estado: ' + err.message, 'danger'); }
+    } catch (err) { pushToast(t('quotes.noSePudoActualizarElEstado', 'No se pudo actualizar el estado:') + ' ' + err.message, 'danger'); }
+  };
+
+  // — Convertir en venta: se factura de verdad y la cotización guarda el número
+  // del documento que se emitió. —
+  const confirm = useConfirm();
+  const [preparandoVenta, setPreparandoVenta] = useState(false);
+  const [ventaDe, setVentaDe] = useState(null);       // { quote, project }
+  const [ordenDeRfq, setOrdenDeRfq] = useState(null); // solicitud aprobada → OC
+  const convertirEnVenta = async () => {
+    const quote = selQuote;
+    setPreparandoVenta(true);
+    try {
+      const project = quote.projectId ? await getProject(quote.projectId)
+        // Sin proyecto se factura directo al cliente.
+        : { id: null, code: quote.id, clientId: quote.clientId, pendingToInvoice: quote.total };
+      if (Number(project.pendingToInvoice) > 0) { setVentaDe({ quote, project }); return; }
+      const marcar = await confirm({
+        title: t('quotes.alreadyInvoicedTitle', 'El proyecto ya está facturado'),
+        message: t('quotes.alreadyInvoicedMsg', '{{code}} no tiene saldo por facturar. Puedes marcar la cotización como convertida sin emitir otro documento.', { code: project.code }),
+        confirmLabel: t('quotes.markConverted', 'Marcar convertida'),
+      });
+      if (marcar) {
+        await updateStatus(quote.id, 'convertida', `Convertida a venta — facturada desde el proyecto ${project.code}`,
+          t('quotes.toast.converted', 'Cotización marcada como convertida'));
+      }
+    } catch (err) {
+      pushToast(t('quotes.saleFailed', 'No se pudo preparar la venta:') + ' ' + err.message, 'danger');
+    } finally { setPreparandoVenta(false); }
   };
 
   const submitRfq = async (draft) => {
@@ -539,9 +583,9 @@ export default function Quotes({ pushToast }) {
         items: draft.items.map(i => ({ itemName: i.name, uom: i.uom, quantity: i.qty, unitPrice: i.unitPrice || 0, discount: i.discount || 0 })),
       });
       setShowCreateRfq(false);
-      pushToast('Solicitud creada — esperando respuesta del proveedor', 'success');
+      pushToast(t('quotes.solicitudCreadaEsperandoRespuestaDelProveedor', 'Solicitud creada — esperando respuesta del proveedor'), 'success');
       reloadRfqs();
-    } catch (err) { pushToast('No se pudo crear la solicitud: ' + err.message, 'danger'); }
+    } catch (err) { pushToast(t('quotes.noSePudoCrearLaSolicitud', 'No se pudo crear la solicitud:') + ' ' + err.message, 'danger'); }
   };
   const openRfqDrawer = async (r) => {
     setSelectedRfq(r); setRfqDrawerTab('detail');
@@ -594,7 +638,7 @@ export default function Quotes({ pushToast }) {
               foot={<>{Q(pipelineAmt)} {t('quotes.inProcess', 'en proceso')}</>}
             />
             <StatCard icon="check"
-              label={t('common.approved', 'Aprobadas')}
+              label={t('quotes.approvedPlural', 'Aprobadas')}
               valueColor={'var(--success)'}
               value={quotes.filter(q => q.status === 'aprobada').length}
               foot={<>{Q(approvedAmt)} {t('quotes.readyToInvoice', 'listas para facturar')}</>}
@@ -630,7 +674,7 @@ export default function Quotes({ pushToast }) {
               ))}
             </div>
             <div className="grow" />
-            <span className="muted mono" style={{ fontSize: 11 }}>{filtered.length} resultados</span>
+            <span className="muted mono" style={{ fontSize: 11 }}>{filtered.length} {t('quotes.resultados', 'resultados')}</span>
           </div>
 
           <DataTable
@@ -663,7 +707,7 @@ export default function Quotes({ pushToast }) {
               foot={t('quotes.rfqWaitingSupplier', 'Esperando al proveedor')}
             />
             <StatCard icon="check"
-              label={t('common.approved', 'Aprobadas')}
+              label={t('quotes.approvedPlural', 'Aprobadas')}
               valueColor={'var(--success)'}
               value={rfqApproved.length}
               foot={t('quotes.rfqReadyForPO', 'Listas para generar OC')}
@@ -692,7 +736,7 @@ export default function Quotes({ pushToast }) {
               ))}
             </div>
             <div className="grow" />
-            <span className="muted mono" style={{ fontSize: 11 }}>{filteredRfqs.length} resultados</span>
+            <span className="muted mono" style={{ fontSize: 11 }}>{filteredRfqs.length} {t('quotes.resultados', 'resultados')}</span>
           </div>
 
           <DataTable
@@ -731,6 +775,7 @@ export default function Quotes({ pushToast }) {
               {selQuote.origin === 'agente' && (
                 <button className={`tab ${drawerTab === 'requests' ? 'active' : ''}`} onClick={() => setDrawerTab('requests')}>{t('quotes.changeRequests', 'Solicitudes del cliente')}</button>
               )}
+              <SlideIndicator />
             </div>
 
             <div className="drawer-body">
@@ -770,7 +815,7 @@ export default function Quotes({ pushToast }) {
                         ['NIT',          selQuote.client.nit || '—'],
                         [t('quotes.contact', 'Contacto'),     selQuote.client.contact || '—'],
                         [t('quotes.email', 'Correo'),       selQuote.client.email || '—'],
-                        [t('quotes.validUntil', 'Válida hasta'), fmtDate(selQuote.validUntil)],
+                        [t('quotes.validUntilLabel', 'Válida hasta'), fmtDate(selQuote.validUntil)],
                         [t('quotes.createdBy', 'Creado por'),   selQuote.createdBy],
                         ...(selQuote.deliveryAddress ? [[t('quotes.deliveryAddress', 'Dirección de entrega / instalación'), selQuote.deliveryAddress, true]] : []),
                         ...(selQuote.sentVersion > 0 ? [[t('quotes.sentVersion', 'Versión enviada'), `v${selQuote.sentVersion}`]] : []),
@@ -992,14 +1037,14 @@ export default function Quotes({ pushToast }) {
                         : selectedPlanBalanced === true
                           ? ''
                           : t('quotes.sendRequiresBalancedPlan', 'Completa el plan de pagos para enviar la cotización')}
-                      onClick={() => { updateStatus(selQuote.id, 'enviada', 'Enviada al cliente por correo electrónico', 'Cotización enviada'); }}>
+                      onClick={() => { updateStatus(selQuote.id, 'enviada', 'Enviada al cliente por correo electrónico', t('quotes.toast.sent', 'Cotización enviada')); }}>
                       {t('quotes.sendToClient', 'Enviar al cliente')}
                     </Button>
                   </>
                 )}
                 {selQuote.status === 'enviada' && (
                   <>
-                    <Button style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => { updateStatus(selQuote.id, 'rechazada', 'Rechazada', 'Cotización rechazada', 'danger'); }}>
+                    <Button style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => { updateStatus(selQuote.id, 'rechazada', 'Rechazada', t('quotes.toast.rejected', 'Cotización rechazada'), 'danger'); }}>
                       {t('quotes.reject', 'Rechazar')}
                     </Button>
                     <Button icon="bell" disabled={reenviando}
@@ -1012,13 +1057,13 @@ export default function Quotes({ pushToast }) {
                         {reenviandoWa ? t('quotes.resending', 'Reenviando…') : t('quotes.resendWhatsapp', 'Reenviar por WhatsApp')}
                       </Button>
                     )}
-                    <Button onClick={() => { updateStatus(selQuote.id, 'aprobada', 'Aprobada por el cliente', 'Cotización aprobada'); }}>
+                    <Button onClick={() => { updateStatus(selQuote.id, 'aprobada', 'Aprobada por el cliente', t('quotes.toast.approved', 'Cotización aprobada')); }}>
                       {t('quotes.markApproved', 'Marcar aprobada')}
                     </Button>
                   </>
                 )}
                 {selQuote.status === 'aprobada' && (
-                  <Button icon="receipt" onClick={() => { const fid = `T-2026-0${Math.floor(Math.random() * 9000 + 1000)}`; updateStatus(selQuote.id, 'convertida', `Convertida a venta — Factura FEL ${fid}`, `Factura FEL ${fid} generada`); }}>{t('quotes.convertToSale', 'Convertir a venta')}
+                  <Button icon="receipt" disabled={preparandoVenta} onClick={convertirEnVenta}>{t('quotes.convertToSale', 'Convertir a venta')}
                   </Button>
                 )}
                 {selQuote.status === 'aprobada' && (
@@ -1027,7 +1072,7 @@ export default function Quotes({ pushToast }) {
                       {t('quotes.viewProject', 'Ver proyecto')}
                     </Button>
                   ) : (
-                    <span className="badge-m3 warning">Proyecto pendiente de asignar</span>
+                    <span className="badge-m3 warning">{t('quotes.proyectoPendienteDeAsignar', 'Proyecto pendiente de asignar')}</span>
                   )
                 )}
               </div>
@@ -1087,6 +1132,7 @@ export default function Quotes({ pushToast }) {
             <div className="tabs" style={{ padding: '0 16px', borderBottom: '1px solid var(--border)' }}>
               <button className={`tab ${rfqDrawerTab === 'detail'  ? 'active' : ''}`} onClick={() => setRfqDrawerTab('detail')}>{t('quotes.detail', 'Detalle')}</button>
               <button className={`tab ${rfqDrawerTab === 'history' ? 'active' : ''}`} onClick={() => setRfqDrawerTab('history')}>{t('quotes.history', 'Historial')}</button>
+              <SlideIndicator />
             </div>
 
             <div className="drawer-body">
@@ -1201,28 +1247,47 @@ export default function Quotes({ pushToast }) {
               <Button variant="ghost" onClick={() => setSelectedRfq(null)}>{t('common.close', 'Cerrar')}</Button>
               <div className="drawer-foot-actions">
                 {selRfq.status === 'solicitada' && (
-                  <Button onClick={() => { updateRfqStatus(selRfq.id, 'recibida', 'Cotización recibida del proveedor', 'Respuesta registrada'); }}>
+                  <Button onClick={() => { updateRfqStatus(selRfq.id, 'recibida', 'Cotización recibida del proveedor', t('quotes.toast.reply', 'Respuesta registrada')); }}>
                     {t('quotes.registerResponse', 'Registrar respuesta')}
                   </Button>
                 )}
                 {selRfq.status === 'recibida' && (
                   <>
-                    <Button style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => { updateRfqStatus(selRfq.id, 'rechazada', 'Cotización rechazada — condiciones no aceptadas', 'Cotización rechazada', 'danger'); }}>
+                    <Button style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => { updateRfqStatus(selRfq.id, 'rechazada', 'Cotización rechazada — condiciones no aceptadas', t('quotes.toast.rejected', 'Cotización rechazada'), 'danger'); }}>
                       {t('quotes.reject', 'Rechazar')}
                     </Button>
-                    <Button onClick={() => { updateRfqStatus(selRfq.id, 'aprobada', 'Cotización aprobada — mejor precio y condiciones', 'Cotización aprobada'); }}>
+                    <Button onClick={() => { updateRfqStatus(selRfq.id, 'aprobada', 'Cotización aprobada — mejor precio y condiciones', t('quotes.toast.approved', 'Cotización aprobada')); }}>
                       {t('quotes.approve', 'Aprobar')}
                     </Button>
                   </>
                 )}
                 {selRfq.status === 'aprobada' && (
-                  <Button icon="truck" onClick={() => { const ocNum = `OC-2026-${String(Math.floor(Math.random() * 900 + 100)).padStart(5, '0')}`; updateRfqStatus(selRfq.id, 'convertida', `Convertida a orden de compra — ${ocNum}`, `${ocNum} generada`); }}>{t('quotes.convertToPO', 'Convertir a OC')}
+                  <Button icon="truck" onClick={() => setOrdenDeRfq(selRfq)}>{t('quotes.convertToPO', 'Convertir a OC')}
                   </Button>
                 )}
               </div>
             </div>
           </div>
         </>
+      )}
+
+      {ventaDe && (
+        <ProjectInvoiceModal project={ventaDe.project} cotizacion={ventaDe.quote} pushToast={pushToast}
+          onClose={() => setVentaDe(null)}
+          onDone={(venta) => {
+            setVentaDe(null);
+            updateStatus(ventaDe.quote.id, 'convertida', `Convertida a venta — documento ${venta.docNumber}`);
+          }} />
+      )}
+
+      {ordenDeRfq && (
+        <RfqToOrderModal rfq={ordenDeRfq} pushToast={pushToast}
+          onClose={() => setOrdenDeRfq(null)}
+          onDone={(po) => {
+            setOrdenDeRfq(null);
+            updateRfqStatus(ordenDeRfq.id, 'convertida', `Convertida a orden de compra — ${po.docNumber}`,
+              t('quotes.toast.po', '{{id}} generada', { id: po.docNumber }));
+          }} />
       )}
 
       {/* Paso 1: elegir el proyecto. La cotización se arma desde SUS materiales,

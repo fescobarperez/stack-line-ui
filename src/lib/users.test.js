@@ -14,6 +14,11 @@ describe('usuarios', () => {
     expect(mapUser({ id: 1, name: 'X' })).toMatchObject({ managerId: null, authLevelId: null, branchIds: [] });
   });
 
+  it('«en línea» es lo que dice el ERP; sin el dato, no lo está', () => {
+    expect(mapUser({ ...delErp, online: true }).online).toBe(true);
+    expect(mapUser(delErp).online).toBe(false);
+  });
+
   it('desactivar no borra el jefe, el nivel ni las sucursales', () => {
     expect(statusPayload(mapUser(delErp), 'inactive')).toEqual({
       name: 'Ana López', email: 'ana@clinica.gt', password: null, roleId: 3, branchId: 1, status: 'inactive',

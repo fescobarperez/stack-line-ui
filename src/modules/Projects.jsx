@@ -11,19 +11,21 @@
 // el sobrecosto se ve cuando ya ocurrió.
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import Switch from '../components/Switch.jsx';
 import Button from '../components/Button.jsx';
 import InlineCreate from '../components/InlineCreate.jsx';
 import DataTable from '../components/DataTable.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { useProjects, useAging, useBankAccounts } from '../hooks/useOperations.js';
 import { useAccounts } from '../hooks/useAccounting.js';
+import { aceptaPartidas } from '../lib/accountTree.js';
 import { getProject, createProject, duplicateProject, addProjectCost, deleteProjectCost, setProjectStatus } from '../api/projects.js';
 import { createPayment } from '../api/receivables.js';
-import { createSale } from '../api/pos.js';
 import { printReceipt } from '../lib/receipt.js';
 import { consumeMaterial } from '../api/projects.js';
 import ProjectMaterialsPanel from '../components/ProjectMaterialsPanel.jsx';
 import VariationCard from '../components/VariationCard.jsx';
+import ProjectInvoiceModal from '../components/ProjectInvoiceModal.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import { CostCompositionChart, CashflowChart } from '../components/ProjectInsightCharts.jsx';
 import QuoteBuilderModal from '../components/QuoteBuilderModal.jsx';
@@ -37,6 +39,7 @@ import AuthorizationDialog from '../components/AuthorizationDialog.jsx';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
+import i18n from 'i18next';
 
 const Q = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // El margen lo calcula el backend y aquí solo se lee. Antes se recalculaba
@@ -53,20 +56,20 @@ const NEEDS_BANK = new Set(['transferencia', 'deposito']);
 const CASH_METHODS = new Set(['efectivo', 'cheque']);
 // Una cuenta de caja/activo donde puede entrar el efectivo: cuenta de detalle
 // con saldo normal débito.
-const isCashAccount = (a) => a.allowsEntries && a.normalBalance === 'debit';
+const isCashAccount = (a) => aceptaPartidas(a) && a.normalBalance === 'debit';
 
 const STATUS = {
-  draft:     { label: 'Borrador',  variant: 'neutral' },
-  open:      { label: 'Abierto',   variant: 'success' },
-  closed:    { label: 'Cerrado',   variant: 'neutral' },
-  cancelled: { label: 'Cancelado', variant: 'danger'  },
+  draft:     { get label() { return i18n.t('common.draft', 'Borrador'); },  variant: 'neutral' },
+  open:      { get label() { return i18n.t('projects.abierto', 'Abierto'); },   variant: 'success' },
+  closed:    { get label() { return i18n.t('projects.cerrado', 'Cerrado'); },   variant: 'neutral' },
+  cancelled: { get label() { return i18n.t('common.cancelled', 'Cancelado'); }, variant: 'danger'  },
 };
 
 const SOURCES = {
-  purchase: { label: 'Compra',        icon: 'truck'    },
-  material: { label: 'Materia prima', icon: 'box'      },
-  labor:    { label: 'Mano de obra',  icon: 'users'    },
-  other:    { label: 'Otro',          icon: 'receipt'  },
+  purchase: { get label() { return i18n.t('projects.compra', 'Compra'); },        icon: 'truck'    },
+  material: { get label() { return i18n.t('projects.materiaPrima', 'Materia prima'); }, icon: 'box'      },
+  labor:    { get label() { return i18n.t('projects.manoDeObra', 'Mano de obra'); },  icon: 'users'    },
+  other:    { get label() { return i18n.t('projects.otro', 'Otro'); },          icon: 'receipt'  },
 };
 
 // ── Modal: cargo manual al proyecto ─────────────────────────────────────────
@@ -118,7 +121,7 @@ function CostModal({ project, onDone, onClose, pushToast }) {
                 <label className="field-label">{t('projects.source', 'Origen')}</label>
                 <Autocomplete value={form.source} onChange={(id) => set('source', id == null ? '' : String(id))}
                   options={Object.entries(SOURCES).map(([k, v]) => ({ id: k, name: v.label }))}
-                  allowClear={false} emptyText="Sin orígenes" aria-label="Origen del cargo" />
+                  allowClear={false} emptyText={t('projects.sinOrigenes', 'Sin orígenes')} aria-label={t('projects.origenDelCargo', 'Origen del cargo')} />
               </div>
               <div className="field">
                 <label className="field-label">{t('projects.amount', 'Monto')} *</label>
@@ -203,8 +206,8 @@ function ConsumeModal({ project, onDone, onClose, pushToast }) {
         `${chosen?.name ?? ''} × ${form.quantity}`);
       if (!auth.granted) {
         pushToast?.(auth.pending
-          ? t('projects.authPending', 'Consumo enviado a autorización')
-          : t('projects.authDenied', 'Consumo no autorizado'), 'danger');
+          ? t('projects.consumeAuthPending', 'Consumo enviado a autorización')
+          : t('projects.consumeAuthDenied', 'Consumo no autorizado'), 'danger');
         return;
       }
       await consumeMaterial(project.id, {
@@ -244,14 +247,14 @@ function ConsumeModal({ project, onDone, onClose, pushToast }) {
                 onChange={(id) => set('productId', id == null ? '' : String(id))}
                 options={materials.map((m) => ({ id: m.id, name: `${m.sku} · ${m.name}` }))}
                 placeholder={t('common.select', 'Seleccionar…')}
-                emptyText={t('projects.noMaterials', 'Sin materiales')}
+                emptyText={t('projects.noMaterialsShort', 'Sin materiales')}
                 aria-label={t('common.product', 'Producto')} />
             </div>
             {/* El material se queda a lo ancho: la opción es "SKU · nombre" y
                 a media fila se corta. Bodega y cantidad sí caben en pareja. */}
             <div className="field-row">
               <div className="field">
-                <label className="field-label">{t('common.branch', 'Bodega / sucursal')} *</label>
+                <label className="field-label">{t('projects.warehouse', 'Bodega / sucursal')} *</label>
                 <Autocomplete
                   value={form.branchId}
                   onChange={(id) => set('branchId', id == null ? '' : String(id))}
@@ -340,108 +343,6 @@ function CloseNoteModal({ reason, onConfirm, onClose }) {
   );
 }
 
-/**
- * Emite un documento contra el proyecto.
- *
- * Va aquí y no en el POS a propósito: facturar un avance es trabajo de
- * oficina, casi siempre a crédito, y no debería exigir una caja abierta.
- * El backend lo permite desde la 048 —el turno solo es obligatorio si hay
- * dinero de por medio—.
- *
- * El renglón es un servicio con el monto libre: se le factura al cliente lo
- * contratado, no los materiales que se gastaron.
- */
-function InvoiceModal({ project, onDone, onClose, pushToast }) {
-  const { t } = useTranslation();
-  const pending = Number(project.pendingToInvoice) || 0;
-  const [form, setForm] = useState({
-    amount: pending > 0 ? String(pending) : '',
-    credit: true,
-    concept: '',
-  });
-  const [busy, setBusy] = useState(false);
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-
-  const amount = parseFloat(form.amount);
-  const excess = amount > 0 && amount > pending;
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!(amount > 0)) {
-      pushToast?.(t('projects.amountRequired', 'Indica un monto mayor a cero'), 'danger');
-      return;
-    }
-    setBusy(true);
-    try {
-      await createSale({
-        clientId: project.clientId,
-        projectId: project.id,
-        credit: form.credit,
-        paymentMethod: form.credit ? 'credito' : 'efectivo',
-        items: [{
-          productId: null,
-          quantity: 1,
-          unitPrice: amount,
-          concept: form.concept.trim()
-            || `${project.code} — ${t('projects.progressBilling', 'avance de proyecto')}`,
-        }],
-      });
-      pushToast?.(t('projects.invoiced', 'Documento emitido'), 'success');
-      onDone();
-    } catch (err) {
-      pushToast?.(err.message, 'danger');
-    } finally { setBusy(false); }
-  };
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>{t('projects.invoice', 'Facturar proyecto')}</h3>
-          <Button variant="ghost" iconOnly icon="x" onClick={onClose} />
-        </div>
-        <form onSubmit={submit}>
-          <div className="modal-body">
-            <div className="detail-row" style={{ marginBottom: 12 }}>
-              <span className="detail-label">{t('projects.pendingToInvoice', 'Pendiente de facturar')}</span>
-              <span className="mono">{Q(project.pendingToInvoice)}</span>
-            </div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label className="field-label">{t('projects.amount', 'Monto')} *</label>
-              <input className="field-input mono" type="number" min="0" step="0.01" autoFocus
-                value={form.amount} onChange={(e) => set('amount', e.target.value)} />
-              {excess && (
-                <span className="body-small" style={{ color: 'var(--danger)' }}>
-                  {t('projects.overbill', 'Excede lo contratado; puede requerir autorización')}
-                </span>
-              )}
-            </div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label className="field-label">{t('projects.concept', 'Concepto')}</label>
-              <input className="field-input" value={form.concept}
-                onChange={(e) => set('concept', e.target.value)}
-                placeholder={`${project.code} — ${t('projects.progressBilling', 'avance de proyecto')}`} />
-            </div>
-            {/* A crédito por defecto: si el dinero entra ahora, el cobro se
-                registra aparte y con su propio recibo. */}
-            <label className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <input type="checkbox" checked={form.credit}
-                onChange={(e) => set('credit', e.target.checked)} />
-              {t('projects.onCredit', 'A crédito (genera cuenta por cobrar)')}
-            </label>
-          </div>
-          <div className="modal-foot">
-            <Button variant="ghost" type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button variant="accent" type="submit" disabled={busy}>
-              {t('projects.emit', 'Emitir')}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 function PaymentModal({ project, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
   const [form, setForm] = useState({
@@ -520,10 +421,10 @@ function PaymentModal({ project, onDone, onClose, pushToast }) {
                 <label className="field-label">{t('projects.method', 'Método')}</label>
                 <Autocomplete value={form.method}
                   onChange={(id) => set('method', id == null ? '' : String(id))}
-                  options={[{ id: 'efectivo', name: 'Efectivo' }, { id: 'transferencia', name: 'Transferencia' }, { id: 'deposito', name: 'Depósito' }, { id: 'cheque', name: 'Cheque' }, { id: 'tarjeta', name: 'Tarjeta' }]}
+                  options={[{ id: 'efectivo', name: t('projects.efectivo', 'Efectivo') }, { id: 'transferencia', name: t('projects.transferencia', 'Transferencia') }, { id: 'deposito', name: t('projects.deposito', 'Depósito') }, { id: 'cheque', name: t('projects.cheque', 'Cheque') }, { id: 'tarjeta', name: t('projects.tarjeta', 'Tarjeta') }]}
                   allowClear={false}
-                  emptyText="Sin coincidencias"
-                  aria-label="Método de pago" />
+                  emptyText={t('common.noMatches', 'Sin coincidencias')}
+                  aria-label={t('projects.metodoDePago', 'Método de pago')} />
               </div>
             </div>
             {/* El backend exige la cuenta en transferencia y depósito: sin ella
@@ -574,11 +475,11 @@ function PaymentModal({ project, onDone, onClose, pushToast }) {
                   value={form.saleId}
                   onChange={(id) => set('saleId', id == null ? '' : String(id))}
                   options={openDocs.map((d) => ({
-                    id: d.saleId, name: `${d.docNumber} · pendiente ${Q(d.outstanding)}`,
+                    id: d.saleId, name: t('projects.pendiente', '{{docNumber}} · pendiente {{outstanding}}', { docNumber: d.docNumber, outstanding: Q(d.outstanding) }),
                   }))}
                   placeholder={t('projects.onAccount', 'A cuenta (sin documento)')}
                   emptyText={t('projects.noOpenDocs', 'Sin documentos pendientes')}
-                  aria-label={t('projects.applyTo', 'Documento')} />
+                  aria-label={t('projects.document', 'Documento')} />
               </div>
             )}
             <div className="field-row" style={{ marginBottom: 0 }}>
@@ -607,6 +508,7 @@ function PaymentModal({ project, onDone, onClose, pushToast }) {
 }
 
 function CreateClientInline({ onCreated, onCancel, pushToast }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState({ name: '', nit: 'CF', phone: '' });
   const [busy, setBusy] = useState(false);
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -614,7 +516,7 @@ function CreateClientInline({ onCreated, onCancel, pushToast }) {
   const submit = async (event) => {
     event.preventDefault();
     if (!form.name.trim()) {
-      pushToast?.('Indica el nombre del cliente', 'danger');
+      pushToast?.(t('projects.indicaElNombreDelCliente', 'Indica el nombre del cliente'), 'danger');
       return;
     }
     setBusy(true);
@@ -624,25 +526,26 @@ function CreateClientInline({ onCreated, onCancel, pushToast }) {
         phone: form.phone.trim() || null, address: null, email: null,
         creditLimit: 0, paymentTerms: 0, status: 'active',
       });
-      if (!created?.id) throw new Error('El cliente fue creado, pero la respuesta no devolvió su identificador');
+      if (!created?.id) throw new Error(t('projects.elClienteFueCreadoPeroLa', 'El cliente fue creado, pero la respuesta no devolvió su identificador'));
       onCreated({ ...created, name: created.name || form.name.trim(), nit: created.nit || form.nit.trim() || 'CF' });
     } catch (error) {
-      pushToast?.(`No se pudo crear el cliente: ${error.message}`, 'danger');
+      pushToast?.(t('projects.noSePudoCrearElCliente', 'No se pudo crear el cliente: {{message}}', { message: error.message }), 'danger');
     } finally { setBusy(false); }
   };
 
   return (
-    <InlineCreate title="Crear cliente" onSubmit={submit} onCancel={onCancel} busy={busy} submitLabel="Guardar cliente">
+    <InlineCreate title={t('projects.crearCliente', 'Crear cliente')} onSubmit={submit} onCancel={onCancel} busy={busy} submitLabel={t('projects.saveClient', 'Guardar cliente')}>
       <div className="field-row">
-        <div className="field"><label>Nombre *</label><input autoFocus value={form.name} onChange={(event) => set('name', event.target.value)} placeholder="Ej. Pérez y Asociados" /></div>
+        <div className="field"><label>{t('projects.nombre', 'Nombre *')}</label><input autoFocus value={form.name} onChange={(event) => set('name', event.target.value)} placeholder={t('projects.ejPerezYAsociados', 'Ej. Pérez y Asociados')} /></div>
         <div className="field"><label>NIT</label><input className="mono" value={form.nit} onChange={(event) => set('nit', event.target.value)} placeholder="CF" /></div>
       </div>
-      <div className="field" style={{ marginTop: 10 }}><label>Teléfono</label><input value={form.phone} onChange={(event) => set('phone', event.target.value)} /></div>
+      <div className="field" style={{ marginTop: 10 }}><label>{t('common.phone', 'Teléfono')}</label><input value={form.phone} onChange={(event) => set('phone', event.target.value)} /></div>
     </InlineCreate>
   );
 }
 
 function CreateProjectModal({ clients, onDone, onClose, pushToast }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState({ name: '', clientId: '' });
   const [availableClients, setAvailableClients] = useState(clients);
   const [creatingClient, setCreatingClient] = useState(false);
@@ -652,13 +555,13 @@ function CreateProjectModal({ clients, onDone, onClose, pushToast }) {
   const submit = async (event) => {
     event.preventDefault();
     if (!form.name.trim() || !form.clientId) {
-      pushToast?.('Indica el nombre del proyecto y el cliente', 'danger');
+      pushToast?.(t('projects.indicaElNombreDelProyectoY', 'Indica el nombre del proyecto y el cliente'), 'danger');
       return;
     }
     setBusy(true);
     try {
       await createProject({ name: form.name.trim(), clientId: Number(form.clientId), startDate: hoyISO() });
-      pushToast?.('Proyecto creado', 'success');
+      pushToast?.(t('projects.proyectoCreado', 'Proyecto creado'), 'success');
       onDone();
     } catch (error) { pushToast?.(error.message, 'danger'); }
     finally { setBusy(false); }
@@ -668,24 +571,24 @@ function CreateProjectModal({ clients, onDone, onClose, pushToast }) {
     setAvailableClients((current) => [client, ...current.filter((item) => item.id !== client.id)]);
     setForm((current) => ({ ...current, clientId: String(client.id) }));
     setCreatingClient(false);
-    pushToast?.('Cliente creado y seleccionado', 'success');
+    pushToast?.(t('projects.clienteCreadoYSeleccionado', 'Cliente creado y seleccionado'), 'success');
   };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" style={{ maxWidth: 560 }} onClick={(event) => event.stopPropagation()}>
-        <div className="modal-head"><h3>Nuevo proyecto</h3><Button variant="ghost" iconOnly icon="x" onClick={onClose} /></div>
+        <div className="modal-head"><h3>{t('projects.nuevoProyecto', 'Nuevo proyecto')}</h3><Button variant="ghost" iconOnly icon="x" onClick={onClose} /></div>
         <form onSubmit={submit}>
           <div className="modal-body">
-            <div className="field" style={{ marginBottom: 12 }}><label>Nombre del proyecto *</label><input autoFocus value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Ej. Cocina Casa Pérez" /></div>
+            <div className="field" style={{ marginBottom: 12 }}><label>{t('projects.nombreDelProyecto', 'Nombre del proyecto *')}</label><input autoFocus value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder={t('projects.ejCocinaCasaPerez', 'Ej. Cocina Casa Pérez')} /></div>
             <div className="field-row" style={{ alignItems: 'flex-end' }}>
-              <div className="field" style={{ flex: 1 }}><label>Cliente *</label><Autocomplete value={form.clientId} onChange={(id) => setForm((current) => ({ ...current, clientId: id == null ? '' : String(id) }))} options={availableClients.map((client) => ({ id: client.id, name: client.name }))} placeholder="Buscar cliente…" emptyText="Sin clientes" aria-label="Cliente" /></div>
-              <Button type="button" size="sm" icon="plus" onClick={() => setCreatingClient((current) => !current)}>{creatingClient ? 'Cerrar' : 'Crear cliente'}</Button>
+              <div className="field" style={{ flex: 1 }}><label>{t('projects.cliente', 'Cliente *')}</label><Autocomplete value={form.clientId} onChange={(id) => setForm((current) => ({ ...current, clientId: id == null ? '' : String(id) }))} options={availableClients.map((client) => ({ id: client.id, name: client.name }))} placeholder={t('projects.buscarCliente', 'Buscar cliente…')} emptyText={t('projects.sinClientes', 'Sin clientes')} aria-label={t('common.client', 'Cliente')} /></div>
+              <Button type="button" size="sm" icon="plus" onClick={() => setCreatingClient((current) => !current)}>{creatingClient ? t('common.close', 'Cerrar') : t('projects.crearCliente', 'Crear cliente')}</Button>
             </div>
             {creatingClient && <CreateClientInline onCreated={handleClientCreated} onCancel={() => setCreatingClient(false)} pushToast={pushToast} />}
-            <div className="cfg-hint" style={{ marginTop: 10 }}>Después podrás agregar materiales y crear una o varias cotizaciones desde este proyecto.</div>
+            <div className="cfg-hint" style={{ marginTop: 10 }}>{t('projects.despuesPodrasAgregarMaterialesYCrear', 'Después podrás agregar materiales y crear una o varias cotizaciones desde este proyecto.')}</div>
           </div>
-          <div className="modal-foot"><Button type="button" onClick={onClose}>Cancelar</Button><Button variant="accent" type="submit" disabled={busy || creatingClient}>Crear proyecto</Button></div>
+          <div className="modal-foot"><Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button><Button variant="accent" type="submit" disabled={busy || creatingClient}>{t('projects.crearProyecto', 'Crear proyecto')}</Button></div>
         </form>
       </div>
     </div>
@@ -701,8 +604,9 @@ function CreateProjectModal({ clients, onDone, onClose, pushToast }) {
  * membrete de las cotizaciones copiadas.
  */
 function DuplicateProjectModal({ project, clients, onDone, onClose, pushToast }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState({
-    name: `Copia de ${project.name}`,
+    name: t('projects.copiaDe', 'Copia de {{name}}', { name: project.name }),
     clientId: project.clientId != null ? String(project.clientId) : '',
   });
   const [resumen, setResumen] = useState(null);
@@ -723,13 +627,13 @@ function DuplicateProjectModal({ project, clients, onDone, onClose, pushToast })
   const submit = async (event) => {
     event.preventDefault();
     if (!form.name.trim() || !form.clientId) {
-      pushToast?.('Indica el nombre del proyecto y el cliente', 'danger');
+      pushToast?.(t('projects.indicaElNombreDelProyectoY', 'Indica el nombre del proyecto y el cliente'), 'danger');
       return;
     }
     setBusy(true);
     try {
       const copia = await duplicateProject(project.id, { name: form.name.trim(), clientId: Number(form.clientId) });
-      pushToast?.(`Proyecto duplicado como ${copia.code}`, 'success');
+      pushToast?.(t('projects.proyectoDuplicadoComo', 'Proyecto duplicado como {{code}}', { code: copia.code }), 'success');
       onDone(copia);
     } catch (error) { pushToast?.(error.message, 'danger'); }
     finally { setBusy(false); }
@@ -743,45 +647,45 @@ function DuplicateProjectModal({ project, clients, onDone, onClose, pushToast })
       <div className="modal" style={{ maxWidth: 560 }} onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <h3>Duplicar proyecto</h3>
-            <div className="body-small muted">A partir de {project.code} · {project.name}</div>
+            <h3>{t('projects.duplicarProyecto', 'Duplicar proyecto')}</h3>
+            <div className="body-small muted">{t('projects.aPartirDe', 'A partir de')} {project.code} · {project.name}</div>
           </div>
           <Button variant="ghost" iconOnly icon="x" onClick={onClose} />
         </div>
         <form onSubmit={submit}>
           <div className="modal-body">
             <div className="field" style={{ marginBottom: 12 }}>
-              <label>Nombre del proyecto *</label>
+              <label>{t('projects.nombreDelProyecto', 'Nombre del proyecto *')}</label>
               <input autoFocus value={form.name}
                 onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
             </div>
             <div className="field" style={{ marginBottom: 12 }}>
-              <label>Cliente *</label>
+              <label>{t('projects.cliente', 'Cliente *')}</label>
               <Autocomplete
                 value={form.clientId}
                 onChange={(id) => setForm((current) => ({ ...current, clientId: id == null ? '' : String(id) }))}
                 options={clients.map((client) => ({ id: client.id, name: client.name }))}
-                placeholder="Buscar cliente…"
-                emptyText="Sin clientes que coincidan"
+                placeholder={t('projects.buscarCliente', 'Buscar cliente…')}
+                emptyText={t('projects.sinClientesQueCoincidan', 'Sin clientes que coincidan')}
                 allowClear={false}
-                aria-label="Cliente del proyecto duplicado"
+                aria-label={t('projects.clienteDelProyectoDuplicado', 'Cliente del proyecto duplicado')}
               />
             </div>
 
             <div className="cfg-hint">
-              Se copian{' '}
+              {t('projects.seCopian', 'Se copian')}{' '}
               {resumen
-                ? `${resumen.carpetas} ${resumen.carpetas === 1 ? 'carpeta' : 'carpetas'} y ${resumen.materiales} ${resumen.materiales === 1 ? 'material' : 'materiales'}`
-                : 'las carpetas y materiales'}
-              {cotizaciones > 0 && `, y ${cotizaciones} ${cotizaciones === 1 ? 'cotización' : 'cotizaciones'} con número nuevo`}.
-              {' '}No se copian los cargos, consumos, facturas ni pagos del original.
-              {clienteCambia && ' Las cotizaciones copiadas quedarán a nombre del cliente nuevo.'}
+                ? `${t('projects.dup.folders', '{{count}} carpetas', { count: resumen.carpetas })} ${t('projects.dup.and', 'y')} ${t('projects.dup.materials', '{{count}} materiales', { count: resumen.materiales })}`
+                : t('projects.lasCarpetasYMateriales', 'las carpetas y materiales')}
+              {cotizaciones > 0 && t('projects.dup.quotes', ', y {{count}} cotizaciones con número nuevo', { count: cotizaciones })}.
+              {' '}{t('projects.noSeCopianLosCargosConsumos', 'No se copian los cargos, consumos, facturas ni pagos del original.')}
+              {clienteCambia && ` ${t('projects.lasCotizacionesCopiadasQuedaranANombre', 'Las cotizaciones copiadas quedarán a nombre del cliente nuevo.')}`}
             </div>
           </div>
           <div className="modal-foot">
-            <Button type="button" onClick={onClose} disabled={busy}>Cancelar</Button>
+            <Button type="button" onClick={onClose} disabled={busy}>{t('common.cancel', 'Cancelar')}</Button>
             <Button variant="accent" icon="copy" type="submit" disabled={busy}>
-              {busy ? 'Duplicando…' : 'Duplicar proyecto'}
+              {busy ? t('projects.duplicando', 'Duplicando…') : t('projects.duplicarProyecto', 'Duplicar proyecto')}
             </Button>
           </div>
         </form>
@@ -814,7 +718,7 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
   const projectedMarginTotal = Number(project.projectedMargin || 0);
   const marginPctTotal = Number(project.marginPct || 0);
   const executedNotInvoicedTotal = Math.max(executedTotal - invoicedTotal, 0);
-  const totalSpinner = <span className="material-total-spinner" role="status" aria-label="Calculando materiales" />;
+  const totalSpinner = <span className="material-total-spinner" role="status" aria-label={t('projects.calculandoMateriales', 'Calculando materiales')} />;
   const overrun = !materialsLoading && marginTotal < 0;
 
   const removeCost = async (costId) => {
@@ -915,7 +819,7 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
             <StatCard icon="cash" tone="ter"
               label={t('projects.executed', 'Ejecutado')} value={materialsLoading ? totalSpinner : Q(executedTotal)}
               foot={materialsLoading
-                ? <span className="muted">Calculando materiales…</span>
+                ? <span className="muted">{t('projects.calculandoMateriales2', 'Calculando materiales…')}</span>
                 : executedNotInvoicedTotal > 0
                   ? <span style={{ color: 'var(--danger)' }}>
                       {Q(executedNotInvoicedTotal)} {t('projects.notInvoiced', 'sin facturar')}
@@ -928,14 +832,14 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
               label={t('projects.margin', 'Margen')} value={materialsLoading ? totalSpinner : Q(marginTotal)}
               valueColor={overrun ? 'var(--danger)' : 'var(--success)'}
               foot={materialsLoading
-                ? <span className="muted">Calculando materiales…</span>
+                ? <span className="muted">{t('projects.calculandoMateriales2', 'Calculando materiales…')}</span>
                 : `${marginPctTotal.toFixed(1)} % · ${t('projects.projected', 'proyectado')} ${Q(projectedMarginTotal)}`} />
             <StatCard icon="receipt" tone="pri"
-              label={t('projects.invoiced', 'Facturado')} value={Q(project.invoiced)}
-              foot={`${t('projects.pendingToInvoice', 'Por facturar')}: ${Q(project.pendingToInvoice)}`} />
+              label={t('projects.invoicedCol', 'Facturado')} value={Q(project.invoiced)}
+              foot={`${t('projects.toInvoice', 'Por facturar')}: ${Q(project.pendingToInvoice)}`} />
             <StatCard icon="card" tone="err"
               label={t('projects.collected', 'Cobrado')} value={Q(project.collected)}
-              foot={`${t('projects.pendingToCollect', 'Por cobrar')}: ${Q(project.pendingToCollect)}`} />
+              foot={`${t('projects.toCollect', 'Por cobrar')}: ${Q(project.pendingToCollect)}`} />
           </div>
 
           {/* Va después de las tarjetas y antes del detalle: resume en un solo
@@ -974,7 +878,7 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
                 render: (q) => <span className="num">{Q(q.operatingCost)}</span> },
               { key: 'profitAmount', header: t('projects.profit', 'Ganancia'), align: 'right',
                 render: (q) => <span className="num" style={{ color: 'var(--success)' }}>{Q(q.profitAmount)}</span> },
-              { key: 'subtotal', header: t('quotes.subtotalNoIva', 'Subtotal'), align: 'right', sortable: true, hideOnTablet: true, card: 'hide',
+              { key: 'subtotal', header: t('projects.subtotal', 'Subtotal'), align: 'right', sortable: true, hideOnTablet: true, card: 'hide',
                 render: (q) => <span className="num">{Q(q.subtotal)}</span> },
               { key: 'tax', header: t('common.iva', 'IVA'), align: 'right', hideOnTablet: true, card: 'hide',
                 render: (q) => <span className="num muted">{Q(q.tax)}</span> },
@@ -997,11 +901,11 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
 
           {/* Gastos derivados: por cada cotización, materiales + cargos. */}
           <DataTable
-            title={t('projects.operatingCosts', 'Costos operativos')}
+            title={t('projects.operatingCostsFull', 'Costos operativos')}
             columns={[
               { key: 'quote', header: t('projects.quote', 'Cotización'), card: 'badge',
                 render: (r) => r.quoteDoc ? <span className="badge-m3 info">{r.quoteDoc}</span> : '' },
-              { key: 'concept', header: t('common.description', 'Concepto'), card: 'title',
+              { key: 'concept', header: t('projects.concept', 'Concepto'), card: 'title',
                 render: (r) => r.kind === 'materials'
                   ? <span className="badge-m3"><Icon name="box" size={13} /> {t('quotes.materials', 'Materiales')}</span>
                   : <span>{r.description}{r.category ? <span className="muted"> · {r.category}</span> : ''}</span> },
@@ -1066,12 +970,12 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
         <div className="drawer-foot">
           <Button onClick={onClose}>{t('common.close', 'Cerrar')}</Button>
           <Button icon="receipt" onClick={() => setQuoteBuilder(true)}>
-            Nueva cotización
+            {t('projects.nuevaCotizacion', 'Nueva cotización')}
           </Button>
           {/* Sin condición de estado: un proyecto cerrado es justo el que más
               sirve de plantilla. */}
           <Button icon="copy" onClick={() => setDuplicateModal(true)}>
-            Duplicar
+            {t('projects.duplicar', 'Duplicar')}
           </Button>
           {project.status === 'draft' && (
             <>
@@ -1090,7 +994,7 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
               </Button>
               {canInvoice && (
                 <Button icon="receipt" onClick={() => setInvoiceModal(true)}>
-                  {t('projects.invoice', 'Facturar')}
+                  {t('projects.invoiceShort', 'Facturar')}
                 </Button>
               )}
               <Button icon="check" variant="accent" onClick={closeProject}>
@@ -1111,7 +1015,7 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
         )}
 
         {invoiceModal && (
-          <InvoiceModal project={project} pushToast={pushToast}
+          <ProjectInvoiceModal project={project} pushToast={pushToast}
             onDone={() => { setInvoiceModal(false); onChanged(); }}
             onClose={() => setInvoiceModal(false)} />
         )}
@@ -1206,10 +1110,10 @@ export default function Projects({ pushToast }) {
 
   const columns = [
     { key: 'code', header: t('projects.code', 'Código'), mono: true, sortable: true, width: 110, card: 'subtitle', hideOnTablet: true },
-    { key: 'name', header: t('common.name', 'Proyecto'), sortable: true, card: 'title' },
+    { key: 'name', header: t('common.project', 'Proyecto'), sortable: true, card: 'title' },
     { key: 'clientName', header: t('common.client', 'Cliente'), sortable: true,
       render: (p) => p.clientName || '—' },
-    { key: 'quoteCount', header: t('projects.quotes', 'Cotizaciones'), align: 'center', sortable: true, hideOnTablet: true, hideOnLaptop: true,
+    { key: 'quoteCount', header: t('projects.quotesShort', 'Cotizaciones'), align: 'center', sortable: true, hideOnTablet: true, hideOnLaptop: true,
       render: (p) => Number(p.quoteCount || 0) > 0
         ? <span className="badge-m3 info">{p.quoteCount}</span>
         : <span className="muted">—</span> },
@@ -1239,7 +1143,7 @@ export default function Projects({ pushToast }) {
             {t('projects.subtitle', 'Entidad central: materiales, cotizaciones, compras y rentabilidad por trabajo.')}
           </div>
         </div>
-        <div className="page-head-actions"><Button icon="plus" variant="accent" onClick={() => setShowCreate(true)}>Nuevo proyecto</Button></div>
+        <div className="page-head-actions"><Button icon="plus" variant="accent" onClick={() => setShowCreate(true)}>{t('projects.nuevoProyecto', 'Nuevo proyecto')}</Button></div>
       </div>
 
       <div className="stat-grid">
@@ -1251,7 +1155,7 @@ export default function Projects({ pushToast }) {
         <StatCard icon="cash" tone="sec"
           label={t('projects.executed', 'Ejecutado')} value={Q(totals.executed)} />
         <StatCard icon="chart" tone="err"
-          label={t('projects.margin', 'Margen acumulado')} value={Q(totals.margin)}
+          label={t('projects.accumulatedMargin', 'Margen acumulado')} value={Q(totals.margin)}
           valueColor={totals.margin < 0 ? 'var(--danger)' : 'var(--success)'} />
       </div>
 
@@ -1271,7 +1175,7 @@ export default function Projects({ pushToast }) {
           ))}
         </div>
         <div className="grow" />
-        <span className="muted mono" style={{ fontSize: 11 }}>{filtered.length} resultados</span>
+        <span className="muted mono" style={{ fontSize: 11 }}>{filtered.length} {t('projects.resultados', 'resultados')}</span>
       </div>
 
       <DataTable
@@ -1282,7 +1186,7 @@ export default function Projects({ pushToast }) {
         pageSize={12}
         onRowClick={open}
         onRefresh={reload}
-        empty={t('projects.empty', 'Sin proyectos. Crea el primero para organizar materiales y cotizaciones.')}
+        empty={t('projects.emptyHint', 'Sin proyectos. Crea el primero para organizar materiales y cotizaciones.')}
         emptyIcon="box"
       />
 

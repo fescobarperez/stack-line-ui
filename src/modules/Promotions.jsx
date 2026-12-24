@@ -1,5 +1,6 @@
 // Stackline — Promotions / Motor de Promociones
 import React, { useState, useMemo } from 'react';
+import SlideIndicator from '../components/SlideIndicator.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import { useTranslation } from 'react-i18next';
@@ -8,8 +9,14 @@ import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import { usePromotions } from '../hooks/useMarketing.js';
+import { useBranches } from '../hooks/useMasters.js';
+import { useCategories } from '../hooks/useCatalog.js';
+import { categoriasEnArbol } from '../lib/categorias.js';
 import { createPromotion, updatePromotion } from '../api/marketing.js';
 import { fechaISO } from '../lib/fechas.js';
+import { usosDelMes, variacion } from '../lib/indicadores.js';
+import { pctTexto } from '../lib/margen.js';
+import i18n from 'i18next';
 
 const Q   = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const Qs  = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 0,  maximumFractionDigits: 0  })}`;
@@ -17,21 +24,27 @@ const pct = (n) => `${n}%`;
 
 // ── Tipos de promoción ─────────────────────────────────────────────────────
 const PROMO_TYPES = [
-  { id: 'pct_desc',   label: '% Descuento',             icon: 'tag',      desc: 'Porcentaje sobre el precio original' },
-  { id: 'monto_fijo', label: 'Descuento fijo (Q)',       icon: 'cash',     desc: 'Monto fijo en quetzales' },
-  { id: 'nxm',        label: 'NxM (2x1, 3x2…)',         icon: 'box',      desc: 'Compra N unidades, lleva M' },
-  { id: 'precio_esp', label: 'Precio especial',          icon: 'tag',      desc: 'Precio fijo para el producto' },
-  { id: 'combo',      label: 'Combo / Bundle',           icon: 'receipt',  desc: 'Descuento al comprar productos juntos' },
-  { id: 'min_compra', label: 'Por monto mínimo',         icon: 'chart',    desc: 'Descuento si el ticket supera X quetzales' },
+  { id: 'pct_desc',   get label() { return i18n.t('promotions.descuento', '% Descuento'); },             icon: 'tag',      get desc() { return i18n.t('promotions.porcentajeSobreElPrecioOriginal', 'Porcentaje sobre el precio original'); } },
+  { id: 'monto_fijo', get label() { return i18n.t('promotions.fixedDiscountLabel', 'Descuento fijo (Q)'); },       icon: 'cash',     get desc() { return i18n.t('promotions.montoFijoEnQuetzales', 'Monto fijo en quetzales'); } },
+  { id: 'nxm',        get label() { return i18n.t('promotions.nxm2x13x2', 'NxM (2x1, 3x2…)'); },         icon: 'box',      get desc() { return i18n.t('promotions.compraNUnidadesLlevaM', 'Compra N unidades, lleva M'); } },
+  { id: 'precio_esp', get label() { return i18n.t('promotions.precioEspecial', 'Precio especial'); },          icon: 'tag',      get desc() { return i18n.t('promotions.precioFijoParaElProducto', 'Precio fijo para el producto'); } },
+  { id: 'combo',      label: 'Combo / Bundle',           icon: 'receipt',  get desc() { return i18n.t('promotions.descuentoAlComprarProductosJuntos', 'Descuento al comprar productos juntos'); } },
+  { id: 'min_compra', get label() { return i18n.t('promotions.porMontoMinimo', 'Por monto mínimo'); },         icon: 'chart',    get desc() { return i18n.t('promotions.descuentoSiElTicketSuperaX', 'Descuento si el ticket supera X quetzales'); } },
 ];
 
 const TYPE_MAP = Object.fromEntries(PROMO_TYPES.map(t => [t.id, t]));
 
 // ── Condiciones aplicables ─────────────────────────────────────────────────
 const DIAS_SEMANA = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+/** Nombre corto del día (0 = lunes) en el idioma activo. */
+const nombreDia = (d) => i18n.t(`agenda.weekdaysShort.${d + 1}`, DIAS_SEMANA[d]);
 const CLIENT_TYPES = ['Todos', 'Consumidor final', 'Minorista', 'Mayorista', 'Exento'];
-const BRANCHES_OPT = ['Todas', 'Zona 10', 'Zona 1', 'Zona 15', 'Mixco', 'Escuintla'];
-const CATEGORIES   = ['Abarrotes', 'Bebidas', 'Lácteos', 'Limpieza', 'Higiene', 'Snacks', 'Panadería', 'Congelados'];
+/** El tipo de cliente y la sucursal se guardan como texto; aquí solo cambia cómo se muestran. */
+const CLAVE_VALOR = {
+  'Todos': 'common.all', 'Todas': 'promotions.allBranches', 'Consumidor final': 'promotions.typeFinal',
+  'Minorista': 'promotions.typeRetail', 'Mayorista': 'promotions.typeWholesale', 'Exento': 'promotions.typeExempt',
+};
+const nombreValor = (v) => (CLAVE_VALOR[v] ? i18n.t(CLAVE_VALOR[v], v) : v);
 
 // Datos reales del backend vía usePromotions. Helpers de fecha para el wizard.
 const TODAY = new Date();
@@ -39,10 +52,10 @@ const fmtDate = (d) => fechaISO(d);
 const addDays = (d, n) => { const r = new Date(d); r.setDate(r.getDate()+n); return r; };
 
 const STATUS_CFG = {
-  active:    { label:'Activa',     pill:'success',  dot:true },
-  scheduled: { label:'Programada', pill:'info',     dot:true },
-  paused:    { label:'Pausada',    pill:'warning',  dot:true },
-  expired:   { label:'Expirada',   pill:'neutral',  dot:false },
+  active:    { get label() { return i18n.t('promotions.activa', 'Activa'); },     pill:'success',  dot:true },
+  scheduled: { get label() { return i18n.t('promotions.programada', 'Programada'); }, pill:'info',     dot:true },
+  paused:    { get label() { return i18n.t('promotions.pausada', 'Pausada'); },    pill:'warning',  dot:true },
+  expired:   { get label() { return i18n.t('promotions.expirada', 'Expirada'); },   pill:'neutral',  dot:false },
 };
 
 function PromoTypeBadge({ type }) {
@@ -78,6 +91,9 @@ const NEW_DEFAULTS = {
 export default function Promotions({ pushToast }) {
   const { t } = useTranslation();
   const { items: PROMOS, reload } = usePromotions();
+  // Se guardan por nombre, que es como las compara el motor de promociones.
+  const { items: branches } = useBranches();
+  const categorias = categoriasEnArbol(useCategories());
   const [tab,      setTab]      = useState('activas');
   const [selPromo, setSelPromo] = useState(null);
   const [showNew,  setShowNew]  = useState(false);
@@ -99,7 +115,9 @@ export default function Promotions({ pushToast }) {
     totalUses:    PROMOS.reduce((s,p) => s + p.uses, 0),
     totalSavings: PROMOS.reduce((s,p) => s + p.savings, 0),
     avgSaving:    PROMOS.filter(p=>p.uses>0).reduce((s,p)=>s+p.savings/p.uses,0) / Math.max(1, PROMOS.filter(p=>p.uses>0).length),
-  }), []);
+  }), [PROMOS]);
+  const usosMes = usosDelMes(PROMOS);
+  const varUsos = usosMes && variacion(usosMes.mes, usosMes.anterior);
 
   const tabPromos = {
     activas:    [...activePromos, ...pausedPromos],
@@ -126,7 +144,7 @@ export default function Promotions({ pushToast }) {
     ) },
     { key: 'conditions', header: t('promotions.conditions', 'Condiciones'), hideOnTablet: true, card: 'hide', render: (p) => (
       <div className="sku">
-        <div>{p.clientType !== 'Todos' ? p.clientType : t('promotions.allClients', 'Todos los clientes')}</div>
+        <div>{p.clientType !== 'Todos' ? nombreValor(p.clientType) : t('promotions.allClients', 'Todos los clientes')}</div>
         <div>{p.branches}</div>
         {p.minCompra > 0 && <div>{t('promotions.min', 'Min.')} {Q(p.minCompra)}</div>}
         {p.horaInicio && <div>{p.horaInicio}–{p.horaFin}</div>}
@@ -162,25 +180,27 @@ export default function Promotions({ pushToast }) {
   });
 
   const handleSave = async () => {
-    if (!form.name.trim()) { pushToast && pushToast('Ingresa el nombre de la promoción', 'danger'); return; }
+    if (!form.name.trim()) { pushToast && pushToast(t('promotions.ingresaElNombreDeLaPromocion', 'Ingresa el nombre de la promoción'), 'danger'); return; }
     try {
       await createPromotion(toPayload(form));
-      pushToast && pushToast(`Promoción "${form.name}" creada`, 'success');
+      pushToast && pushToast(t('promotions.promocionCreada', 'Promoción "{{name}}" creada', { name: form.name }), 'success');
       setShowNew(false);
       setForm(NEW_DEFAULTS);
       setStep(1);
       reload();
-    } catch (err) { pushToast && pushToast('No se pudo crear la promoción: ' + err.message, 'danger'); }
+    } catch (err) { pushToast && pushToast(t('promotions.noSePudoCrearLaPromocion', 'No se pudo crear la promoción:') + ' ' + err.message, 'danger'); }
   };
 
   const handleToggle = async (promo) => {
     const nextStatus = promo.status === 'active' ? 'paused' : 'active';
     try {
       await updatePromotion(promo.backendId, { ...toPayload(promo), status: nextStatus });
-      pushToast && pushToast(`Promoción ${nextStatus === 'active' ? 'activada' : 'pausada'}`, 'success');
+      pushToast && pushToast(nextStatus === 'active'
+        ? t('promotions.activated', 'Promoción activada')
+        : t('promotions.pausedDone', 'Promoción pausada'), 'success');
       setSelPromo(null);
       reload();
-    } catch (err) { pushToast && pushToast('No se pudo actualizar la promoción: ' + err.message, 'danger'); }
+    } catch (err) { pushToast && pushToast(t('promotions.noSePudoActualizarLaPromocion', 'No se pudo actualizar la promoción:') + ' ' + err.message, 'danger'); }
   };
 
   return (
@@ -212,8 +232,9 @@ export default function Promotions({ pushToast }) {
         <StatCard
           icon="receipt" tone="ter"
           label={t('promotions.totalUsesMonth', 'Usos totales (mes)')}
-          value={summary.totalUses.toLocaleString('es-GT')}
-          trend={{ dir: 'up', label: <>12% {t('promotions.vsPrevMonth', 'vs mes anterior')}</> }}
+          value={usosMes ? usosMes.mes.toLocaleString('es-GT') : '—'}
+          trend={varUsos == null ? null : { dir: varUsos >= 0 ? 'up' : 'down', label: <>{varUsos > 0 ? '+' : ''}{pctTexto(varUsos)} {t('promotions.vsSameDaysPrevMonth', 'vs. los mismos días del mes anterior')}</> }}
+          foot={varUsos == null ? t('promotions.usesAllTime', '{{n}} en total', { n: summary.totalUses.toLocaleString('es-GT') }) : null}
         />
         <StatCard
           icon="cash" tone="sec"
@@ -241,6 +262,7 @@ export default function Promotions({ pushToast }) {
             onClick={() => setTab(tab_item.id)}>{tab_item.label}
           </button>
         ))}
+        <SlideIndicator />
       </div>
 
       {/* Buscador */}
@@ -332,7 +354,7 @@ export default function Promotions({ pushToast }) {
                           <Icon name={t_item.icon} size={11} style={{marginRight:5, color:'var(--muted)'}}/>
                           {t_item.label}
                         </span>
-                        <span className="mono">{totalUses} {t('promotions.uses', 'usos')} · {Q(totalSav)}</span>
+                        <span className="mono">{totalUses} {t('promotions.usesUnit', 'usos')} · {Q(totalSav)}</span>
                       </div>
                       <div className="bar"><div style={{width:`${barW}%`}}/></div>
                     </div>
@@ -383,8 +405,8 @@ export default function Promotions({ pushToast }) {
                 {[
                   [t('promotions.appliesTo', 'Aplica a'),       selPromo.category || (selPromo.product ? selPromo.product : t('promotions.entireCart', 'Todo el carrito'))],
                   [t('promotions.clientType', 'Tipo de cliente'),selPromo.clientType],
-                  [t('common.branch', 'Sucursales'),     selPromo.branches],
-                  [t('promotions.validDays', 'Días válidos'),   selPromo.dias.map(d => DIAS_SEMANA[d]).join(', ')],
+                  [t('promotions.branches', 'Sucursales'),     selPromo.branches],
+                  [t('promotions.validDays', 'Días válidos'),   selPromo.dias.map(nombreDia).join(', ')],
                   [t('promotions.schedule', 'Horario'),        selPromo.horaInicio ? `${selPromo.horaInicio} – ${selPromo.horaFin}` : t('promotions.allDay', 'Todo el día')],
                   [t('promotions.validity', 'Vigencia'),       `${selPromo.dateStart} → ${selPromo.dateEnd}`],
                 ].map(([l,v]) => (
@@ -485,14 +507,14 @@ export default function Promotions({ pushToast }) {
                     {form.type === 'pct_desc' && (
                       <div className="field">
                         <label className="field-label">{t('promotions.discountPct', 'Porcentaje de descuento (%)')}</label>
-                        <input className="field-input mono" type="number" placeholder="Ej. 10"
+                        <input className="field-input mono" type="number" placeholder={t('promotions.ej10', 'Ej. 10')}
                           value={form.value} onChange={e => setF('value', e.target.value)}/>
                       </div>
                     )}
                     {form.type === 'monto_fijo' && (
                       <div className="field">
                         <label className="field-label">{t('promotions.discountAmount', 'Monto de descuento (Q)')}</label>
-                        <input className="field-input mono" type="number" placeholder="Ej. 25.00"
+                        <input className="field-input mono" type="number" placeholder={t('promotions.ej2500', 'Ej. 25.00')}
                           value={form.value} onChange={e => setF('value', e.target.value)}/>
                       </div>
                     )}
@@ -513,14 +535,14 @@ export default function Promotions({ pushToast }) {
                     {form.type === 'precio_esp' && (
                       <div className="field">
                         <label className="field-label">{t('promotions.specialPriceLabel', 'Precio especial (Q)')}</label>
-                        <input className="field-input mono" type="number" placeholder="Ej. 32.00"
+                        <input className="field-input mono" type="number" placeholder={t('promotions.ej3200', 'Ej. 32.00')}
                           value={form.value} onChange={e => setF('value', e.target.value)}/>
                       </div>
                     )}
                     {form.type === 'combo' && (
                       <div className="field">
                         <label className="field-label">{t('promotions.comboDiscountPct', '% de descuento en combo')}</label>
-                        <input className="field-input mono" type="number" placeholder="Ej. 15"
+                        <input className="field-input mono" type="number" placeholder={t('promotions.ej15', 'Ej. 15')}
                           value={form.value} onChange={e => setF('value', e.target.value)}/>
                       </div>
                     )}
@@ -550,7 +572,7 @@ export default function Promotions({ pushToast }) {
                     <div className="field">
                       <label className="field-label">{t('promotions.productCategory', 'Categoría de producto')}</label>
                       <Autocomplete value={form.category} onChange={(id) => setF('category', id == null ? '' : String(id))}
-                        options={CATEGORIES.map((c) => ({ id: c, name: c }))}
+                        options={categorias.map((c) => ({ id: c.name, name: c.ruta }))}
                         placeholder={t('promotions.allCategories', 'Todas las categorías')}
                         emptyText={t('common.noResults', 'Sin coincidencias')}
                         aria-label={t('common.category', 'Categoría')} />
@@ -558,18 +580,18 @@ export default function Promotions({ pushToast }) {
                     <div className="field">
                       <label className="field-label">{t('promotions.clientType', 'Tipo de cliente')}</label>
                       <Autocomplete value={form.clientType} onChange={(id) => setF('clientType', id == null ? '' : String(id))}
-                        options={CLIENT_TYPES.map((c) => ({ id: c, name: c }))}
-                        allowClear={false} emptyText="Sin tipos" aria-label="Tipo de cliente" />
+                        options={CLIENT_TYPES.map((c) => ({ id: c, name: nombreValor(c) }))}
+                        allowClear={false} emptyText={t('promotions.sinTipos', 'Sin tipos')} aria-label={t('promotions.clientType', 'Tipo de cliente')} />
                     </div>
                     <div className="field">
-                      <label className="field-label">{t('common.branch', 'Sucursales')}</label>
+                      <label className="field-label">{t('promotions.branches', 'Sucursales')}</label>
                       <Autocomplete value={form.branches} onChange={(id) => setF('branches', id == null ? '' : String(id))}
-                        options={BRANCHES_OPT.map((b) => ({ id: b, name: b }))}
-                        allowClear={false} emptyText="Sin sucursales" aria-label="Sucursales" />
+                        options={['Todas', ...branches.filter((b) => b.status === 'active').map((b) => b.name)].map((b) => ({ id: b, name: nombreValor(b) }))}
+                        allowClear={false} emptyText={t('common.noBranches', 'Sin sucursales')} aria-label={t('promotions.sucursales', 'Sucursales')} />
                     </div>
                     <div className="field">
                       <label className="field-label">{t('promotions.specificProduct', 'Producto específico (opcional)')}</label>
-                      <input className="field-input" placeholder="Ej. Coca-Cola 600ml"
+                      <input className="field-input" placeholder={t('promotions.ejCocaCola600ml', 'Ej. Coca-Cola 600ml')}
                         value={form.product} onChange={e => setF('product', e.target.value)}/>
                     </div>
                     <div className="field span-2">

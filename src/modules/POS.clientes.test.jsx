@@ -6,7 +6,7 @@ import i18n from 'i18next';
 
 // POS → Cliente de la venta: primero los registrados; si no está, un
 // formulario corto, y el cliente se registra al emitir la venta.
-vi.mock('../api/partners.js', () => ({ listClients: vi.fn(), createClient: vi.fn() }));
+vi.mock('../api/partners.js', () => ({ listClients: vi.fn(), createClient: vi.fn(), listSuppliers: vi.fn() }));
 vi.mock('../api/fel.js', () => ({ consultarReceptor: vi.fn() }));
 
 import { listClients, createClient } from '../api/partners.js';
