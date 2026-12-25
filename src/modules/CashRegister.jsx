@@ -8,6 +8,7 @@ import Icon from '../components/Icon.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useCashRegisters, useCashPoints, usePendingRegisters } from '../hooks/useOperations.js';
 import { useBranches } from '../hooks/useMasters.js';
 import { openCashRegister, closeCashRegister, getCashRegisterDetail } from '../api/pos.js';
@@ -393,7 +394,7 @@ function CajaCard({ register, onClose, onOpenDetail }) {
             {register.cashier} · {t('cash.since', 'desde')} {register.openedAt.split(' ')[1] || register.openedAt}
           </div>
         </div>
-        <span className="badge-m3 success">{t('cash.openState', 'Abierta')}{elapsed ? ` · ${elapsed}` : ''}</span>
+        <StatusBadge tone="success">{t('cash.openState', 'Abierta')}{elapsed ? ` · ${elapsed}` : ''}</StatusBadge>
       </div>
       <div className="caja-card-cifras">
         <div>

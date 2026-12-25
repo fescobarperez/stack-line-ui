@@ -14,6 +14,7 @@ import Button from './Button.jsx';
 import Autocomplete from './Autocomplete.jsx';
 import QuickRawMaterial from './QuickRawMaterial.jsx';
 import { listProducts } from '../api/catalog.js';
+import { todasLasPaginas } from '../api/pages.js';
 import { createTemplate, updateTemplate, calculateTemplate } from '../api/templates.js';
 import {
   emptyTemplate, toForm, toPayload, validateTemplate, whenOptions, slug, defaultParams, paramsPayload,
@@ -21,7 +22,6 @@ import {
 } from '../lib/templates.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const contenido = (rows) => (Array.isArray(rows) ? rows : rows?.content ?? []);
 
 export default function TemplateEditor({ template, pushToast, onClose, onSaved }) {
   const { t } = useTranslation();
@@ -35,10 +35,10 @@ export default function TemplateEditor({ template, pushToast, onClose, onSaved }
 
   // La materia prima se vuelve a pedir al crear una nueva: así el catálogo del
   // editor es el del servidor y no una lista armada a mano.
-  const cargarMaterias = () => listProducts({ itemType: 'raw_material', size: 500 })
-    .then((r) => setMaterias(contenido(r))).catch(() => {});
+  const cargarMaterias = () => todasLasPaginas(listProducts, { itemType: 'raw_material' })
+    .then(setMaterias).catch(() => {});
   useEffect(() => {
-    listProducts({ itemType: 'sellable', size: 500 }).then((r) => setVendibles(contenido(r))).catch(() => {});
+    todasLasPaginas(listProducts, { itemType: 'sellable' }).then(setVendibles).catch(() => {});
     cargarMaterias();
   }, []);
 

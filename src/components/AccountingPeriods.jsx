@@ -8,6 +8,7 @@ import Button from './Button.jsx';
 import ClosePeriodDialog from './ClosePeriodDialog.jsx';
 import DatePicker from './DatePicker.jsx';
 import Icon from './Icon.jsx';
+import StatusBadge from './StatusBadge.jsx';
 import { createPeriod, reopenPeriod } from '../api/accounting.js';
 import { fechaISO } from '../lib/fechas.js';
 import { fechaDia, siguientePeriodo } from '../lib/periods.js';
@@ -53,9 +54,9 @@ export default function AccountingPeriods({ periods, accounts, creating, onCreat
                 </td>
                 <td data-label={t('common.status', 'Estado')}>
                   <div className="period-cell">
-                    <span className={`badge-m3 ${TONO[p.status] ?? 'neutral'}`}>
+                    <StatusBadge tone={TONO[p.status] ?? 'neutral'}>
                       {p.status === 'open' ? t('accounting.open', 'Abierto') : t('accounting.closed', 'Cerrado')}
-                    </span>
+                    </StatusBadge>
                     {rastro(p) && <span className="body-small">{rastro(p)}</span>}
                   </div>
                 </td>

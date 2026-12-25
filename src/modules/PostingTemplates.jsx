@@ -11,6 +11,7 @@ import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
 import JournalTemplateEditor from '../components/JournalTemplateEditor.jsx';
 import PostingRulesTable from '../components/PostingRulesTable.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { usePostingTemplates } from '../hooks/usePostingTemplates.js';
 
 export default function PostingTemplates({ pushToast }) {
@@ -37,8 +38,8 @@ export default function PostingTemplates({ pushToast }) {
         ? <span className="badge-m3 info">{t('postingTemplates.associated', 'Asociada')}</span>
         : <span className="muted">—</span>) },
     { key: 'active', header: t('common.status', 'Estado'), card: 'badge', render: (p) => (p.active
-      ? <span className="badge-m3 success">{t('postingTemplates.activeBadge', 'Activa')}</span>
-      : <span className="badge-m3">{t('postingTemplates.inactiveBadge', 'Inactiva')}</span>) },
+      ? <StatusBadge tone="success">{t('postingTemplates.activeBadge', 'Activa')}</StatusBadge>
+      : <StatusBadge>{t('postingTemplates.inactiveBadge', 'Inactiva')}</StatusBadge>) },
   ];
 
   return (

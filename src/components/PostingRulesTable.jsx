@@ -9,6 +9,7 @@ import Autocomplete from './Autocomplete.jsx';
 import Switch from './Switch.jsx';
 import DataTable from './DataTable.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
+import StatusBadge from './StatusBadge.jsx';
 import { putPostingRule } from '../api/accounting.js';
 
 export default function PostingRulesTable({ rules, templates, pushToast, onChanged, onRefresh }) {
@@ -85,12 +86,12 @@ export default function PostingRulesTable({ rules, templates, pushToast, onChang
       key: 'active', header: t('postingRules.status', 'Estado'), card: 'badge',
       render: (r) => {
         if (r.templateId == null) {
-          return <span className="badge-m3 danger">{t('postingRules.missing', 'Sin plantilla · se bloquea')}</span>;
+          return <StatusBadge tone="danger">{t('postingRules.missing', 'Sin plantilla · se bloquea')}</StatusBadge>;
         }
         if (r.active === false) {
-          return <span className="badge-m3 danger">{t('postingRules.inactive', 'Desactivada · se bloquea')}</span>;
+          return <StatusBadge tone="danger">{t('postingRules.inactive', 'Desactivada · se bloquea')}</StatusBadge>;
         }
-        return <span className="badge-m3 success">{t('postingRules.activeBadge', 'Activa')}</span>;
+        return <StatusBadge tone="success">{t('postingRules.activeBadge', 'Activa')}</StatusBadge>;
       },
     },
     {

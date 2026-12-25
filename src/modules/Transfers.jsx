@@ -4,6 +4,7 @@ import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useTransfers } from '../hooks/useOperations.js';
 import { useBranches } from '../hooks/useMasters.js';
 import { useProducts } from '../hooks/useCatalog.js';
@@ -232,7 +233,7 @@ function TransferDetail({ transfer, onClose, onDispatch, onReceive }) {
           )}
           <div className="detail-row">
             <span className="detail-label">{t('common.status', 'Estado')}</span>
-            <span className={`badge-m3 ${STATUS_CLASS[transfer.status]}`}>{STATUS_LABEL[transfer.status]}</span>
+            <StatusBadge tone={STATUS_CLASS[transfer.status]}>{STATUS_LABEL[transfer.status]}</StatusBadge>
           </div>
         </div>
 
@@ -432,7 +433,7 @@ export default function Transfers({ pushToast }) {
                 <td>{tr.toBranch}</td>
                 <td className="muted hide-tablet">{tr.transporter || '—'}</td>
                 <td className="right mono hide-tablet">{tr.items.length}</td>
-                <td><span className={`badge-m3 ${STATUS_CLASS[tr.status]}`}>{STATUS_LABEL[tr.status]}</span></td>
+                <td><StatusBadge tone={STATUS_CLASS[tr.status]}>{STATUS_LABEL[tr.status]}</StatusBadge></td>
                 <td className="stack-actions">
                   {tr.status === 'draft' && (
                     <Button size="sm" icon="truck" onClick={e => { e.stopPropagation(); setSelected(tr); handleDispatch(tr); }}>{t('transfers.despachar', 'Despachar')}

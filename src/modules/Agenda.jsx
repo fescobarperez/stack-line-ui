@@ -16,6 +16,7 @@ import Autocomplete from '../components/Autocomplete.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import AgendaGrid from '../components/salud/AgendaGrid.jsx';
 import MonthGrid from '../components/salud/MonthGrid.jsx';
 import AppointmentDialog from '../components/salud/AppointmentDialog.jsx';
@@ -236,7 +237,7 @@ export default function Agenda({ pushToast }) {
             </div>
           )}
 
-          <div className="stat-grid ag-stats">
+          <div className="stat-grid stats-row">
             <StatCard icon="calendar" tone="pri" label={t('agenda.kpis.today', 'Citas del día')} value={resumen.total} />
             <StatCard icon="clock" tone="ter" label={t('agenda.kpis.toConfirm', 'Por confirmar')} value={resumen.porConfirmar}
               valueColor={resumen.porConfirmar ? 'var(--warning)' : undefined} />
@@ -287,7 +288,7 @@ export default function Agenda({ pushToast }) {
                 { key: 'patientName', header: t('agenda.detail.patient', 'Paciente'), card: 'title' },
                 { key: 'typeName', header: t('agenda.detail.type', 'Tipo') },
                 { key: 'status', header: t('common.status', 'Estado'), card: 'badge',
-                  render: (a) => <span className={`badge-m3 ${STATUS[a.status]?.badge}`}>{t(`agenda.status.${a.status}`, STATUS[a.status]?.label)}</span> },
+                  render: (a) => <StatusBadge tone={STATUS[a.status]?.badge}>{t(`agenda.status.${a.status}`, STATUS[a.status]?.label)}</StatusBadge> },
               ]}
               rows={delDia} rowKey={(a) => a.id} loading={loading} onRowClick={setSelected}
               empty={t('agenda.emptyDay', 'Sin citas este día')} emptyIcon="calendar"

@@ -6,6 +6,7 @@ import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useVariants } from '../hooks/useVariants.js';
 import { useProducts } from '../hooks/useCatalog.js';
 import { createVariant, updateVariant } from '../api/wave2.js';
@@ -131,9 +132,9 @@ export default function Variants({ pushToast }) {
     { key: 'price', header: t('variants.priceRange', 'Rango de precios'), align: 'right', card: 'amount', render: (g) => <span className="num">{g.minPrice === g.maxPrice ? Q(g.minPrice) : `${Q(g.minPrice)} – ${Q(g.maxPrice)}`}</span> },
     { key: 'status', header: t('common.status', 'Estado'), card: 'badge', render: (g) => (
       <>
-        {g.variants.some(v => v.active && v.stock === 0) && <span className="badge-m3 error" style={{ marginRight: 4 }}>{t('variants.outOfStock', 'Agotada')}</span>}
-        {g.variants.some(v => v.active && v.stock > 0 && v.stock < v.min) && <span className="badge-m3 warning">{t('variants.stockLow', 'Stock bajo')}</span>}
-        {g.status === 'ok' && <span className="badge-m3 success">OK</span>}
+        {g.variants.some(v => v.active && v.stock === 0) && <StatusBadge tone="error" style={{ marginRight: 4 }}>{t('variants.outOfStock', 'Agotada')}</StatusBadge>}
+        {g.variants.some(v => v.active && v.stock > 0 && v.stock < v.min) && <StatusBadge tone="warning">{t('variants.stockLow', 'Stock bajo')}</StatusBadge>}
+        {g.status === 'ok' && <StatusBadge tone="success">OK</StatusBadge>}
       </>
     ) },
   ];

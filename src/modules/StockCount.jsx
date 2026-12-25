@@ -6,6 +6,7 @@ import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStockCounts, mapSession } from '../hooks/useStockCount.js';
 import { useBranches } from '../hooks/useMasters.js';
@@ -193,7 +194,7 @@ export default function StockCount({ pushToast }) {
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                         <span className="mono" style={{ fontWeight: 500, fontSize: 14 }}>{s.id}</span>
-                        <span className={`badge-m3 ${STATUS_CLASS[s.status]}`}>{STATUS_LABEL[s.status]}</span>
+                        <StatusBadge tone={STATUS_CLASS[s.status]}>{STATUS_LABEL[s.status]}</StatusBadge>
                       </div>
                       <div style={{ fontSize: 14 }}>{s.branch} · {nombreCategoria(s)}</div>
                       <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{s.responsible} · {s.date}</div>
@@ -257,7 +258,7 @@ export default function StockCount({ pushToast }) {
                     {s.discrepancies ?? 0}
                   </td>
                   <td className="num">{s.adjustedQty ?? 0}</td>
-                  <td><span className={`badge-m3 ${STATUS_CLASS[s.status]}`}>{STATUS_LABEL[s.status]}</span></td>
+                  <td><StatusBadge tone={STATUS_CLASS[s.status]}>{STATUS_LABEL[s.status]}</StatusBadge></td>
                 </tr>
               ))}
             </tbody>
@@ -273,7 +274,7 @@ export default function StockCount({ pushToast }) {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div className="drawer-title">{selected.id}</div>
-                  <span className={`badge-m3 ${STATUS_CLASS[selected.status]}`}>{STATUS_LABEL[selected.status]}</span>
+                  <StatusBadge tone={STATUS_CLASS[selected.status]}>{STATUS_LABEL[selected.status]}</StatusBadge>
                 </div>
                 <div className="muted" style={{ fontSize: 12 }}>{selected.branch} · {nombreCategoria(selected)} · {selected.responsible}</div>
               </div>

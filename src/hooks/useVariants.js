@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { listVariants } from '../api/wave2.js';
 import { listProducts } from '../api/catalog.js';
+import { todasLasPaginas } from '../api/pages.js';
 import i18n from 'i18next';
 
 function mapVariant(v) {
@@ -27,8 +28,7 @@ export function useVariants() {
   const reload = useCallback(async () => {
     setState((s) => ({ ...s, loading: true }));
     try {
-      const [variants, productsPage] = await Promise.all([listVariants(), listProducts({ size: 500 })]);
-      const products = rows(productsPage);
+      const [variants, products] = await Promise.all([listVariants(), todasLasPaginas(listProducts)]);
       const prodById = Object.fromEntries(products.map((p) => [p.id, p]));
 
       const map = new Map();

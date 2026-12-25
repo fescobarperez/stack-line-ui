@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { listPurchaseOrders } from '../api/purchasing.js';
 import { listTransfers } from '../api/transfers.js';
+import { completa } from '../api/pages.js';
 import { listPayments, getAging } from '../api/receivables.js';
 import { listPurchaseInvoices, listSupplierPayments, listUnits } from '../api/wave2.js';
 import { listBankAccounts, listAssets } from '../api/wave3.js';
@@ -51,11 +52,12 @@ function makeListHook(fetcher) {
   return useList;
 }
 
-export const usePurchaseOrders = makeListHook(listPurchaseOrders);
-export const useTransfers = makeListHook(listTransfers);
-export const usePayments = makeListHook(listPayments);
-export const usePurchaseInvoices = makeListHook(listPurchaseInvoices);
-export const useSupplierPayments = makeListHook(listSupplierPayments);
+export const usePurchaseOrders = makeListHook(completa(listPurchaseOrders));
+export const useTransfers = makeListHook(completa(listTransfers));
+export const usePayments = makeListHook(completa(listPayments));
+// Prospectos que dejaron sus datos con TINO, por WhatsApp o en el formulario web.
+export const usePurchaseInvoices = makeListHook(completa(listPurchaseInvoices));
+export const useSupplierPayments = makeListHook(completa(listSupplierPayments));
 export const useBankAccounts = makeListHook(listBankAccounts);
 export const useCashRegisters = makeListHook(() => listCashRegisters());
 // Cajas físicas: cada fila trae `openSessionId` si ya está ocupada.
@@ -68,7 +70,6 @@ export const usePendingAuthorizations = makeListHook(listPendingAuthorizations);
 export const useAuthLevels = makeListHook(listAuthLevels);
 // Turnos abiertos de días anteriores: bloquean abrir hasta cuadrarlos.
 export const usePendingRegisters = makeListHook(listPendingRegisters);
-export const useSales = makeListHook(listSales);
 export const useStockMovements = makeListHook(listKardex);
 // Consultorios y otras ubicaciones con existencias propias.
 export const useStockLocations = makeListHook(listLocations);
@@ -106,3 +107,4 @@ export function useTaxRate() {
   }, []);
   return rate;
 }
+export const useSales = makeListHook(listSales);

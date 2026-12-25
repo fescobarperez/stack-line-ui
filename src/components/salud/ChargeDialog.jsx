@@ -8,6 +8,7 @@ import SlideIndicator from '../SlideIndicator.jsx';
 import Button from '../Button.jsx';
 import Switch from '../Switch.jsx';
 import Icon from '../Icon.jsx';
+import StatusBadge from '../StatusBadge.jsx';
 import { chargeAppointment, getChargeOptions, voidCharge } from '../../api/salud.js';
 import {
   CHARGE_METHODS, PAYMENT_METHODS, Q, chargeErrors, chargePayload, initialCharge, packageSummary, parseAmount, split,
@@ -30,7 +31,7 @@ export function ChargeSummary({ charge: c }) {
     <div className="cj-summary">
       <div className="salud-badges">
         <span className={`badge-m3 ${m.badge || 'neutral'}`}>{t(`caja.method.${c.method}`, m.label || c.method)}</span>
-        {c.status === 'anulado' && <span className="badge-m3 danger">{t('caja.voided', 'Anulado')}</span>}
+        {c.status === 'anulado' && <StatusBadge tone="danger">{t('caja.voided', 'Anulado')}</StatusBadge>}
       </div>
       {c.method === 'paquete' ? (
         <Linea label={t('caja.packageUsed', 'Sesión del paquete')} value={c.packageName || '—'} />

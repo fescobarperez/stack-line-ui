@@ -24,6 +24,7 @@ import TemplateQuoteDialog from '../components/TemplateQuoteDialog.jsx';
 import ProjectInvoiceModal from '../components/ProjectInvoiceModal.jsx';
 import RfqToOrderModal from '../components/RfqToOrderModal.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { getProject } from '../api/projects.js';
 import { sessionUser } from '../api/auth.js';
 import i18n from 'i18next';
@@ -378,7 +379,7 @@ export default function Quotes({ pushToast }) {
     { key: 'total', header: t('quotes.totalWithIva', 'Total (c/IVA)'), align: 'right', sortable: true, card: 'amount',
       render: (q) => <span className="num" style={{ fontWeight: 500 }}>{Q(q.total)}</span> },
     { key: 'status', header: t('common.status', 'Estado'), sortable: true, card: 'badge',
-      render: (q) => <span className={`badge-m3 ${STATUS_CLASS[q.status]}`}>{STATUS_LABEL[q.status]}</span> },
+      render: (q) => <StatusBadge tone={STATUS_CLASS[q.status]}>{STATUS_LABEL[q.status]}</StatusBadge> },
   ];
 
   /**
@@ -416,7 +417,7 @@ export default function Quotes({ pushToast }) {
           : <span className="muted">{t('quotes.pending', 'Pendiente')}</span>;
       } },
     { key: 'status', header: t('common.status', 'Estado'), sortable: true, card: 'badge',
-      render: (r) => <span className={`badge-m3 ${RFQ_CLASS[r.status]}`}>{RFQ_LABEL[r.status]}</span> },
+      render: (r) => <StatusBadge tone={RFQ_CLASS[r.status]}>{RFQ_LABEL[r.status]}</StatusBadge> },
   ];
 
   const pipelineAmt = pipeline.reduce((s, q) => s + q.total, 0);
@@ -605,18 +606,12 @@ export default function Quotes({ pushToast }) {
         </div>
         <div className="page-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {/* Selector de tipo */}
-          <div style={{ display: 'flex', background: 'var(--surface-2)', borderRadius: 'var(--r-md)', padding: 3, gap: 2 }}>
+          <div className="slide-seg">
             {[['cliente', t('quotes.toClients', 'A clientes')], ['proveedor', t('quotes.toSuppliers', 'A proveedores')]].map(([val, lbl]) => (
-              <button key={val} onClick={() => switchType(val)}
-                style={{ padding: '5px 14px', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 500, fontFamily: 'inherit',
-                  borderRadius: 'calc(var(--r-md) - 2px)',
-                  background: quoteType === val ? 'var(--md-sys-color-secondary-container)' : 'transparent',
-                  color: quoteType === val ? 'var(--md-sys-color-on-secondary-container)' : 'var(--text-2)',
-                  transition: 'background .15s, color .15s',
-                }}>
-                {lbl}
-              </button>
+              <button key={val} type="button" className={`chip ${quoteType === val ? 'active' : ''}`}
+                aria-pressed={quoteType === val} onClick={() => switchType(val)}>{lbl}</button>
             ))}
+            <SlideIndicator />
           </div>
           {quoteType === 'cliente' ? (
             <Button icon="plus" variant="accent" onClick={() => setShowCreate(true)}>{t('quotes.newQuote', 'Nueva cotización')}
@@ -762,7 +757,7 @@ export default function Quotes({ pushToast }) {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ fontWeight: 500, fontSize: 14 }}>{selQuote.id}</span>
-                  <span className={`badge-m3 ${STATUS_CLASS[selQuote.status]}`}>{STATUS_LABEL[selQuote.status]}</span>
+                  <StatusBadge tone={STATUS_CLASS[selQuote.status]}>{STATUS_LABEL[selQuote.status]}</StatusBadge>
                 </div>
                 <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{selQuote.client.name} · {fmtDate(selQuote.date)}</div>
               </div>
@@ -1122,7 +1117,7 @@ export default function Quotes({ pushToast }) {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ fontWeight: 500, fontSize: 14 }}>{selRfq.id}</span>
-                  <span className={`badge-m3 ${RFQ_CLASS[selRfq.status]}`}>{RFQ_LABEL[selRfq.status]}</span>
+                  <StatusBadge tone={RFQ_CLASS[selRfq.status]}>{RFQ_LABEL[selRfq.status]}</StatusBadge>
                 </div>
                 <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{selRfq.supplier.name} · {fmtDate(selRfq.date)}</div>
               </div>

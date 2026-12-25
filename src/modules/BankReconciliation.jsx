@@ -7,10 +7,13 @@ import Autocomplete from '../components/Autocomplete.jsx';
 import StatCard from '../components/StatCard.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useBankAccounts } from '../hooks/useOperations.js';
 import { bankMovements, bankReconciliations, reconcileBank } from '../api/wave3.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
+import { estadoDe } from '../lib/estados.js';
+import { tipoMovimiento } from '../lib/movimientosBanco.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -122,7 +125,7 @@ export default function BankReconciliation({ pushToast }) {
                 <tr key={m.id}>
                   <td className="mono muted">{m.movementDate}</td>
                   <td>{m.description}<div className="mono muted" style={{ fontSize: 11 }}>{m.reference || '—'}</div></td>
-                  <td><span className="badge-m3">{m.movementType || '—'}</span></td>
+                  <td><span className={`badge-m3 ${tipoMovimiento(m.movementType, t).tone}`}>{tipoMovimiento(m.movementType, t).label}</span></td>
                   <td className="num">{Q(m.amount)}</td>
                   <td className="num">{Q(m.runningBalance)}</td>
                   <td className="center">
@@ -161,7 +164,7 @@ export default function BankReconciliation({ pushToast }) {
                   <td className="num">{Q(r.bookBalance)}</td>
                   <td className="num">{Q(r.bankBalance)}</td>
                   <td className="num" style={{ fontWeight: 500, color: Math.abs(Number(r.difference)) < 0.01 ? 'var(--success)' : 'var(--danger)' }}>{Q(r.difference)}</td>
-                  <td><span className={`badge-m3 ${Math.abs(Number(r.difference)) < 0.01 ? 'success' : 'warning'}`}>{r.status}</span></td>
+                  <td><StatusBadge tone={estadoDe('conciliacion', r.status, t).tone}>{estadoDe('conciliacion', r.status, t).label}</StatusBadge></td>
                   <td className="muted">{r.notes || '—'}</td>
                 </tr>
               ))}

@@ -8,6 +8,7 @@
 // Un código desconocido no se oculta ni rompe la vista: se muestra legible
 // (guiones bajos a espacios, primera letra en mayúscula), así que si mañana
 // aparece un método nuevo la tabla sigue siendo entendible sin tocar esto.
+import { porcentajes } from './indicadores.js';
 
 /** código en BD → clave i18n bajo `pos.paymentMethods`. */
 const CLAVES = {
@@ -40,7 +41,24 @@ export function normalizaMetodoPago(codigo) {
   return codigo ? String(codigo).trim().toLowerCase() : '';
 }
 
-function legible(codigo) {
+/**
+ * Ventas por método de pago [{ method, total }] → [{ method, total, pct }], de mayor a menor.
+ * El backend agrupa por el valor crudo de `payment_method`: «efectivo» y «Efectivo» llegan
+ * como dos filas y se pintarían dos veces con la misma etiqueta, así que aquí se juntan.
+ */
+export function porMetodoDePago(filas = []) {
+  const suma = new Map();
+  for (const f of filas ?? []) {
+    const metodo = normalizaMetodoPago(f.method);
+    suma.set(metodo, (suma.get(metodo) || 0) + Number(f.total || 0));
+  }
+  const lista = [...suma.entries()].map(([method, total]) => ({ method, total })).sort((a, b) => b.total - a.total);
+  const pct = porcentajes(lista.map((m) => m.total));
+  return lista.map((m, i) => ({ ...m, pct: pct[i] }));
+}
+
+/** Un código sin traducción, al menos legible: `algo_nuevo` → «Algo nuevo». */
+export function legible(codigo) {
   const s = String(codigo).replace(/_/g, ' ').trim();
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

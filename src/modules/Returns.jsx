@@ -7,6 +7,7 @@ import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import { useTranslation } from 'react-i18next';
 import CreditNoteDialog, { etiquetaDevolucion } from '../components/CreditNoteDialog.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { cuentan, useCreditNotes } from '../hooks/useReturns.js';
 import { mesActual } from '../lib/fechas.js';
 import { retryCreditNoteFel } from '../api/wave2.js';
@@ -276,8 +277,8 @@ export default function Returns({ pushToast }) {
 /** El estado que importa: anulada, o cómo va ante la SAT. */
 function EstadoNota({ note }) {
   const { t } = useTranslation();
-  if (note.cancelled) return <span className="badge-m3 danger">{t('billing.status.void', 'Anulada')}</span>;
-  return <span className={`badge-m3 ${FEL_CLASS[note.felStatus]}`}>{FEL_LABEL[note.felStatus]}</span>;
+  if (note.cancelled) return <StatusBadge tone="danger">{t('billing.status.void', 'Anulada')}</StatusBadge>;
+  return <StatusBadge tone={FEL_CLASS[note.felStatus]}>{FEL_LABEL[note.felStatus]}</StatusBadge>;
 }
 
 function Row({ label, value, mono, bold }) {

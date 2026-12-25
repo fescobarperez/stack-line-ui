@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import Button from './Button.jsx';
 import Autocomplete from './Autocomplete.jsx';
 import DataTable from './DataTable.jsx';
+import StatusBadge from './StatusBadge.jsx';
 import { createLocation, updateLocation } from '../api/inventory.js';
 import { useStockLocations } from '../hooks/useOperations.js';
 import { useBranches } from '../hooks/useMasters.js';
@@ -65,8 +66,8 @@ export default function StockLocationsManager({ pushToast }) {
     { key: 'kind', header: t('common.type', 'Tipo'), hideOnLaptop: true, render: (l) => kindLabel(l.kind) },
     { key: 'active', header: t('inventory.headers.status', 'Estado'), card: 'badge',
       render: (l) => (l.active
-        ? <span className="badge-m3 success"><span className="dot" />{t('locations.active', 'Activo')}</span>
-        : <span className="badge-m3 neutral">{t('locations.inactive', 'Inactivo')}</span>) },
+        ? <StatusBadge tone="success">{t('locations.active', 'Activo')}</StatusBadge>
+        : <StatusBadge tone="neutral">{t('locations.inactive', 'Inactivo')}</StatusBadge>) },
   ];
 
   return (

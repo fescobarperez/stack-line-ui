@@ -1,6 +1,7 @@
 // Hooks de los catálogos maestros. 100% datos reales del backend (sin fallback a mock).
 import { useState, useEffect, useCallback } from 'react';
 import { listClients, listSuppliers } from '../api/partners.js';
+import { completa } from '../api/pages.js';
 import { listUsers, listRoles } from '../api/security.js';
 import { listBranches } from '../api/org.js';
 import { listCostCenters } from '../api/wave2.js';
@@ -37,8 +38,9 @@ const mapCostCenter = (c) => ({
   responsible: c.responsibleName || '', budget: Number(c.budget || 0), active: c.active !== false,
 });
 
-export const useClients = makeMasterHook(listClients);
-export const useSuppliers = makeMasterHook(listSuppliers);
+// Todos, no la primera página: Clientes suma sus saldos y los demás eligen de la lista.
+export const useClients = makeMasterHook(completa(listClients));
+export const useSuppliers = makeMasterHook(completa(listSuppliers));
 export const useBranches = makeMasterHook(listBranches);
 export const useUsers = makeMasterHook(listUsers, mapUser);
 export const useRoles = makeMasterHook(listRoles, mapRole);

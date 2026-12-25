@@ -26,7 +26,15 @@ export const updateClinical = (id, body) => api.put(`${BASE}/${id}/clinical`, bo
 export const changePatientStatus = (id, body) => api.patch(`${BASE}/${id}/status`, body);
 export const addConsent = (id, body) => api.post(`${BASE}/${id}/consents`, body);
 export const revokeConsent = (id, consentId) => api.post(`${BASE}/${id}/consents/${consentId}/revoke`, {});
-export const getAccessLog = (id) => api.get(`${BASE}/${id}/access-log?size=100`);
+/** Quién abrió el expediente, completo: el ERP lo entrega de 100 en 100 y no dice cuántos hay. */
+export async function getAccessLog(id) {
+  const filas = [];
+  for (let page = 0; ; page += 1) {
+    const nuevas = (await api.get(`${BASE}/${id}/access-log?page=${page}&size=100`)) || [];
+    filas.push(...nuevas);
+    if (nuevas.length < 100) return filas;
+  }
+}
 
 // ── Agenda ──────────────────────────────────────────────────────────────
 const S = '/api/salud';

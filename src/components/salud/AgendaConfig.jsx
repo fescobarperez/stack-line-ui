@@ -8,6 +8,7 @@ import Switch from '../Switch.jsx';
 import Icon from '../Icon.jsx';
 import DataTable from '../DataTable.jsx';
 import Autocomplete from '../Autocomplete.jsx';
+import StatusBadge from '../StatusBadge.jsx';
 import TimeSelect from './TimeSelect.jsx';
 import {
   saveProfessional, saveSchedule, createResource, updateResource, createAppointmentType, updateAppointmentType,
@@ -274,7 +275,7 @@ function TypeDialog({ type, onSaved, onClose, pushToast }) {
 
 const Activo = ({ on }) => {
   const { t } = useTranslation();
-  return <span className={`badge-m3 ${on ? 'success' : 'neutral'}`}>{on ? t('agenda.config.active', 'Activo') : t('agenda.config.inactive', 'Inactivo')}</span>;
+  return <StatusBadge tone={on ? 'success' : 'neutral'}>{on ? t('agenda.config.active', 'Activo') : t('agenda.config.inactive', 'Inactivo')}</StatusBadge>;
 };
 
 /**
@@ -524,7 +525,7 @@ export default function AgendaConfig({ professionals, resources, types, canEdit,
             { key: 'schedule', header: t('agenda.config.schedule', 'Horario semanal'), hideOnTablet: true,
               render: (p) => (p.schedule?.length ? scheduleSummary(p.schedule, diaCorto) : '—') },
             { key: 'status', header: t('common.status', 'Estado'), card: 'badge',
-              render: (p) => (p.configured ? <Activo on={p.active} /> : <span className="badge-m3 neutral">{t('agenda.config.notProfessional', 'No es profesional')}</span>) },
+              render: (p) => (p.configured ? <Activo on={p.active} /> : <StatusBadge tone="neutral">{t('agenda.config.notProfessional', 'No es profesional')}</StatusBadge>) },
           ]}
           rows={professionals} rowKey={(p) => p.userId} density="compact"
           onRowClick={canEdit ? (p) => setDialog({ kind: 'prof', item: p }) : undefined}

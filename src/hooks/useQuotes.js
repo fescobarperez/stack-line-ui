@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { fechaHoraISO } from '../lib/fechas.js';
 import { parseConfig } from '../lib/templates.js';
 import { listQuotes } from '../api/wave2.js';
+import { todasLasPaginas } from '../api/pages.js';
 
 /** «Por confirmar» se guarda en español; se muestra en el idioma activo. */
 const porConfirmar = (v) => (!v || v === 'Por confirmar' ? i18n.t('quotes.toConfirm', 'Por confirmar') : v);
@@ -103,17 +104,13 @@ export function mapRfq(q) {
   };
 }
 
-function rows(page) {
-  return Array.isArray(page) ? page : (page?.content ?? []);
-}
-
 function makeQuoteHook(partyType, mapper) {
   return function useQuoteList() {
     const [state, setState] = useState({ items: [], loading: true, error: null });
     const reload = useCallback(async () => {
       setState((s) => ({ ...s, loading: true }));
       try {
-        setState({ items: rows(await listQuotes({ partyType, size: 200 })).map(mapper), loading: false, error: null });
+        setState({ items: (await todasLasPaginas(listQuotes, { partyType })).map(mapper), loading: false, error: null });
       } catch (err) {
         setState({ items: [], loading: false, error: err });
       }

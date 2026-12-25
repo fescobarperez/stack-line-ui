@@ -15,6 +15,7 @@ import DataTable from '../components/DataTable.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import PatientForm from '../components/salud/PatientForm.jsx';
 import ClinicalFields from '../components/salud/ClinicalFields.jsx';
 import ClinicalHistory from '../components/salud/ClinicalHistory.jsx';
@@ -66,9 +67,9 @@ function usePerms() {
   }, []);
 }
 
-function StatusBadge({ status }) {
+function PatientStatus({ status }) {
   const { t } = useTranslation();
-  return <span className={`badge-m3 ${STATUS_CLASS[status] || 'neutral'}`}>{optLabel(t, 'status', status)}</span>;
+  return <StatusBadge tone={STATUS_CLASS[status] || 'neutral'}>{optLabel(t, 'status', status)}</StatusBadge>;
 }
 
 // ── Alta: buscar antes de crear ──────────────────────────────────────────
@@ -402,7 +403,7 @@ function AppointmentsTab({ patient, canSchedule }) {
           { key: 'professionalName', header: t('patients.appointments.professional', 'Profesional'), card: 'subtitle' },
           { key: 'typeName', header: t('patients.appointments.type', 'Tipo'), hideOnTablet: true },
           { key: 'status', header: t('common.status', 'Estado'), card: 'badge',
-            render: (a) => <span className={`badge-m3 ${APPT_STATUS[a.status]?.badge || 'neutral'}`}>{t(`agenda.status.${a.status}`, APPT_STATUS[a.status]?.label)}</span> },
+            render: (a) => <StatusBadge tone={APPT_STATUS[a.status]?.badge || 'neutral'}>{t(`agenda.status.${a.status}`, APPT_STATUS[a.status]?.label)}</StatusBadge> },
         ]}
         rows={rows || []} loading={rows == null} rowKey={(a) => a.id} density="compact" pageSize={10}
         empty={t('patients.appointments.empty', 'Sin citas en el último año ni próximas')} emptyIcon="calendar"
@@ -540,7 +541,7 @@ function PatientDrawer({ patientId, perms, onClose, onChanged, pushToast }) {
             <span>{p.recordNumber}</span>
             {p.age != null && <span>{t('patients.ageYears', '{{n}} años', { n: p.age })}</span>}
             {p.docNumber && <span>{optLabel(t, 'docType', p.docType)} {p.docNumber}</span>}
-            <StatusBadge status={p.status} />
+            <PatientStatus status={p.status} />
             {p.age != null && p.age < MAYORIA_DE_EDAD && <span className="badge-m3 warning">{t('patients.minor', 'Menor de edad')}</span>}
           </div>
         </div>
@@ -785,7 +786,7 @@ export default function Patients({ pushToast }) {
             { key: 'age', header: t('patients.columns.age', 'Edad'), align: 'right',
               render: (r) => (r.age == null ? '—' : r.age) },
             { key: 'phone', header: t('patients.fields.phoneShort', 'Teléfono'), hideOnTablet: true, render: (r) => r.phone || '—' },
-            { key: 'status', header: t('common.status', 'Estado'), card: 'badge', render: (r) => <StatusBadge status={r.status} /> },
+            { key: 'status', header: t('common.status', 'Estado'), card: 'badge', render: (r) => <PatientStatus status={r.status} /> },
           ]}
           rows={data.content}
           rowKey={(r) => r.id}

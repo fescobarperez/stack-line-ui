@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Autocomplete from './Autocomplete.jsx';
 import Button from './Button.jsx';
 import DataTable from './DataTable.jsx';
-import CrawlerImportAnimation from './CrawlerImportAnimation.jsx';
+import CrawlerImportAnimation, { labelForStatus } from './CrawlerImportAnimation.jsx';
 import CategoryScopePicker from './CategoryScopePicker.jsx';
 import SupplierWebsiteInlineForm from './SupplierWebsiteInlineForm.jsx';
 import styles from './SupplierCatalogImportModal.module.css';
 import { listSupplierWebsites, listCatalogImportBatches, listPendingCatalogImportBatches, startSupplierWebsiteCrawl, getCrawlRun, getCatalogImportBatch, deleteCatalogImport, previewCatalogImport, approveCatalogImport, rejectCatalogImport, applyCatalogImport, saveCatalogImportProgress, excludeCatalogImportItem } from '../api/supplierIngestion.js';
 import { parseCatalogCsv } from '../lib/catalogImportCsv.js';
 import { useTranslation } from 'react-i18next';
+import { estadoDe } from '../lib/estados.js';
 
 const price = (value) => value == null ? '—'
   : `Q ${Number(value).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -623,13 +624,13 @@ export default function SupplierCatalogImportModal({ suppliers, initialSupplierI
                   {t('catalogImport.esteProcesoPuedeTardarVariosMinutos', 'Este proceso puede tardar varios minutos. Puedes cerrar o actualizar esta ventana; la corrida continuará en el servidor.')}
                 </p>
                 <div className="import-summary-strip" style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 8 }}>
-                  <span className="badge-m3">{t('common.status', 'Estado')} <b>{crawlResult?.status || 'queued'}</b></span>
+                  <span className="badge-m3">{t('common.status', 'Estado')} <b>{labelForStatus(crawlResult?.status || 'queued')}</b></span>
                   <span className="badge-m3">Run ID <b style={{ fontFamily: 'monospace', fontSize: 12 }}>{crawlRunId}</b></span>
                   {crawlResult?.pagesVisited != null && <span className="badge-m3">{t('catalogImport.paginas', 'Páginas')} <b>{crawlResult.pagesVisited}/{crawlResult.pagesDiscovered}</b></span>}
                   {crawlResult?.productsExtracted != null && <span className="badge-m3">{t('catalogImport.productos', 'Productos')} <b>{crawlResult.productsExtracted}</b></span>}
                 </div>
                 <div className="import-summary-strip" style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                  <span className="badge-m3">{t('catalogImport.etapa', 'Etapa')} <b>{crawlResult?.stage || 'initializing'}</b></span>
+                  <span className="badge-m3">{t('catalogImport.etapa', 'Etapa')} <b>{labelForStatus(crawlResult?.stage || 'queued')}</b></span>
                   <span className="badge-m3">{t('catalogImport.tiempo', 'Tiempo')} <b>{formatElapsed(crawlResult?.elapsedSeconds)}</b></span>
                   <span className="badge-m3">{t('catalogImport.ultimaActividad', 'Última actividad')} <b>{formatHeartbeat(crawlResult?.lastHeartbeatAt)}</b></span>
                 </div>
@@ -643,13 +644,13 @@ export default function SupplierCatalogImportModal({ suppliers, initialSupplierI
                 <div className="import-summary-strip" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
                   <span className="badge-m3">{t('catalogImport.paginas', 'Páginas')} <b>{crawlResult.pagesVisited}/{crawlResult.pagesDiscovered}</b></span>
                   <span className="badge-m3">{t('catalogImport.productos', 'Productos')} <b>{crawlResult.productsExtracted}</b></span>
-                  <span className={`badge-m3 ${crawlResult.qualityStatus === 'complete' ? 'success' : 'warning'}`}>{t('catalogImport.calidad', 'Calidad')} <b>{crawlResult.qualityStatus}</b></span>
+                  <span className={`badge-m3 ${crawlResult.qualityStatus === 'complete' ? 'success' : 'warning'}`}>{t('catalogImport.calidad', 'Calidad')} <b>{estadoDe('calidadImportacion', crawlResult.qualityStatus, t).label}</b></span>
                   {crawlResult.pagesFailed > 0 && <span className="badge-m3 warning">{t('catalogImport.fallidas', 'Fallidas')} <b>{crawlResult.pagesFailed}</b></span>}
                 </div>
               )}
               <div className="import-summary-strip" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
                 <span className="badge-m3">{t('catalogImport.filas', 'Filas')} <b>{batch.itemCount}</b></span>
-                <span className="badge-m3">{t('common.status', 'Estado')} <b>{batch.status}</b></span>
+                <span className="badge-m3">{t('common.status', 'Estado')} <b>{estadoDe('propuestaImportacion', batch.status, t).label}</b></span>
                 <span className="badge-m3 accent">{t('common.create', 'Crear')} <b>{batch.items.filter((row) => row.action === 'CREATE').length}</b></span>
                 <span className="badge-m3 warning">{t('catalogImport.revision', 'Revisión')} <b>{batch.items.filter((row) => row.action === 'REVIEW').length}</b></span>
               </div>

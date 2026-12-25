@@ -92,7 +92,9 @@
     "quitarSeleccion": "Quitar selección",
     "today": "Hoy",
     "allowPopups": "Permite las ventanas emergentes para imprimir.",
-    "month": "Mes"
+    "month": "Mes",
+    "loadMore": "Cargar más",
+    "partialHistory": "Se muestran los {{n}} más recientes de {{total}}. Los totales, filtros y búsquedas solo cuentan esos."
   },
   "nav": {
     "sections": {
@@ -305,16 +307,18 @@
     "bajoMinimo": "{{n}} bajo mínimo",
     "ultimos": "Últimos",
     "diasTodasLasSucursales": "días · todas las sucursales",
-    "porCategoriaMesActual": "Por categoría · mes actual",
-    "porIngresoHoy": "Por ingreso · hoy",
+    "sinCategoria": "Sin categoría",
+    "porIngreso": "Por ingreso",
     "unid": "Unid.",
     "alertasActivas": "alertas activas",
     "unidMinimo": "unid. · mínimo",
     "descartarTodo": "Descartar todo",
     "verTodas": "Ver todas",
     "metodosDePago": "Métodos de pago",
-    "distribucionDelDia": "Distribución del día",
-    "verTodos": "Ver todos"
+    "verTodos": "Ver todos",
+    "porCategoriaMesActual": "Por categoría · mes actual",
+    "porIngresoHoy": "Por ingreso · hoy",
+    "distribucionDelDia": "Distribución del día"
   },
   "pos": {
     "receiptActions": "Acciones del ticket",
@@ -420,7 +424,17 @@
     "abreUnaCajaAntesDeCobrar": "Abre una caja antes de cobrar",
     "algunProductoNoExisteEnEl": "Algún producto no existe en el catálogo real",
     "noSePudoRegistrarLaVenta": "No se pudo registrar la venta:",
-    "ej8472395": "Ej. 8472395"
+    "ej8472395": "Ej. 8472395",
+    "points": {
+      "enrolled": "{{name}} ya acumula puntos ({{code}})",
+      "enrollFailed": "No se pudo inscribir: ",
+      "redeem": "Canje",
+      "toRedeem": "Puntos a canjear",
+      "of": "de {{n}} pts",
+      "remove": "Quitar canje",
+      "use": "Canjear puntos ({{n}} = {{q}})",
+      "enroll": "Inscribir al cliente en puntos"
+    }
   },
   "billing": {
     "title": "Facturación",
@@ -472,7 +486,9 @@
       "certifiedDone": "DTE certificado",
       "annulledAt": "DTE anulado",
       "certifying": "Certificando…",
-      "certify": "Certificar ante la SAT"
+      "certify": "Certificar ante la SAT",
+      "authorized": "Autorizado",
+      "voided": "Anulado"
     },
     "status": {
       "void": "Anulada",
@@ -527,8 +543,11 @@
       "month": "Mes",
       "noMonths": "Sin DTE",
       "hint": "DTE autorizados del mes. Las notas de crédito restan.",
-      "export": "Exportar CSV",
-      "empty": "Sin documentos en el período"
+      "empty": "Sin documentos en el período",
+      "series": "Serie",
+      "number": "Número",
+      "exempt": "Exento",
+      "export": "Exportar CSV"
     },
     "tabs": {
       "sales": "Ventas",
@@ -732,26 +751,28 @@
       "creditLimit": "Límite de crédito (Q)",
       "paymentTerms": "Plazo de pago (días)",
       "internalNotes": "Notas internas",
-      "clientType": "Tipo de cliente"
+      "clientType": "Tipo de cliente",
+      "blockedHint": "No se le podrá vender. En Configuración se elige si aun así puede comprar de contado.",
+      "birthDate": "Fecha de nacimiento"
     },
     "payment": {
       "title": "Registrar pago",
       "pendingBalance": "Saldo pendiente",
-      "amount": "Monto del pago (Q) *",
       "method": "Forma de pago",
+      "reference": "Referencia / No. cheque",
+      "button": "Pago",
+      "amount": "Monto del pago (Q) *",
       "methods": {
         "cash": "Efectivo",
         "transfer": "Transferencia",
         "check": "Cheque",
         "card": "Tarjeta"
       },
-      "reference": "Referencia / No. cheque",
       "notes": "Notas",
       "submit": "Registrar pago",
       "invalidAmount": "El monto debe ser mayor a cero",
       "done": "Pago de {{amount}} registrado",
-      "failed": "No se pudo registrar el pago: ",
-      "button": "Pago"
+      "failed": "No se pudo registrar el pago: "
     },
     "drawer": {
       "tabs": {
@@ -790,10 +811,6 @@
     "mayorista": "Mayorista",
     "exento": "Exento",
     "bloqueado": "Bloqueado",
-    "efectivo": "Efectivo",
-    "transferencia": "Transferencia",
-    "cheque": "Cheque",
-    "tarjeta": "Tarjeta",
     "usado": "% usado",
     "clientesConSaldo": "clientes con saldo",
     "creditoOtorgado": "Crédito otorgado",
@@ -814,7 +831,12 @@
     "editClient": "Editar cliente",
     "activePlural": "Activos",
     "inactivePlural": "Inactivos",
-    "noReceivables": "No hay cuentas por cobrar pendientes"
+    "noReceivables": "No hay cuentas por cobrar pendientes",
+    "noLimit": "Sin límite",
+    "efectivo": "Efectivo",
+    "transferencia": "Transferencia",
+    "cheque": "Cheque",
+    "tarjeta": "Tarjeta"
   },
   "purchases": {
     "title": "Compras y Órdenes de compra",
@@ -904,7 +926,8 @@
     "supplierNotRegistered": "«{{name}}» no está entre tus proveedores. Elige uno o deja la orden sin asignar.",
     "requested": "Pedido: {{name}}",
     "pickProduct": "Elegir producto…",
-    "incompleteLines": "Faltan datos en {{n}} línea(s): elige el producto y su costo, o quítalas."
+    "incompleteLines": "Faltan datos en {{n}} línea(s): elige el producto y su costo, o quítalas.",
+    "costWithoutTax": "Escribe el costo sin el IVA que recuperas: así entra al inventario y a contabilidad. El IVA se anota al registrar la factura."
   },
   "reports": {
     "title": "Reportería",
@@ -915,7 +938,6 @@
       "accounting": "Contabilidad",
       "salesReports": "Reportes de ventas"
     },
-    "export": "Exportar",
     "print": "Imprimir",
     "subtitle": "Análisis de ventas, compras y rentabilidad",
     "resumen": "Resumen",
@@ -970,8 +992,6 @@
     "margenPromedio": "Margen promedio %",
     "dondeMasGane": "Donde más gané",
     "dondeMenosGane": "Donde menos gané",
-    "noHayDatosQueExportarEn": "No hay datos que exportar en esta pestaña",
-    "reporteExportadoFilas": "Reporte exportado · {{filas}} filas",
     "reportesDeCompras": "Reportes de compras",
     "rentabilidadMargenes": "Rentabilidad & márgenes",
     "rentabilidadDeProyectos": "Rentabilidad de proyectos",
@@ -1001,7 +1021,14 @@
     "utilidad": "Utilidad",
     "gravable": "Gravable",
     "units": "Unidades",
-    "pendingPlural": "pendientes"
+    "pendingPlural": "pendientes",
+    "sinCategoria": "Sin categoría",
+    "productosSinCategoria": "Productos sin categoría",
+    "ventasSinCostoQ": "Ventas sin costo registrado (Q)",
+    "sinContarSinCosto": "Sin contar {{monto}} vendidos sin costo registrado",
+    "export": "Exportar",
+    "noHayDatosQueExportarEn": "No hay datos que exportar en esta pestaña",
+    "reporteExportadoFilas": "Reporte exportado · {{filas}} filas"
   },
   "cash": {
     "title": "Caja & Cortes",
@@ -1859,25 +1886,15 @@
     },
     "configSaved": "Configuración guardada",
     "configFailed": "No se pudo guardar: ",
-    "basico": "Básico",
-    "plata": "Plata",
-    "oro": "Oro",
-    "platino": "Platino",
     "acumulado": "Acumulado",
     "canjeado": "Canjeado",
     "bono": "Bono",
     "typeAdjustment": "Ajuste",
     "nivel": "Nivel",
-    "ptsPara": "pts para",
     "puntosActuales": "Puntos actuales",
     "totalAcumulado": "Total acumulado",
     "totalGastado": "Total gastado",
-    "ultimoMovimiento": "Último movimiento",
-    "programaDePuntos": "· Programa de Puntos",
-    "puntoPorCadaQ10ValorDe": "punto por cada Q10 · Valor de canje Q",
     "punto": "/ punto",
-    "exportando": "Exportando…",
-    "redirigiendoAClientes": "Redirigiendo a Clientes…",
     "resumen": "Resumen",
     "movimientos": "Movimientos",
     "configuracion": "Configuración",
@@ -1898,28 +1915,16 @@
     "reglasDeAcumulacion": "Reglas de acumulación",
     "puntosPorCadaQ10Gastados": "Puntos por cada Q10 gastados",
     "valorDe1PuntoAlCanjear": "Valor de 1 punto al canjear (Q)",
-    "expiracionPorInactividadMeses": "Expiración por inactividad (meses)",
-    "cambios": "cambios",
     "nivelesDeFidelizacion": "Niveles de fidelización",
-    "desde": "Desde",
-    "hasta": "Hasta",
     "multiplicador": "Multiplicador",
-    "elMultiplicadorSeAplicaSobreLos": "El multiplicador se aplica sobre los puntos base al momento de la compra. Ejemplo: Oro compra Q200 → 20 pts base × 1.5 =",
-    "n30Pts": "30 pts",
     "bonificacionesEspeciales": "Bonificaciones especiales",
-    "doblePuntosFinDeSemana": "Doble puntos fin de semana",
-    "sabYDom2SobreBase": "Sáb y Dom — 2× sobre base",
     "cumpleanosDelCliente": "Cumpleaños del cliente",
-    "n3ElDiaDelCumpleanos": "3× el día del cumpleaños",
     "primeraCompraDelMes": "Primera compra del mes",
-    "n15EnLaPrimeraCompra": "1.5× en la primera compra mensual",
-    "desde2": "· Desde",
     "disponiblesParaCanje": "disponibles para canje",
     "progresoA": "Progreso a",
     "ptsRestantes": "pts restantes",
     "acumulados": "Acumulados",
     "canjeados": "Canjeados",
-    "ultimosMovimientos": "Últimos movimientos",
     "sinMovimientosRegistrados": "Sin movimientos registrados.",
     "ajustarPuntosManualmente": "Ajustar puntos manualmente",
     "ajusteDePuntos": "Ajuste de puntos",
@@ -1929,10 +1934,68 @@
     "motivoDelAjuste": "Motivo del ajuste",
     "ejCompensacionPorErrorEnCaja": "Ej. Compensación por error en caja",
     "nuevoSaldo": "Nuevo saldo:",
-    "ajusteDePtsAplicadoA": "Ajuste de {{ajustePts}} pts aplicado a {{nombre}}",
     "noSePudoAplicarElAjuste": "No se pudo aplicar el ajuste:",
     "ajuste": "ajuste",
-    "newMember": "Nuevo miembro"
+    "newMember": "Nuevo miembro",
+    "pickClient": "Elige el cliente a inscribir",
+    "enrolled": "{{name}} inscrito como {{code}}",
+    "enrollFailed": "No se pudo inscribir: ",
+    "noClients": "Ningún cliente sin inscribir con ese nombre o NIT",
+    "memberHint": "¿No está? Regístralo primero en Clientes.",
+    "memberCode": "Número de tarjeta (opcional)",
+    "memberCodeAuto": "Vacío: se asigna solo",
+    "enroll": "Inscribir",
+    "bonusWeekend": "Fin de semana",
+    "bonusWeekendDesc": "Compras del sábado y el domingo.",
+    "bonusBirthdayDesc": "El día de su cumpleaños, según la fecha de nacimiento de su ficha.",
+    "bonusFirstDesc": "Solo la primera compra de cada mes.",
+    "expiryMonths": "Meses sin comprar para que venzan los puntos (0 = no vencen)",
+    "earnOnCredit": "Las ventas al crédito también dan puntos",
+    "bonusRule": "Multiplican los puntos de la compra. Si se cumplen varias, cuenta solo la mayor.",
+    "tiersRule": "El nivel depende de los puntos que el cliente ha ganado en total: canjearlos no lo baja. El multiplicador se aplica a los puntos de cada compra.",
+    "tierFrom": "Desde (puntos ganados)",
+    "removeTier": "Quitar nivel {{name}}",
+    "addTier": "Agregar nivel",
+    "typeReversed": "Devolución",
+    "typeExpired": "Vencidos",
+    "memberNumber": "No. de miembro",
+    "lastPurchase": "Última compra",
+    "expires": "Vencen",
+    "ruleSummary": "Puntos por cada Q10: {{p}} · 1 punto vale {{v}}",
+    "loadFailed": "No se pudo cargar el programa: ",
+    "searchMembers": "Buscar por nombre, NIT, teléfono o número de miembro…",
+    "noMembers": "Aún no hay miembros. Inscribe a un cliente con «Nuevo miembro» o al venderle en el POS.",
+    "showing": "Los {{n}} más recientes de {{total}}",
+    "loadMore": "Ver más antiguos",
+    "memberSince": "miembro desde {{d}}",
+    "expiresIfNot": "Vencen si no vuelve a comprar",
+    "manualAdjustment": "Ajuste manual",
+    "adjusted": "Ajuste de {{n}} puntos aplicado a {{name}}",
+    "belowZero": "no puede quedar bajo cero",
+    "applyAdjustment": "Aplicar ajuste",
+    "basico": "Básico",
+    "plata": "Plata",
+    "oro": "Oro",
+    "platino": "Platino",
+    "ptsPara": "pts para",
+    "ultimoMovimiento": "Último movimiento",
+    "programaDePuntos": "· Programa de Puntos",
+    "puntoPorCadaQ10ValorDe": "punto por cada Q10 · Valor de canje Q",
+    "exportando": "Exportando…",
+    "redirigiendoAClientes": "Redirigiendo a Clientes…",
+    "expiracionPorInactividadMeses": "Expiración por inactividad (meses)",
+    "cambios": "cambios",
+    "desde": "Desde",
+    "hasta": "Hasta",
+    "elMultiplicadorSeAplicaSobreLos": "El multiplicador se aplica sobre los puntos base al momento de la compra. Ejemplo: Oro compra Q200 → 20 pts base × 1.5 =",
+    "n30Pts": "30 pts",
+    "doblePuntosFinDeSemana": "Doble puntos fin de semana",
+    "sabYDom2SobreBase": "Sáb y Dom — 2× sobre base",
+    "n3ElDiaDelCumpleanos": "3× el día del cumpleaños",
+    "n15EnLaPrimeraCompra": "1.5× en la primera compra mensual",
+    "desde2": "· Desde",
+    "ultimosMovimientos": "Últimos movimientos",
+    "ajusteDePtsAplicadoA": "Ajuste de {{ajustePts}} pts aplicado a {{nombre}}"
   },
   "cxc": {
     "title": "Cuentas por Cobrar",
@@ -1994,7 +2057,11 @@
     "noPayments": "Sin cobros registrados",
     "saldosAFavor": "Anticipos y saldos a favor",
     "notasCredito": "Notas de crédito",
-    "menosAFavor": "−{{monto}} a favor"
+    "menosAFavor": "−{{monto}} a favor",
+    "eligeCuentaBancaria": "Elige la cuenta bancaria a la que entró el dinero",
+    "creaCuentaBancaria": "No hay cuentas bancarias activas. Registra una en Bancos y Cuentas para cobrar por este medio.",
+    "notasOpcional": "Notas (opcional)",
+    "accountsFailed": "No se pudieron cargar las cuentas: "
   },
   "cxp": {
     "title": "Cuentas por Pagar",
@@ -2052,7 +2119,11 @@
     "paidPlural": "Pagados",
     "totalAmount": "Monto total",
     "daysOverdue": "{{n}} días vencida",
-    "dueIn": "Vence en {{n}} días"
+    "dueIn": "Vence en {{n}} días",
+    "eligeCuentaBancaria": "Elige la cuenta bancaria de la que salió el dinero",
+    "saleDelBanco": "Sale de la cuenta *",
+    "saleDelBancoOpcional": "Sale de la cuenta (opcional)",
+    "creaCuentaBancaria": "No hay cuentas bancarias activas. Registra una en Bancos y Cuentas para pagar por este medio."
   },
   "accounting": {
     "title": "Contabilidad",
@@ -2210,7 +2281,12 @@
       "future": "Ese mes aún no tiene período. Revisa la fecha o ábrelo en Períodos contables."
     },
     "periodAuto": "Se abre al guardar",
-    "closingPlural": "De cierre"
+    "closingPlural": "De cierre",
+    "status": {
+      "posted": "Registrada",
+      "reversed": "Revertida",
+      "void": "Anulada"
+    }
   },
   "costcenters": {
     "title": "Centros de Costo",
@@ -2268,6 +2344,7 @@
     "progress": "Progreso",
     "lines": "líneas",
     "operatingProfit": "Utilidad operativa",
+    "view": "Vista",
     "viewBudget": "Presupuesto",
     "viewReal": "Real",
     "viewVariation": "Variación",
@@ -2311,7 +2388,6 @@
     },
     "lineaAgregada": "Línea agregada",
     "noSePudoAgregarLaLinea": "No se pudo agregar la línea:",
-    "exportandoAExcel": "Exportando a Excel…",
     "ene": "(ene–",
     "vsPpto": "vs ppto ·",
     "vsPpto2": "vs ppto",
@@ -2332,7 +2408,8 @@
     "lineaEliminada": "Línea eliminada",
     "noSePudoEliminarLaLinea": "No se pudo eliminar la línea:",
     "eliminarTitulo": "¿Eliminar la línea?",
-    "eliminarMensaje": "Se elimina «{{nombre}}» de los 12 meses de {{year}}. No se puede deshacer."
+    "eliminarMensaje": "Se elimina «{{nombre}}» de los 12 meses de {{year}}. No se puede deshacer.",
+    "exportandoAExcel": "Exportando a Excel…"
   },
   "ledger": {
     "title": "Mayor General",
@@ -2508,7 +2585,11 @@
     "sinMovimientosBancarios": "Sin movimientos bancarios",
     "sinConciliacionesRegistradas": "Sin conciliaciones registradas",
     "saldoEnLibrosActual": "Saldo en libros actual:",
-    "fechaDelEstado": "Fecha del estado"
+    "fechaDelEstado": "Fecha del estado",
+    "status": {
+      "open": "Con diferencia",
+      "reconciled": "Conciliada"
+    }
   },
   "fel": {
     "title": "FEL · SAT",
@@ -2858,7 +2939,6 @@
     "deactivateSelected": "Desactivar seleccionados",
     "noMatch": "Sin usuarios que coincidan con los filtros",
     "lastAccess": "Último acceso",
-    "resetPasswordPending": "Restablecer contraseña — pendiente de implementar",
     "resetPassword": "Restablecer contraseña",
     "editUser": "Editar usuario",
     "deactivateUser": "Desactivar usuario",
@@ -2908,7 +2988,19 @@
       "editar": "editar",
       "eliminar": "eliminar"
     },
-    "enLinea": "En línea"
+    "enLinea": "En línea",
+    "passwordLink": {
+      "error": "No se pudo generar el enlace:",
+      "copied": "Enlace copiado",
+      "copyManually": "No se pudo copiar solo. El enlace quedó seleccionado: cópialo a mano.",
+      "what": "Se genera un enlace para que {{name}} escriba una contraseña nueva. Tú se lo entregas.",
+      "rules": "Vence en 24 horas y sirve una sola vez. La contraseña actual sigue funcionando hasta que la cambie.",
+      "link": "Enlace para {{name}}",
+      "once": "Cópialo ahora: no se vuelve a mostrar. Entrégalo solo a esa persona, porque quien lo abra podrá cambiar la contraseña.",
+      "copy": "Copiar enlace",
+      "generate": "Generar enlace"
+    },
+    "resetPasswordPending": "Restablecer contraseña — pendiente de implementar"
   },
   "payroll": {
     "title": "Planilla",
@@ -3037,7 +3129,6 @@
     "noSePudoObtenerElReporte": "No se pudo obtener el reporte:",
     "empleadoCreado": "Empleado {{name}} creado",
     "noSePudoCrearElEmpleado": "No se pudo crear el empleado:",
-    "planillaExportadaACsv": "Planilla exportada a CSV",
     "noSePudoGenerarElReporte": "No se pudo generar el reporte:",
     "igssIsr": "· IGSS · ISR ·",
     "q25000Mes": "Q 250.00/mes",
@@ -3055,7 +3146,21 @@
     "totales": "Totales (",
     "empleados": "empleados)",
     "totalAEnterarAlIgssLaboral": "Total a enterar al IGSS (laboral + patronal):",
-    "fullName": "Nombre completo *"
+    "fullName": "Nombre completo *",
+    "exportTitle": "Planilla de sueldos",
+    "receipt": {
+      "title": "Recibo de sueldo",
+      "signature": "Firma del empleado",
+      "concept": "Concepto",
+      "field": "Dato",
+      "detail": "Devengado y deducciones",
+      "earned": "Devengado",
+      "deducted": "Deducciones",
+      "taxable": "Renta gravable anual estimada",
+      "yearlyIsr": "ISR anual estimado",
+      "net": "Líquido a pagar"
+    },
+    "planillaExportadaACsv": "Planilla exportada a CSV"
   },
   "fixedassets": {
     "title": "Activos Fijos",
@@ -3256,7 +3361,10 @@
     "solicitudDeAutorizacion": "Solicitud de autorización",
     "solicitudRetirada": "Solicitud retirada",
     "periodClosed": "Cierre contable",
-    "periodReopened": "Período reabierto"
+    "periodReopened": "Período reabierto",
+    "passwordResetRequested": "Recuperación de contraseña",
+    "passwordLinkCreated": "Enlace de contraseña",
+    "passwordChanged": "Contraseña cambiada"
   },
   "auth": {
     "title": "Autorización requerida",
@@ -3335,7 +3443,16 @@
     "whyProject": "Llevaría el proyecto a {{pct}} de lo contratado",
     "commentOptional": "Motivo o comentario (opcional)",
     "confirmApprove": "Confirmar aprobación",
-    "confirmReject": "Confirmar rechazo"
+    "confirmReject": "Confirmar rechazo",
+    "creditSale": "Venta al crédito",
+    "creditLimit": "Límite de crédito",
+    "creditBalance": "Ya debe",
+    "whyCredit": "Usaría {{pct}} de su límite de crédito",
+    "invoice": "Factura por emitir",
+    "invoiced": "Facturado antes de esta",
+    "whyOverbill": "Llevaría lo facturado a {{pct}} de lo contratado",
+    "unused": "Todavía no se ha usado",
+    "usedFor": "Usada en"
   },
   "config": {
     "menuTitle": "Secciones",
@@ -3349,7 +3466,8 @@
       "quotes": "Cotizaciones",
       "inventory": "Inventario",
       "smtp": "Correo SMTP",
-      "assistant": "Asistente"
+      "assistant": "Asistente",
+      "clients": "Clientes"
     },
     "branding": {
       "badFormat": "Formato no permitido. Usa PNG, JPG, WEBP o SVG.",
@@ -3534,7 +3652,14 @@
     "starttlsRecomendado": "STARTTLS (recomendado)",
     "sinCifrado": "Sin cifrado",
     "sinOpciones": "Sin opciones",
-    "estadoDelCorreo": "Estado del correo"
+    "estadoDelCorreo": "Estado del correo",
+    "clients": {
+      "section": "Clientes bloqueados",
+      "blockedScope": "Al vender a un cliente bloqueado",
+      "blockedHint": "Un cliente se bloquea desde su ficha. Al crédito nunca se le vende.",
+      "blockAll": "No venderle nada",
+      "blockCredit": "Venderle solo de contado"
+    }
   },
   "assistant": {
     "fab": "Asistente",
@@ -3942,10 +4067,11 @@
     "emptyHint": "Sin proyectos. Crea el primero para organizar materiales y cotizaciones.",
     "saveClient": "Guardar cliente",
     "invoicedDoc": "Documento {{doc}} emitido",
-    "invoiceQuote": "Facturar cotización {{id}}"
+    "invoiceQuote": "Facturar cotización {{id}}",
+    "creditPending": "Supera el límite de crédito del cliente. Se envió a autorización de {{level}}.",
+    "overbillPending": "Excede lo contratado. Se envió a autorización de {{level}}."
   },
   "activate": {
-    "invalid": "El enlace ya no es válido. Pide uno nuevo al administrador de Stackline.",
     "passRule": "Mínimo 8 caracteres, con letras y números.",
     "mismatch": "Las contraseñas no coinciden.",
     "loading": "Revisando el enlace…",
@@ -3956,7 +4082,14 @@
     "password2": "Repite la contraseña",
     "saving": "Activando…",
     "submit": "Activar y continuar",
-    "done": "Cuenta activada. Ingresa con tu nueva contraseña."
+    "done": "Cuenta activada. Ingresa con tu nueva contraseña.",
+    "incomplete": "El enlace está incompleto. Ábrelo tal como lo recibiste.",
+    "fatalTitle": "No se puede usar este enlace",
+    "resetTitle": "Crea una contraseña nueva",
+    "resetSaving": "Guardando…",
+    "resetSubmit": "Guardar contraseña",
+    "resetDone": "Contraseña cambiada. Ingresa con la nueva.",
+    "invalid": "El enlace ya no es válido. Pide uno nuevo al administrador de Stackline."
   },
   "productReview": {
     "tab": "Por revisar",
@@ -5271,7 +5404,10 @@
     "downloadPdf": "Descargar PDF",
     "toAccount": "SU CUENTA",
     "refundedTo": "Devuelto en",
-    "modifies": "Modifica"
+    "modifies": "Modifica",
+    "pointsRedeemed": "Canje de {{n}} puntos",
+    "pointsEarned": "Puntos ganados",
+    "pointsBalance": "Puntos disponibles"
   },
   "lots": {
     "control": {
@@ -5975,7 +6111,19 @@
     "elCsvNoTieneEncabezadosY": "El CSV no tiene encabezados y filas de productos.",
     "elCsvDebeTenerUnaColumna": "El CSV debe tener una columna producto o name.",
     "noDecisions": "Sin decisiones",
-    "match": "Match"
+    "match": "Match",
+    "quality": {
+      "complete": "Completa",
+      "partial": "Parcial",
+      "incomplete": "Incompleta",
+      "failed": "Fallida"
+    },
+    "batch": {
+      "preview": "Por revisar",
+      "approved": "Aprobada",
+      "applied": "Aplicada",
+      "rejected": "Rechazada"
+    }
   },
   "dates": {
     "dayLabel": "{{dia}} de {{mes}} de {{anio}}",
@@ -6409,5 +6557,118 @@
     "reopenWarning": "Volverá a admitir movimientos con fecha de este período. Si ya presentaste estos números, dejarán de coincidir.",
     "reason": "Motivo",
     "reasonPlaceholder": "Por qué se reabre. Queda en la bitácora."
+  },
+  "leads": {
+    "status": {
+      "new": "Nuevo",
+      "contacted": "Contactado",
+      "converted": "Convertido",
+      "discarded": "Descartado"
+    },
+    "source": {
+      "tinoWeb": "TINO en la web",
+      "tinoWhatsapp": "TINO en WhatsApp",
+      "webForm": "Formulario web",
+      "manual": "Manual"
+    },
+    "updated": "{{name}}: {{status}}",
+    "updateFailed": "No se pudo cambiar el estado: ",
+    "search": "Buscar por nombre, empresa, teléfono o mensaje…",
+    "open": "Por atender",
+    "all": "Todos",
+    "loadFailed": "No se pudieron cargar los prospectos: ",
+    "name": "Prospecto",
+    "interest": "Interés",
+    "demo": "Pide demo",
+    "origin": "Origen",
+    "none": "Aún no hay prospectos. Aparecen aquí cuando alguien deja sus datos con TINO, por WhatsApp o en el formulario de la web.",
+    "noneFiltered": "Ningún prospecto con ese filtro",
+    "company": "Empresa",
+    "received": "Recibido",
+    "client": "Cliente",
+    "message": "Mensaje",
+    "markContacted": "Ya lo contacté",
+    "discard": "Descartar",
+    "reopen": "Volver a abrir",
+    "convert": "Convertir en cliente",
+    "noteContact": "Contacto: {{name}}",
+    "noteInterest": "Interés: {{interest}}",
+    "convertFailed": "El cliente se creó, pero el prospecto no quedó como convertido: ",
+    "title": "Prospectos"
+  },
+  "supplierInvoice": {
+    "title": "Registrar factura de proveedor",
+    "save": "Registrar factura",
+    "done": "Factura {{doc}} registrada",
+    "failed": "No se pudo registrar la factura:",
+    "loadFailed": "No se pudieron cargar los datos para registrarla:",
+    "order": "Orden de compra (si aplica)",
+    "orderOption": "{{doc}} · falta facturar {{amount}}",
+    "noOrder": "Sin orden de compra",
+    "noPendingOrders": "No hay órdenes por facturar",
+    "number": "Número de factura",
+    "total": "Total de la factura (Q)",
+    "tax": "IVA incluido (Q)",
+    "badTax": "El IVA debe ser menor que el total de la factura.",
+    "taxInCost": "Tu empresa no recupera el IVA: se suma al costo o al gasto.",
+    "coversOrder": "{{amount}} corresponden a la mercadería de la orden.",
+    "extra": "{{amount}} van a la cuenta de gasto.",
+    "less": "La diferencia de {{amount}} a tu favor baja la cuenta de gasto.",
+    "remains": "Quedan {{amount}} de la orden por facturar.",
+    "closesOrder": "Ya no vendrá otra factura de esta orden",
+    "expenseAccount": "Cuenta de gasto",
+    "templateAccount": "La de la plantilla de Partidas automáticas"
+  },
+  "inventoryCheck": {
+    "tab": "Cuadre de inventario",
+    "loadFailed": "No se pudieron comparar los inventarios: ",
+    "loading": "Comparando los dos inventarios…",
+    "confirmTitle": "¿Registrar el cuadre?",
+    "confirmText": "Quedará una partida de {{amount}} con fecha de hoy y los dos inventarios coincidirán.",
+    "post": "Registrar cuadre",
+    "posted": "Partida #{{id}} registrada: los dos inventarios ya coinciden",
+    "postFailed": "No se pudo registrar el cuadre: ",
+    "compare": "Contabilidad contra bodega",
+    "refresh": "Volver a comparar",
+    "ledger": "En contabilidad",
+    "noAccounts": "Ninguna plantilla usa una cuenta de inventario",
+    "warehouse": "En bodega",
+    "warehouseHelp": "Existencias de todas las sucursales, a costo promedio",
+    "inTransit": "En camino entre sucursales",
+    "difference": "Diferencia",
+    "balanced": "Los dos inventarios coinciden.",
+    "ledgerOver": "La contabilidad tiene {{amount}} más que la bodega.",
+    "ledgerShort": "A la contabilidad le faltan {{amount}} para igualar a la bodega.",
+    "withoutCost": "Productos con existencia pero sin costo: {{n}}. Cuentan como cero en la bodega.",
+    "last": "Último cuadre: {{date}}, partida #{{id}} de {{amount}}.",
+    "entry": "Partida que los iguala",
+    "counterpart": "Contra la cuenta",
+    "counterpartOver": "Costo de ventas, si son ventas anteriores que no registraron su costo. Mermas, si es producto que se perdió. Si tienes duda, consúltalo con tu contador.",
+    "counterpartShort": "Utilidades acumuladas, si es mercadería que ya tenías al empezar. Si tienes duda, consúltalo con tu contador."
+  },
+  "forgot": {
+    "title": "Recupera tu contraseña",
+    "desc": "Te enviaremos un enlace para crear una contraseña nueva.",
+    "submit": "Enviar enlace",
+    "sending": "Enviando…",
+    "sentTitle": "Revisa tu correo",
+    "sent": "Si {{email}} tiene una cuenta, le enviamos un enlace. Vence en una hora y sirve una sola vez.",
+    "notArrived": "¿No llega? Revisa el correo no deseado o pide a un administrador de tu empresa que te genere un enlace en Usuarios.",
+    "noEmail": "Tu empresa no tiene configurado el envío de correos. Pide a un administrador de tu empresa que te genere un enlace en Usuarios.",
+    "back": "Volver al inicio de sesión"
+  },
+  "exportar": {
+    "excel": "Excel (.xlsx)",
+    "pdf": "PDF (.pdf)",
+    "listo": "{{n}} filas exportadas",
+    "vacio": "No hay datos que exportar",
+    "fallo": "No se pudo exportar:",
+    "existencias": "Existencias",
+    "minimo": "Mínimo",
+    "desde": "Desde",
+    "hasta": "Hasta",
+    "resumenOperativo": "Resumen operativo",
+    "movimientosBancarios": "Movimientos bancarios",
+    "depreciacion": "Depreciación de activos fijos"
   }
 }

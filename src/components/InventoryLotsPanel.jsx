@@ -7,6 +7,7 @@ import Button from './Button.jsx';
 import Autocomplete from './Autocomplete.jsx';
 import DataTable from './DataTable.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
+import StatusBadge from './StatusBadge.jsx';
 import { lotMovements, setLotStatus, writeOffLot } from '../api/inventory.js';
 import { fechaISO } from '../lib/fechas.js';
 import { MOVEMENT_TYPES, fechaCorta, filterLots, lotState, placeLabel } from '../lib/lots.js';
@@ -25,7 +26,7 @@ export function LotStateBadge({ row, thresholds }) {
     ok: t('lots.state.ok', 'Vigente'),
     noExpiry: t('lots.state.noExpiry', 'Sin vencimiento'),
   };
-  return <span className={`badge-m3 ${s.variant}`}><span className="dot" />{labels[s.key]}</span>;
+  return <StatusBadge tone={s.variant}>{labels[s.key]}</StatusBadge>;
 }
 
 export function MovementBadge({ type }) {

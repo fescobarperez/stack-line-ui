@@ -17,6 +17,7 @@ import Icon from '../components/Icon.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import DataTable from '../components/DataTable.jsx';
 import DatePicker from '../components/DatePicker.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { OpenModal } from './CashRegister.jsx';
 import { chargeCaja, getCajaQueue, listProfessionals, previewCaja } from '../api/salud.js';
 import { listClients } from '../api/partners.js';
@@ -236,7 +237,7 @@ export default function SaludCaja({ pushToast }) {
     { key: 'suppliesStatus', header: t('supplies.title', 'Insumos usados'), card: 'badge',
       render: (c) => {
         const st = SUPPLY_STATUS[c.suppliesStatus] || SUPPLY_STATUS.pendiente;
-        return <span className={`badge-m3 ${c.suppliesReady ? st.badge : 'danger'}`}>{t(`supplies.status.${c.suppliesStatus}`, st.label)}</span>;
+        return <StatusBadge tone={c.suppliesReady ? st.badge : 'danger'}>{t(`supplies.status.${c.suppliesStatus}`, st.label)}</StatusBadge>;
       } },
     { key: 'price', header: t('cajaClinica.price', 'Precio'), align: 'right', mono: true, card: 'amount', sortable: true,
       render: (c) => (c.price != null ? Q(c.price) : '—') },

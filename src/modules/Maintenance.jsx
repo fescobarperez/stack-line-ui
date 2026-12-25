@@ -24,6 +24,7 @@ import { listChargeCategories, createChargeCategory, updateChargeCategory } from
 import { listCashPoints, createCashPoint, updateCashPoint } from '../api/pos.js';
 import { listTemplates, getTemplate } from '../api/templates.js';
 import TemplateEditor from '../components/TemplateEditor.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERM_SECTIONS } from '../lib/permissions.js';
@@ -239,8 +240,8 @@ function MaintenanceModule({ pushToast }) {
     { key: 'address', header: t('common.address', 'Dirección'), render: (b) => b.address || b.addr || '—' },
     { key: 'establishmentName', header: t('maintenance.establishment', 'Establecimiento'), render: (b) => <span style={{ color: 'var(--muted)' }}>{b.establishmentName || '—'}</span> },
     { key: 'status', header: t('common.status', 'Estado'), sortable: true, render: (b) => b.status !== 'paused'
-      ? <span className="badge-m3 success">{t('maintenance.branchActive', 'Activa')}</span>
-      : <span className="badge-m3 warning">{t('maintenance.branchPaused', 'Pausada')}</span> },
+      ? <StatusBadge tone="success">{t('maintenance.branchActive', 'Activa')}</StatusBadge>
+      : <StatusBadge tone="warning">{t('maintenance.branchPaused', 'Pausada')}</StatusBadge> },
   ];
   const categoryColumns = [
     { key: 'icon', header: '', width: 56, render: (c) => <CategoryIcon value={c.icon} color={c.color} fallback="📦" size={32} /> },
@@ -257,8 +258,8 @@ function MaintenanceModule({ pushToast }) {
       ? <span className="badge-m3 warning">{c.openUserName || t('maintenance.turnoAbierto', 'Turno abierto')}</span>
       : <span className="muted">—</span> },
     { key: 'status', header: t('common.status', 'Estado'), sortable: true, render: (c) => c.status === 'inactive'
-      ? <span className="badge-m3">{t('maintenance.form.inactive', 'Inactiva')}</span>
-      : <span className="badge-m3 success">{t('maintenance.branchActive', 'Activa')}</span> },
+      ? <StatusBadge>{t('maintenance.form.inactive', 'Inactiva')}</StatusBadge>
+      : <StatusBadge tone="success">{t('maintenance.branchActive', 'Activa')}</StatusBadge> },
   ];
   const gastoColumns = [
     { key: 'name', header: t('common.name', 'Nombre'), sortable: true, render: (g) => <span className="nm">{g.name}</span> },
@@ -271,8 +272,8 @@ function MaintenanceModule({ pushToast }) {
       : null },
     { key: 'sortOrder', header: t('maintenance.order', 'Orden'), align: 'right', sortable: true, className: 'muted' },
     { key: 'status', header: t('common.status', 'Estado'), sortable: true, render: (g) => g.status === 'inactive'
-      ? <span className="badge-m3 warning">{t('maintenance.form.inactiveM', 'Inactivo')}</span>
-      : <span className="badge-m3 success">{t('maintenance.form.activeM', 'Activo')}</span> },
+      ? <StatusBadge tone="warning">{t('maintenance.form.inactiveM', 'Inactivo')}</StatusBadge>
+      : <StatusBadge tone="success">{t('maintenance.form.activeM', 'Activo')}</StatusBadge> },
   ];
   const supplierColumns = [
     { key: 'name', header: t('maintenance.legalName', 'Razón social'), sortable: true, render: (s) => <span className="nm">{s.name}</span> },
@@ -299,8 +300,8 @@ function MaintenanceModule({ pushToast }) {
     { key: 'options', header: t('templates.options', 'Opciones de diseño'), align: 'right', className: 'muted' },
     { key: 'version', header: t('templates.version', 'Versión'), align: 'right', render: (p) => <span className="sku">v{p.version}</span> },
     { key: 'active', header: t('common.status', 'Estado'), render: (p) => p.active
-      ? <span className="badge-m3 success">{t('templates.statusActive', 'Activa')}</span>
-      : <span className="badge-m3">{t('templates.statusOff', 'Apagada')}</span> },
+      ? <StatusBadge tone="success">{t('templates.statusActive', 'Activa')}</StatusBadge>
+      : <StatusBadge>{t('templates.statusOff', 'Apagada')}</StatusBadge> },
   ];
 
   // El cuerpo de cada catálogo; la cabecera y el botón de agregar son genéricos.
@@ -411,7 +412,7 @@ function MaintenanceModule({ pushToast }) {
             <table className="mtable tbl-stack" data-title-col="1">
               <thead><tr><th>{t('common.code', 'Código')}</th><th>{t('common.name', 'Nombre')}</th><th className="r">{t('maintenance.rate', 'Tasa')}</th><th>{t('common.status', 'Estado')}</th></tr></thead>
               <tbody>
-                <tr><td><span className="sku">{t('common.iva', 'IVA')}</span></td><td>{t('maintenance.impuestoAlValorAgregado', 'Impuesto al Valor Agregado')}</td><td className="r num" style={{ fontWeight: 500 }}>12 %</td><td><span className="badge-m3 success">{t('common.active', 'Activo')}</span></td></tr>
+                <tr><td><span className="sku">{t('common.iva', 'IVA')}</span></td><td>{t('maintenance.impuestoAlValorAgregado', 'Impuesto al Valor Agregado')}</td><td className="r num" style={{ fontWeight: 500 }}>12 %</td><td><StatusBadge tone="success">{t('common.active', 'Activo')}</StatusBadge></td></tr>
                 <tr><td><span className="sku">IDP</span></td><td>{t('maintenance.impuestoDistribucionPetroleo', 'Impuesto Distribución Petróleo')}</td><td className="r num">—</td><td><span className="badge-m3">N/A</span></td></tr>
               </tbody>
             </table>

@@ -2788,11 +2788,6 @@ textarea.field-input { height: auto; min-height: var(--control-h); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.login-company-type {
-  color: var(--success);
-  opacity: 0.7;
-  font-size: 11px;
-}
 .login-tier-badge {
   font: 500 11px/16px var(--font-sans);
   letter-spacing: 0.5px;
@@ -2823,6 +2818,17 @@ textarea.field-input { height: auto; min-height: var(--control-h); }
   border-radius: var(--r-md);
   padding: 9px 12px;
 }
+.login-warning {
+  font: 400 14px/20px var(--font-sans);
+  letter-spacing: 0.25px;
+  background: var(--warning-soft);
+  color: var(--text);
+  border: 1px solid color-mix(in oklab, var(--warning) 35%, transparent);
+  border-radius: var(--r-md);
+  padding: 9px 12px;
+}
+.login-result { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+.login-back { display: block; margin: 16px auto 0; }
 .login-hint {
   font: 400 12px/16px var(--font-sans);
   letter-spacing: 0.4px;
@@ -3704,6 +3710,20 @@ table.tbl tfoot td {
 .entry-period.error { color: var(--md-sys-color-error); }
 @media (max-width: 599px) { .period-cell { align-items: flex-end; min-width: 0; } }
 
+/* Cuadre de inventario: la comparación a un lado y la partida al otro. */
+.inv-check { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.inv-check > .card { overflow: visible; }
+.inv-check .card-body { display: flex; flex-direction: column; gap: 12px; }
+.inv-check .cfg-note { margin-bottom: 0; }
+.inv-check .period-result dt { min-width: 0; overflow-wrap: anywhere; }
+.inv-check .period-result dt > .body-small { display: block; color: var(--muted); }
+.inv-check .period-result dd { white-space: nowrap; }
+.inv-check-foot { display: flex; justify-content: flex-end; }
+.inv-check .data-table { min-width: 0; }
+.inv-check .data-table td:first-child { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1099px) { .inv-check { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 599px) { .inv-check-foot > .btn { flex: 1; } }
+
 /* Plan de cuentas: opciones de cada fila y cuentas suspendidas. Suspender y
    eliminar van apagados para que en 200 filas solo destaque el «+». */
 .account-actions { display: flex; justify-content: flex-end; }
@@ -4133,6 +4153,8 @@ tr.account-suspended .account-badges > :first-child { opacity: .55; }
   color: var(--md-sys-color-on-secondary-container);
 }
 .cfg-note .msi { flex: none; }
+.historial-parcial { align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.historial-parcial > span { flex: 1 1 240px; }
 .cfg-preview {
   background: var(--md-sys-color-surface-container);
   border: 1px solid var(--md-sys-color-outline-variant);
@@ -4220,6 +4242,10 @@ tr.account-suspended .account-badges > :first-child { opacity: .55; }
 /* ══════════════════════════════════════════════════════════════════════════
    Compras — barra de avance de recepción (lista de OC y detalle).
    ══════════════════════════════════════════════════════════════════════════ */
+/* Detalle de una orden de compra: título y cerrar arriba, acciones en su fila. */
+.po-head { flex-wrap: wrap; row-gap: 12px; }
+.po-head-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.po-head-actions { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; }
 .po-progress { display: flex; align-items: center; gap: 8px; min-width: 96px; }
 .po-progress-track {
   flex: 1;
@@ -6578,13 +6604,22 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
 }
 .pos-touch-layout.split .pos-touch-cart { min-height: 0; }
 .modal.modal-pay { width: min(520px, 100%); }
-.pay-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+/* Forma de pago: más alta que un selector normal, por el icono y para el dedo. */
+.pay-methods.slide-seg { flex-wrap: nowrap; margin-bottom: 16px; border-radius: 28px; }
+.pay-methods.slide-seg > .chip { flex: 1 1 auto; height: 48px; }
+.pay-methods.slide-seg.touch { border-radius: 24px; }
+.pay-methods.slide-seg.touch > .chip { flex: 1 1 0; flex-direction: column; gap: 4px; height: 72px; padding: 0 4px; justify-content: center; border-radius: 20px; }
+.pay-methods.slide-seg.touch > .slide-ind { border-radius: 20px; }
+/* Presupuestos · Detalle: departamentos y vista. */
+.ppto-filtros { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
 .pos-pay-ref { margin-top: 12px; }
 .pos-split-add { margin-top: 12px; }
 .modal-pay .caja-pays, .modal-sm .caja-pays { margin-bottom: 12px; }
 @media (max-width: 599px) {
   .pos-touch-layout { padding: 8px; }
-  .content[data-route="pos"] .pay-methods { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .pay-methods.slide-seg:not(.touch) { border-radius: 20px; }
+  .pay-methods.slide-seg:not(.touch) > .chip { flex: 1 1 0; flex-direction: column; gap: 2px; height: 56px; padding: 0 4px; border-radius: 16px; }
+  .pay-methods.slide-seg:not(.touch) > .slide-ind { border-radius: 16px; }
   .pos-search-bar { flex-wrap: wrap; }
   .pos-search-field { flex: 1 1 100%; }
   .pos-touch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; }
@@ -6663,6 +6698,8 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
    muestra: su lanzador tapa los botones del pie. */
 .app[data-layout="phone"]:has(.drawer, .modal-overlay, .modal-backdrop) :is(.assistant-launcher, .assistant),
 .app[data-layout="tablet"]:has(.drawer, .modal-overlay, .modal-backdrop) :is(.assistant-launcher, .assistant) { display: none; }
+/* Escritorio: el botón flotante tapaba el último botón del pie de un panel lateral. */
+.app:has(.drawer-foot) .assistant-launcher { display: none; }
 .tbl-card-totals > .tbl-card-totals-head { font: 500 14px/20px var(--font-sans); letter-spacing: .1px; display: block; }
 
 /* Pie de paneles laterales y modales con muchos botones: en el teléfono,
@@ -6671,6 +6708,8 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
   .drawer-foot { flex-wrap: wrap; gap: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .drawer-foot > .btn, .modal-foot > .btn { flex: 1 1 calc(50% - 8px); min-width: 0; }
   .drawer-foot > .btn > span, .modal-foot > .btn > span { overflow: hidden; text-overflow: ellipsis; }
+  /* Al cobrar, el botón lleva el monto: cada uno usa lo que necesita y, si no caben, van en dos filas. */
+  .modal-foot.pay-foot > .btn { flex: 1 1 auto; }
   /* Las acciones del estado van primero, en 2 columnas parejas; Cerrar y
      las secundarias quedan abajo. Si sobra una, ocupa el renglón. */
   .drawer-foot-actions {
@@ -6732,6 +6771,34 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
   font: 500 14px/20px var(--font-sans); letter-spacing: .1px;
   color: var(--md-sys-color-on-surface-variant);
 }
+
+/* ── Botón «Exportar» (Excel o PDF) ──
+   El menú va en un portal, fijo en la pantalla: muchas tarjetas recortan lo que
+   se sale. Por encima de los diálogos, que también lo usan. */
+.export-menu { display: inline-flex; }
+/* En teléfono, los botones de la tarjeta bajan: a la par aplastan el título. */
+@media (max-width: 599px) {
+  .card-head:has(.export-menu) { flex-wrap: wrap; row-gap: 10px; }
+}
+.export-menu-panel {
+  position: fixed; z-index: 300;
+  padding: 8px 0;
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--shape-md);
+  box-shadow: var(--shadow-lg);
+}
+/* label-large, 44 px de alto para el dedo. */
+.export-menu-item {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; height: 44px; padding: 0 16px;
+  border: 0; background: none; text-align: left;
+  font: 500 14px/20px var(--font-sans); letter-spacing: .1px;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+}
+.export-menu-item:hover, .export-menu-item:focus-visible { background: var(--md-sys-color-surface-container-high); outline: none; }
+.export-menu-item > .msi { color: var(--md-sys-color-on-surface-variant); }
 
 /* ── Productos por revisar (los propone el asistente de WhatsApp) ── */
 .review-intro { margin: 0 0 12px; }
@@ -7311,32 +7378,41 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
   .salud-modal .modal-foot { flex-wrap: wrap; }
 }
 
+/* Indicadores en una sola fila, sean 4 o 5 (Agenda y Cuentas por Cobrar), para
+   que el contenido quede más arriba. Se encogen según el ancho que les queda,
+   no el de la ventana: el menú abierto también resta. */
+.stat-grid.stats-row {
+  container: stats-row / inline-size;
+  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+}
+/* Espacio para una etiqueta de dos líneas: así las cifras quedan a la misma
+   altura, ocupe una o dos la etiqueta o el pie. */
+.stats-row .kpi-top { min-height: 40px; }
+.stats-row .kpi-val { overflow-wrap: anywhere; }
+@container stats-row (max-width: 1100px) {
+  .stats-row .kpi { padding: 14px; }
+  .stats-row .kpi-top { gap: 8px; margin-bottom: 10px; }
+  .stats-row .kpi-ic { width: 32px; height: 32px; border-radius: var(--shape-sm); }
+  .stats-row .kpi-val.sz-headline { font: 400 22px/28px var(--font-sans); }
+}
+@container stats-row (max-width: 860px) {
+  .stats-row .kpi { padding: 12px; }
+  .stats-row .kpi-top { margin-bottom: 4px; }
+  .stats-row .kpi-ic { display: none; }
+  .stats-row .kpi-val.sz-headline { font: 500 16px/24px var(--font-sans); letter-spacing: .15px; }
+}
+@media (max-width: 599px) {
+  .stat-grid.stats-row { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  /* Un monto no cabe en un tercio del teléfono: de dos en dos, y el que sobra a lo ancho. */
+  .stat-grid.stats-row.con-montos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-row.con-montos .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .stats-row.con-montos .kpi-top { min-height: 0; }
+}
+
 /* ===== Stackline Salud · Agenda =====
    Cuadrícula de día/semana: eje de horas + una columna por profesional o
    por día. La posición de cada cita se calcula en JS (minutos × escala); el
    resto vive aquí. Fuera del horario de trabajo, fondo sombreado. */
-/* Indicadores de la agenda: todos en una fila, sean 4 o 5 (el de cobro depende
-   del permiso), para que el calendario quede más arriba. Se encogen según el
-   ancho que les queda, no el de la ventana: el menú abierto también resta. */
-.stat-grid.ag-stats {
-  container: ag-stats / inline-size;
-  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
-}
-/* Con etiquetas de una y dos líneas, las cifras quedan a la misma altura. */
-.ag-stats .kpi { display: flex; flex-direction: column; justify-content: space-between; }
-@container ag-stats (max-width: 1100px) {
-  .ag-stats .kpi { padding: 14px; }
-  .ag-stats .kpi-top { gap: 8px; margin-bottom: 10px; }
-  .ag-stats .kpi-ic { width: 32px; height: 32px; border-radius: var(--shape-sm); }
-}
-@container ag-stats (max-width: 860px) {
-  .ag-stats .kpi { padding: 12px; }
-  .ag-stats .kpi-top { margin-bottom: 4px; }
-  .ag-stats .kpi-ic { display: none; }
-}
-@media (max-width: 599px) {
-  .stat-grid.ag-stats { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-}
 .ag-toolbar { justify-content: space-between; gap: 12px; }
 .ag-start { justify-content: flex-start; }
 .ag-date { width: 170px; }
@@ -7855,3 +7931,26 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
 .cfg-avisos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 24px; }
 .inv-alert-test { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .users-wa { display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; }
+
+/* ===== Fidelización ===== */
+.loyalty-cfg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 1023px) { .loyalty-cfg { grid-template-columns: minmax(0, 1fr); } }
+.loyalty-cfg > .wide { grid-column: 1 / -1; }
+.loyalty-cfg > .card { padding: 20px; }
+.loyalty-cfg h3 { margin: 0 0 14px; }
+.loyalty-cfg h3 + p { margin: -8px 0 14px; }
+.loyalty-bonus { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.loyalty-bonus:last-child { border-bottom: 0; padding-bottom: 0; }
+.loyalty-bonus .txt { flex: 1; min-width: 0; }
+.loyalty-bonus .field-input { width: 84px; flex: none; }
+.loyalty-tier { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.loyalty-tier .field-input { width: 100%; min-width: 0; }
+.loyalty-bar { margin-bottom: 14px; }
+.loyalty-bar .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.loyalty-mov { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.loyalty-mov:last-child { border-bottom: 0; }
+.loyalty-mov .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.loyalty-balance { display: grid; justify-items: center; gap: 6px; padding: 8px 0 20px; }
+.loyalty-sub { margin: 20px 0 4px; }
+.loyalty-more { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; }
+.lead-link { color: var(--accent); }

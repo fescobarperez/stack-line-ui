@@ -2,6 +2,7 @@
 import i18n from 'i18next';
 import { useState, useEffect, useCallback } from 'react';
 import { listStockCounts } from '../api/wave2.js';
+import { todasLasPaginas } from '../api/pages.js';
 
 // Backend Response → shape del componente StockCount.
 export function mapSession(s) {
@@ -33,16 +34,12 @@ export function mapSession(s) {
   };
 }
 
-function rows(page) {
-  return Array.isArray(page) ? page : (page?.content ?? []);
-}
-
 export function useStockCounts() {
   const [state, setState] = useState({ items: [], loading: true, error: null });
   const reload = useCallback(async () => {
     setState((s) => ({ ...s, loading: true }));
     try {
-      setState({ items: rows(await listStockCounts({ size: 200 })).map(mapSession), loading: false, error: null });
+      setState({ items: (await todasLasPaginas(listStockCounts)).map(mapSession), loading: false, error: null });
     } catch (err) {
       setState({ items: [], loading: false, error: err });
     }

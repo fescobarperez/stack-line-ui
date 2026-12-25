@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useUomUnits } from '../hooks/useOperations.js';
 import { useProducts } from '../hooks/useCatalog.js';
 import { createUnit, updateUnit } from '../api/wave2.js';
@@ -287,7 +288,7 @@ export default function UOM({ pushToast }) {
     { key: 'symbol', header: t('uom.symbol', 'Símbolo'), render: (u) => <span className="sku">{u.symbol}</span> },
     { key: 'type', header: t('common.type', 'Tipo'), sortable: true, render: (u) => <span className={`badge-m3 ${TYPE_BADGE[u.type] || ''}`}>{TYPE_LABEL[u.type] || u.type || '—'}</span> },
     { key: 'base', header: t('uom.base', 'Base'), align: 'center', render: (u) => u.base ? <span className="badge-m3 success">{t('uom.baseLabel', 'Base')}</span> : <span className="sku">—</span> },
-    { key: 'active', header: t('common.status', 'Estado'), align: 'center', sortable: true, card: 'badge', render: (u) => <span className={`badge-m3 ${u.active ? 'success' : ''}`}>{u.active ? t('uom.active', 'Activa') : t('uom.inactive', 'Inactiva')}</span> },
+    { key: 'active', header: t('common.status', 'Estado'), align: 'center', sortable: true, card: 'badge', render: (u) => <StatusBadge tone={u.active ? 'success' : undefined}>{u.active ? t('uom.active', 'Activa') : t('uom.inactive', 'Inactiva')}</StatusBadge> },
   ];
   const prodColumns = [
     { key: 'sku', header: 'SKU', mono: true, card: 'subtitle', render: (p) => <span className="sku">{p.sku.slice(-6)}</span> },

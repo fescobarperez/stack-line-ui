@@ -1,6 +1,6 @@
 // Búsqueda de productos para un selector: mientras no se escribe, los que la
 // pantalla ya tiene cargados; al escribir, los que coinciden en el servidor
-// (la pantalla solo carga la primera página del catálogo). El elegido se
+// (hay pantallas que no cargan el catálogo). El elegido se
 // conserva aunque deje de coincidir. Úsalo con <Autocomplete onQueryChange>.
 import { useEffect, useMemo, useState } from 'react';
 import { listProducts } from '../api/catalog.js';

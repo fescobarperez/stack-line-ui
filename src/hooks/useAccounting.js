@@ -5,7 +5,7 @@ import {
   getBalanceSheet, getIncomeStatement,
   getLedgerTrialBalance, getAccountLedger,
 } from '../api/accounting.js';
-import { listFelDocuments } from '../api/fel.js';
+import { useHistorial } from './useHistorial.js';
 
 function rows(page) {
   return Array.isArray(page) ? page : (page?.content ?? []);
@@ -40,8 +40,7 @@ function mapEntry(e) {
     lines: (e.lines ?? []).map((l) => ({ ...l, name: l.accountName ?? l.name ?? null })),
   };
 }
-export const useJournalEntries = makeHook(async () => (rows(await listJournalEntries())).map(mapEntry));
-export const useFelDocuments = makeHook(listFelDocuments);
+export const useJournalEntries = () => useHistorial(listJournalEntries, { mapa: mapEntry });
 
 // Períodos contables con recarga, para la pantalla que los cierra y abre.
 export const usePeriodList = makeHook(listPeriods);

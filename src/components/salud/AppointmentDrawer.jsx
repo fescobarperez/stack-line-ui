@@ -11,6 +11,7 @@ import DatePicker from '../DatePicker.jsx';
 import TimeSelect from './TimeSelect.jsx';
 import { FreeSlots } from './AppointmentDialog.jsx';
 import { useConfirm } from '../ConfirmDialog.jsx';
+import StatusBadge from '../StatusBadge.jsx';
 import { changeAppointmentStatus, rescheduleAppointment, updateAppointmentNotes } from '../../api/salud.js';
 import { ACTION, STATUS, canReschedule, gtDate, gtTime, reminderInfo, toInstant } from '../../lib/agenda.js';
 import { CHARGE_METHODS, NOT_CHARGEABLE, Q } from '../../lib/caja.js';
@@ -78,7 +79,7 @@ export default function AppointmentDrawer({ appointment: a, professionals, perms
           <div className="drawer-title">{a.patientName}</div>
           <div className="muted mono salud-badges">
             <span>{a.recordNumber}</span>
-            <span className={`badge-m3 ${st.badge || 'neutral'}`}>{t(`agenda.status.${a.status}`, st.label)}</span>
+            <StatusBadge tone={st.badge || 'neutral'}>{t(`agenda.status.${a.status}`, st.label)}</StatusBadge>
             {a.source === 'tino' && <span className="badge-m3 neutral">{t('agenda.byTino', 'Agendada por TINO')}</span>}
             {a.caseId && <span className="badge-m3 info">{t('agenda.control', 'Control')}</span>}
             {a.planId && <span className="badge-m3 info">{t('agenda.plan', 'Plan de tratamiento')}</span>}

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { listProducts, listCategories, createProduct, updateProduct, deleteProduct } from '../api/catalog.js';
 import { listStock } from '../api/inventory.js';
+import { todasLasPaginas } from '../api/pages.js';
 
 /** Tope de la descripción del producto (ProductRequest.MAX_DESCRIPTION en el backend). */
 export const DESCRIPTION_MAX = 4000;
@@ -70,13 +71,15 @@ function mapProduct(p) {
   };
 }
 
-// El backend limita `size` a 100 (micronaut.data.pageable.max-page-size), así que se
-// pide por páginas de ese tamaño. `loadMore` agrega la siguiente; `reload` vuelve a
-// pedir todas las páginas ya cargadas para no perder el scroll tras una mutación.
+// Sin `size` trae el catálogo completo: el POS vende de esta lista e Inventario suma
+// su valor, así que a medias dan un resultado equivocado. Con `size` va por páginas
+// (el backend las limita a 100): `loadMore` agrega la siguiente y `reload` vuelve a
+// pedir las ya cargadas para no perder el scroll tras una mutación.
 export const PRODUCTS_PAGE_SIZE = 100;
 
-export function useProducts({ search = '', itemType = '', size = 50 } = {}) {
-  const pageSize = Math.min(size, PRODUCTS_PAGE_SIZE);
+export function useProducts({ search = '', itemType = '', size = null } = {}) {
+  const completo = size == null;
+  const pageSize = Math.min(size ?? PRODUCTS_PAGE_SIZE, PRODUCTS_PAGE_SIZE);
   const [state, setState] = useState({ items: [], loading: true, loadingMore: false, error: null, total: 0, hasMore: false });
   const pagesLoaded = useRef(1);
   const stockRef = useRef({});
@@ -98,6 +101,12 @@ export function useProducts({ search = '', itemType = '', size = 50 } = {}) {
         }
       } catch { /* sin stock → queda en 0 */ }
       stockRef.current = stockByProduct;
+      if (completo) {
+        const rows = await todasLasPaginas(listProducts, { search, itemType });
+        if (id !== requestId.current) return;
+        setState({ items: toItems(rows), loading: false, loadingMore: false, error: null, total: rows.length, hasMore: false });
+        return;
+      }
       const rows = [];
       let total = 0;
       let page = 0;
@@ -115,7 +124,7 @@ export function useProducts({ search = '', itemType = '', size = 50 } = {}) {
       if (id !== requestId.current) return;
       setState({ items: [], loading: false, loadingMore: false, error: err, total: 0, hasMore: false });
     }
-  }, [search, itemType, pageSize]);
+  }, [search, itemType, pageSize, completo]);
 
   const loadMore = useCallback(async () => {
     if (state.loading || state.loadingMore || !state.hasMore) return;

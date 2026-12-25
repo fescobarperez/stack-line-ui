@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from './Button.jsx';
+import StatusBadge from './StatusBadge.jsx';
 import { listQuoteChangeRequests, applyQuoteChangeRequests, listChangeRequestReasons } from '../api/wave2.js';
 
 const TIPO = {
@@ -240,7 +241,7 @@ export default function QuoteChangeRequestsPanel({ quote, pushToast, onApplied }
           <div style={{ fontWeight: 500, marginBottom: 8 }}>{t('changeRequests.resolved', 'Resueltas')}</div>
           {resueltas.map((s) => (
             <div key={s.id} style={{ display: 'flex', gap: 8, padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <span className={`badge-m3 ${ESTADO[s.status]?.clase || 'neutral'}`}>{estado(t, s.status)}</span>
+              <StatusBadge tone={ESTADO[s.status]?.clase || 'neutral'}>{estado(t, s.status)}</StatusBadge>
               <div style={{ flex: 1 }}>
                 <div>{s.summary}</div>
                 {s.reasonLabel && <div className="muted" style={{ fontSize: 12 }}>{t('changeRequests.reason', 'Motivo')}: {s.reasonLabel}</div>}

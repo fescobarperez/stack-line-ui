@@ -11,6 +11,7 @@ import Icon from './Icon.jsx';
 import Autocomplete from './Autocomplete.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
 import { listProducts, reviewProduct } from '../api/catalog.js';
+import { todasLasPaginas } from '../api/pages.js';
 import { approvalPayload, dimensionsText, validateApproval } from '../lib/productReview.js';
 import { fechaISO } from '../lib/fechas.js';
 
@@ -23,8 +24,8 @@ export default function ProductReviewPanel({ categories = [], pushToast, onChang
 
   const cargar = useCallback(() => {
     setCargando(true);
-    return listProducts({ review: 'pending', size: 100 })
-      .then((page) => setItems(page?.content ?? []))
+    return todasLasPaginas(listProducts, { review: 'pending' })
+      .then(setItems)
       .catch((e) => pushToast?.(t('productReview.loadError', 'No se pudieron cargar los productos por revisar: {{msg}}', { msg: e.message }), 'danger'))
       .finally(() => setCargando(false));
   }, [pushToast, t]);

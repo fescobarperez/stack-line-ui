@@ -8,6 +8,7 @@ import SlideIndicator from '../SlideIndicator.jsx';
 import Button from '../Button.jsx';
 import DataTable from '../DataTable.jsx';
 import Autocomplete from '../Autocomplete.jsx';
+import StatusBadge from '../StatusBadge.jsx';
 import { addDeposit, getAccount, listPackages, sellPackage } from '../../api/salud.js';
 import { CHARGE_METHODS, PAYMENT_METHODS, Q, packageSummary, parseAmount } from '../../lib/caja.js';
 import { gtDate, gtTime } from '../../lib/agenda.js';
@@ -156,7 +157,7 @@ export default function PatientAccount({ patientId, canCreate, pushToast }) {
                   <strong>{p.name}</strong>
                   <span className="muted">{packageSummary(p)} · {t('caja.boughtOn', 'comprado el {{d}}', { d: fecha(p.purchasedAt) })}</span>
                 </span>
-                <span className={`badge-m3 ${PK_BADGE[p.status] || 'neutral'}`}>{t(`caja.pkStatus.${p.status}`, p.status)}</span>
+                <StatusBadge tone={PK_BADGE[p.status] || 'neutral'}>{t(`caja.pkStatus.${p.status}`, p.status)}</StatusBadge>
               </li>
             ))}
           </ul>
@@ -174,7 +175,7 @@ export default function PatientAccount({ patientId, canCreate, pushToast }) {
               render: (c) => (
                 <span className="salud-badges">
                   <span className={`badge-m3 ${CHARGE_METHODS[c.method]?.badge || 'neutral'}`}>{t(`caja.method.${c.method}`, CHARGE_METHODS[c.method]?.label || c.method)}</span>
-                  {c.status === 'anulado' && <span className="badge-m3 danger">{t('caja.voided', 'Anulado')}</span>}
+                  {c.status === 'anulado' && <StatusBadge tone="danger">{t('caja.voided', 'Anulado')}</StatusBadge>}
                 </span>
               ) },
             { key: 'total', header: t('caja.total', 'Total'), mono: true, align: 'right',

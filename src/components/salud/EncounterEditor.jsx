@@ -21,6 +21,7 @@ import RowsEditor from './RowsEditor.jsx';
 import AppointmentSupplies from './AppointmentSupplies.jsx';
 import Cie10Picker from './Cie10Picker.jsx';
 import { useConfirm } from '../ConfirmDialog.jsx';
+import StatusBadge from '../StatusBadge.jsx';
 import {
   addAddendum, getEncounter, getPrescriptionPdf, listAppointmentTypes, saveEncounter, signEncounter,
 } from '../../api/salud.js';
@@ -228,9 +229,9 @@ export default function EncounterEditor({ encounterId, initial, types: typesProp
           <div className="enc-head-main">
             <div className="enc-title">
               <h3>{view.patientName}</h3>
-              <span className={`badge-m3 ${firmada ? 'success' : 'warning'}`}>
+              <StatusBadge tone={firmada ? 'success' : 'warning'}>
                 {firmada ? t('clinical.status.firmada', 'Firmada') : t('clinical.status.borrador', 'Borrador')}
-              </span>
+              </StatusBadge>
               {(view.caseTitle || form.newCaseTitle) && (
                 <span className="badge-m3 info">{view.caseTitle || form.newCaseTitle}</span>
               )}

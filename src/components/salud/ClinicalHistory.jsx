@@ -10,6 +10,7 @@ import Icon from '../Icon.jsx';
 import EncounterEditor from './EncounterEditor.jsx';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import Autocomplete from '../Autocomplete.jsx';
+import StatusBadge from '../StatusBadge.jsx';
 import {
   cancelFollowUp, cancelPlan, closeCase, createPlan, getClinicalHistory, listAppointmentTypes, listPlans, listProfessionals,
   reopenCase,
@@ -47,7 +48,7 @@ function EncounterItem({ e, onOpen }) {
         </span>
         <span className="salud-badges">
           {r && <span className={`badge-m3 ${r.badge}`}>{t(`clinical.response.${r.id}`, r.label)}</span>}
-          {e.status !== 'firmada' && <span className="badge-m3 warning">{t('clinical.status.borrador', 'Borrador')}</span>}
+          {e.status !== 'firmada' && <StatusBadge tone="warning">{t('clinical.status.borrador', 'Borrador')}</StatusBadge>}
         </span>
         <Icon name="chevronRight" size={16} />
       </button>
@@ -145,7 +146,7 @@ function PlanItem({ p, canEdit, canSchedule, onSchedule, onCancel }) {
           {p.scheduled > 0 ? ` · ${t('plans.scheduled', '{{n}} agendada(s)', { n: p.scheduled })}` : ''}
         </span>
       </div>
-      <span className={`badge-m3 ${st.badge || 'neutral'}`}>{t(`plans.status.${p.status}`, st.label || p.status)}</span>
+      <StatusBadge tone={st.badge || 'neutral'}>{t(`plans.status.${p.status}`, st.label || p.status)}</StatusBadge>
       {p.status === 'activo' && p.remaining > 0 && canSchedule && (
         <Button type="button" variant="tonal" icon="calendar" onClick={() => onSchedule(p)}>{t('plans.schedule', 'Agendar sesión')}</Button>
       )}
@@ -243,9 +244,9 @@ export default function ClinicalHistory({ patient, canEdit, canSchedule, canSeeS
                 </div>
               </div>
               <span className="salud-badges">
-                <span className={`badge-m3 ${c.status === 'abierto' ? 'info' : 'neutral'}`}>
+                <StatusBadge tone={c.status === 'abierto' ? 'info' : 'neutral'}>
                   {c.status === 'abierto' ? t('clinical.history.open', 'Abierto') : t('clinical.history.closedBadge', 'Cerrado')}
-                </span>
+                </StatusBadge>
                 {canEdit && (c.status === 'abierto' ? (
                   <Button type="button" variant="ghost" onClick={() => cerrarCaso(c)}>{t('clinical.history.close', 'Cerrar caso')}</Button>
                 ) : (
@@ -270,7 +271,7 @@ export default function ClinicalHistory({ patient, canEdit, canSchedule, canSeeS
                     </span>
                   )}
                 </span>
-                <span className={`badge-m3 ${FU_BADGE[f.status]}`}>{t(`clinical.followUp.status.${f.status}`, f.status)}</span>
+                <StatusBadge tone={FU_BADGE[f.status]}>{t(`clinical.followUp.status.${f.status}`, f.status)}</StatusBadge>
                 {f.status === 'pendiente' && canSchedule && c.status === 'abierto' && (
                   <Button type="button" variant="tonal" icon="calendar" onClick={() => agendar(c, f)}>{t('clinical.history.schedule', 'Agendar')}</Button>
                 )}

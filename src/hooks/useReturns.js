@@ -1,6 +1,7 @@
 // Hooks de notas de crédito (devoluciones). 100% backend (sin mock).
 import { useState, useEffect, useCallback } from 'react';
 import { getReturnableSale, listCreditNotes, searchReturnableSales } from '../api/wave2.js';
+import { todasLasPaginas } from '../api/pages.js';
 
 // Backend Response → shape del componente Returns.
 export function mapNote(n) {
@@ -47,7 +48,7 @@ export function useCreditNotes() {
   const reload = useCallback(async () => {
     setState((s) => ({ ...s, loading: true }));
     try {
-      setState({ items: rows(await listCreditNotes({ size: 200 })).map(mapNote), loading: false, error: null });
+      setState({ items: (await todasLasPaginas(listCreditNotes)).map(mapNote), loading: false, error: null });
     } catch (err) {
       setState({ items: [], loading: false, error: err });
     }

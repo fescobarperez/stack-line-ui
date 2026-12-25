@@ -7,6 +7,7 @@ import StatCard from '../components/StatCard.jsx';
 import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useCostCenters } from '../hooks/useMasters.js';
 import { createCostCenter, updateCostCenter } from '../api/wave2.js';
 import i18n from 'i18next';
@@ -174,7 +175,7 @@ export default function CostCenters({ pushToast }) {
                     <td><span className={`badge-m3 ${c.type === 'profit' ? 'success' : ''}`}>{TYPE_LABEL[c.type] || c.type}</span></td>
                     <td className="hide-tablet">{c.responsible || '—'}</td>
                     <td className="r num">{Q(c.budget)}</td>
-                    <td><span className={`badge-m3 ${c.active ? 'success' : ''}`}>{c.active ? t('common.active', 'Activo') : t('common.inactive', 'Inactivo')}</span></td>
+                    <td><StatusBadge tone={c.active ? 'success' : undefined}>{c.active ? t('common.active', 'Activo') : t('common.inactive', 'Inactivo')}</StatusBadge></td>
                     <td className="stack-actions">
                       <div style={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
                         <button className="icon-btn" title={t('common.edit', 'Editar')} style={{ width: 32, height: 32 }} onClick={() => openEdit(c)}><Icon name="edit" size={18} /></button>

@@ -92,7 +92,9 @@
     "quitarSeleccion": "Clear selection",
     "today": "Today",
     "allowPopups": "Allow pop-ups to print.",
-    "month": "Month"
+    "month": "Month",
+    "loadMore": "Load more",
+    "partialHistory": "Showing the latest {{n}} of {{total}}. Totals, filters and searches only count these."
   },
   "nav": {
     "sections": {
@@ -305,16 +307,18 @@
     "bajoMinimo": "{{n}} below minimum",
     "ultimos": "Last",
     "diasTodasLasSucursales": "days · all branches",
-    "porCategoriaMesActual": "By category · current month",
-    "porIngresoHoy": "By revenue · today",
+    "sinCategoria": "No category",
+    "porIngreso": "By revenue",
     "unid": "Units",
     "alertasActivas": "active alerts",
     "unidMinimo": "units · minimum",
     "descartarTodo": "Dismiss all",
     "verTodas": "View all",
     "metodosDePago": "Payment methods",
-    "distribucionDelDia": "Today's distribution",
-    "verTodos": "View all"
+    "verTodos": "View all",
+    "porCategoriaMesActual": "By category · current month",
+    "porIngresoHoy": "By revenue · today",
+    "distribucionDelDia": "Today's distribution"
   },
   "pos": {
     "receiptActions": "Receipt actions",
@@ -420,7 +424,17 @@
     "abreUnaCajaAntesDeCobrar": "Open a register before charging",
     "algunProductoNoExisteEnEl": "Some product does not exist in the real catalog",
     "noSePudoRegistrarLaVenta": "Could not record the sale:",
-    "ej8472395": "E.g. 8472395"
+    "ej8472395": "E.g. 8472395",
+    "points": {
+      "enrolled": "{{name}} now earns points ({{code}})",
+      "enrollFailed": "Could not enroll: ",
+      "redeem": "Redeem",
+      "toRedeem": "Points to redeem",
+      "of": "of {{n}} pts",
+      "remove": "Remove redemption",
+      "use": "Redeem points ({{n}} = {{q}})",
+      "enroll": "Enroll customer in points"
+    }
   },
   "billing": {
     "title": "Billing",
@@ -472,7 +486,9 @@
       "certifiedDone": "DTE certified",
       "annulledAt": "DTE voided",
       "certifying": "Certifying…",
-      "certify": "Certify with SAT"
+      "certify": "Certify with SAT",
+      "authorized": "Authorized",
+      "voided": "Voided"
     },
     "status": {
       "void": "Voided",
@@ -527,8 +543,11 @@
       "month": "Month",
       "noMonths": "No DTE",
       "hint": "Authorized DTE of the month. Credit notes are subtracted.",
-      "export": "Export CSV",
-      "empty": "No documents in the period"
+      "empty": "No documents in the period",
+      "series": "Series",
+      "number": "Number",
+      "exempt": "Exempt",
+      "export": "Export CSV"
     },
     "tabs": {
       "sales": "Sales",
@@ -732,26 +751,28 @@
       "creditLimit": "Credit limit (Q)",
       "paymentTerms": "Payment terms (days)",
       "internalNotes": "Internal notes",
-      "clientType": "Client type"
+      "clientType": "Client type",
+      "blockedHint": "Nothing can be sold to them. Settings has the option to still allow cash purchases.",
+      "birthDate": "Date of birth"
     },
     "payment": {
       "title": "Register payment",
       "pendingBalance": "Pending balance",
-      "amount": "Payment amount (Q) *",
       "method": "Payment method",
+      "reference": "Reference / Check no.",
+      "button": "Payment",
+      "amount": "Payment amount (Q) *",
       "methods": {
         "cash": "Cash",
         "transfer": "Transfer",
         "check": "Check",
         "card": "Card"
       },
-      "reference": "Reference / Check no.",
       "notes": "Notes",
       "submit": "Register payment",
       "invalidAmount": "The amount must be greater than zero",
       "done": "Payment of {{amount}} recorded",
-      "failed": "Could not record the payment: ",
-      "button": "Payment"
+      "failed": "Could not record the payment: "
     },
     "drawer": {
       "tabs": {
@@ -790,10 +811,6 @@
     "mayorista": "Wholesale",
     "exento": "VAT exempt",
     "bloqueado": "Blocked",
-    "efectivo": "Cash",
-    "transferencia": "Transfer",
-    "cheque": "Check",
-    "tarjeta": "Card",
     "usado": "% used",
     "clientesConSaldo": "clients with a balance",
     "creditoOtorgado": "Credit granted",
@@ -814,7 +831,12 @@
     "editClient": "Edit client",
     "activePlural": "Active",
     "inactivePlural": "Inactive",
-    "noReceivables": "No outstanding receivables"
+    "noReceivables": "No outstanding receivables",
+    "noLimit": "No limit",
+    "efectivo": "Cash",
+    "transferencia": "Transfer",
+    "cheque": "Check",
+    "tarjeta": "Card"
   },
   "purchases": {
     "title": "Purchases & Purchase Orders",
@@ -904,7 +926,8 @@
     "supplierNotRegistered": "“{{name}}” is not one of your suppliers. Pick one or leave the order unassigned.",
     "requested": "Requested: {{name}}",
     "pickProduct": "Choose product…",
-    "incompleteLines": "{{n}} line(s) incomplete: choose the product and its cost, or remove them."
+    "incompleteLines": "{{n}} line(s) incomplete: choose the product and its cost, or remove them.",
+    "costWithoutTax": "Enter the cost without the VAT you recover: that is how it goes into inventory and accounting. VAT is entered when you record the invoice."
   },
   "reports": {
     "title": "Reports",
@@ -915,7 +938,6 @@
       "accounting": "Accounting",
       "salesReports": "Sales reports"
     },
-    "export": "Export",
     "print": "Print",
     "subtitle": "Sales, purchasing and profitability analysis",
     "resumen": "Summary",
@@ -970,8 +992,6 @@
     "margenPromedio": "Average margin %",
     "dondeMasGane": "Where I earned the most",
     "dondeMenosGane": "Where I earned the least",
-    "noHayDatosQueExportarEn": "There is no data to export in this tab",
-    "reporteExportadoFilas": "Report exported · {{filas}} rows",
     "reportesDeCompras": "Purchasing reports",
     "rentabilidadMargenes": "Profitability & margins",
     "rentabilidadDeProyectos": "Project profitability",
@@ -1001,7 +1021,14 @@
     "utilidad": "Profit",
     "gravable": "Taxable",
     "units": "Units",
-    "pendingPlural": "pending"
+    "pendingPlural": "pending",
+    "sinCategoria": "No category",
+    "productosSinCategoria": "Products without category",
+    "ventasSinCostoQ": "Sales with no recorded cost (Q)",
+    "sinContarSinCosto": "Excludes {{monto}} sold with no recorded cost",
+    "export": "Export",
+    "noHayDatosQueExportarEn": "There is no data to export in this tab",
+    "reporteExportadoFilas": "Report exported · {{filas}} rows"
   },
   "cash": {
     "title": "Cash & Cuts",
@@ -1859,25 +1886,15 @@
     },
     "configSaved": "Settings saved",
     "configFailed": "Could not save: ",
-    "basico": "Basic",
-    "plata": "Silver",
-    "oro": "Gold",
-    "platino": "Platinum",
     "acumulado": "Earned",
     "canjeado": "Redeemed",
     "bono": "Bonus",
     "typeAdjustment": "Adjustment",
     "nivel": "Tier",
-    "ptsPara": "pts to",
     "puntosActuales": "Current points",
     "totalAcumulado": "Total earned",
     "totalGastado": "Total spent",
-    "ultimoMovimiento": "Last activity",
-    "programaDePuntos": "· Points Program",
-    "puntoPorCadaQ10ValorDe": "point per Q10 · Redemption value Q",
     "punto": "/ point",
-    "exportando": "Exporting…",
-    "redirigiendoAClientes": "Redirecting to Clients…",
     "resumen": "Summary",
     "movimientos": "Transactions",
     "configuracion": "Settings",
@@ -1898,28 +1915,16 @@
     "reglasDeAcumulacion": "Earning rules",
     "puntosPorCadaQ10Gastados": "Points per Q10 spent",
     "valorDe1PuntoAlCanjear": "Value of 1 point when redeemed (Q)",
-    "expiracionPorInactividadMeses": "Expiry after inactivity (months)",
-    "cambios": "changes",
     "nivelesDeFidelizacion": "Loyalty tiers",
-    "desde": "From",
-    "hasta": "To",
     "multiplicador": "Multiplier",
-    "elMultiplicadorSeAplicaSobreLos": "The multiplier is applied to the base points at the time of purchase. Example: Gold buys Q200 → 20 base pts × 1.5 =",
-    "n30Pts": "30 pts",
     "bonificacionesEspeciales": "Special bonuses",
-    "doblePuntosFinDeSemana": "Double points on weekends",
-    "sabYDom2SobreBase": "Sat and Sun — 2× on base",
     "cumpleanosDelCliente": "Client's birthday",
-    "n3ElDiaDelCumpleanos": "3× on the birthday",
     "primeraCompraDelMes": "First purchase of the month",
-    "n15EnLaPrimeraCompra": "1.5× on the first purchase of the month",
-    "desde2": "· Since",
     "disponiblesParaCanje": "available to redeem",
     "progresoA": "Progress to",
     "ptsRestantes": "pts to go",
     "acumulados": "Earned",
     "canjeados": "Redeemed",
-    "ultimosMovimientos": "Recent transactions",
     "sinMovimientosRegistrados": "No activity recorded.",
     "ajustarPuntosManualmente": "Adjust points manually",
     "ajusteDePuntos": "Points adjustment",
@@ -1929,10 +1934,68 @@
     "motivoDelAjuste": "Adjustment reason",
     "ejCompensacionPorErrorEnCaja": "E.g. Compensation for a register error",
     "nuevoSaldo": "New balance:",
-    "ajusteDePtsAplicadoA": "Adjustment of {{ajustePts}} pts applied to {{nombre}}",
     "noSePudoAplicarElAjuste": "Could not apply the adjustment:",
     "ajuste": "adjustment",
-    "newMember": "New member"
+    "newMember": "New member",
+    "pickClient": "Choose the customer to enroll",
+    "enrolled": "{{name}} enrolled as {{code}}",
+    "enrollFailed": "Could not enroll: ",
+    "noClients": "No unenrolled customer with that name or tax ID",
+    "memberHint": "Not listed? Add them in Customers first.",
+    "memberCode": "Card number (optional)",
+    "memberCodeAuto": "Blank: assigned automatically",
+    "enroll": "Enroll",
+    "bonusWeekend": "Weekend",
+    "bonusWeekendDesc": "Purchases on Saturday and Sunday.",
+    "bonusBirthdayDesc": "On their birthday, from the date of birth in their record.",
+    "bonusFirstDesc": "Only the first purchase of each month.",
+    "expiryMonths": "Months without buying before points expire (0 = never)",
+    "earnOnCredit": "Credit sales also earn points",
+    "bonusRule": "They multiply the points of the purchase. If several apply, only the highest one counts.",
+    "tiersRule": "The tier depends on the total points the customer has earned: redeeming them does not lower it. The multiplier applies to the points of each purchase.",
+    "tierFrom": "From (points earned)",
+    "removeTier": "Remove tier {{name}}",
+    "addTier": "Add tier",
+    "typeReversed": "Return",
+    "typeExpired": "Expired",
+    "memberNumber": "Member no.",
+    "lastPurchase": "Last purchase",
+    "expires": "Expire",
+    "ruleSummary": "Points per Q10: {{p}} · 1 point is worth {{v}}",
+    "loadFailed": "Could not load the program: ",
+    "searchMembers": "Search by name, tax ID, phone or member number…",
+    "noMembers": "No members yet. Enroll a customer with “New member” or while selling at the POS.",
+    "showing": "The {{n}} most recent of {{total}}",
+    "loadMore": "Show older",
+    "memberSince": "member since {{d}}",
+    "expiresIfNot": "Expire if they don't buy again",
+    "manualAdjustment": "Manual adjustment",
+    "adjusted": "Adjustment of {{n}} points applied to {{name}}",
+    "belowZero": "cannot go below zero",
+    "applyAdjustment": "Apply adjustment",
+    "basico": "Basic",
+    "plata": "Silver",
+    "oro": "Gold",
+    "platino": "Platinum",
+    "ptsPara": "pts to",
+    "ultimoMovimiento": "Last activity",
+    "programaDePuntos": "· Points Program",
+    "puntoPorCadaQ10ValorDe": "point per Q10 · Redemption value Q",
+    "exportando": "Exporting…",
+    "redirigiendoAClientes": "Redirecting to Clients…",
+    "expiracionPorInactividadMeses": "Expiry after inactivity (months)",
+    "cambios": "changes",
+    "desde": "From",
+    "hasta": "To",
+    "elMultiplicadorSeAplicaSobreLos": "The multiplier is applied to the base points at the time of purchase. Example: Gold buys Q200 → 20 base pts × 1.5 =",
+    "n30Pts": "30 pts",
+    "doblePuntosFinDeSemana": "Double points on weekends",
+    "sabYDom2SobreBase": "Sat and Sun — 2× on base",
+    "n3ElDiaDelCumpleanos": "3× on the birthday",
+    "n15EnLaPrimeraCompra": "1.5× on the first purchase of the month",
+    "desde2": "· Since",
+    "ultimosMovimientos": "Recent transactions",
+    "ajusteDePtsAplicadoA": "Adjustment of {{ajustePts}} pts applied to {{nombre}}"
   },
   "cxc": {
     "title": "Accounts Receivable",
@@ -1994,7 +2057,11 @@
     "noPayments": "No payments recorded",
     "saldosAFavor": "Deposits and credit balances",
     "notasCredito": "Credit notes",
-    "menosAFavor": "−{{monto}} in credit"
+    "menosAFavor": "−{{monto}} in credit",
+    "eligeCuentaBancaria": "Choose the bank account the money went into",
+    "creaCuentaBancaria": "There are no active bank accounts. Add one in Banks and Accounts to collect this way.",
+    "notasOpcional": "Notes (optional)",
+    "accountsFailed": "Could not load the accounts: "
   },
   "cxp": {
     "title": "Accounts Payable",
@@ -2052,7 +2119,11 @@
     "paidPlural": "Paid",
     "totalAmount": "Total amount",
     "daysOverdue": "{{n}} days overdue",
-    "dueIn": "Due in {{n}} days"
+    "dueIn": "Due in {{n}} days",
+    "eligeCuentaBancaria": "Choose the bank account the money came from",
+    "saleDelBanco": "Paid from account *",
+    "saleDelBancoOpcional": "Paid from account (optional)",
+    "creaCuentaBancaria": "There are no active bank accounts. Add one in Banks and Accounts to pay this way."
   },
   "accounting": {
     "title": "Accounting",
@@ -2210,7 +2281,12 @@
       "future": "That month has no period yet. Check the date or open it in Accounting periods."
     },
     "periodAuto": "Opens when you save",
-    "closingPlural": "Closing"
+    "closingPlural": "Closing",
+    "status": {
+      "posted": "Posted",
+      "reversed": "Reversed",
+      "void": "Voided"
+    }
   },
   "costcenters": {
     "title": "Cost Centers",
@@ -2268,6 +2344,7 @@
     "progress": "Progress",
     "lines": "lines",
     "operatingProfit": "Operating profit",
+    "view": "View",
     "viewBudget": "Budget",
     "viewReal": "Actual",
     "viewVariation": "Variance",
@@ -2311,7 +2388,6 @@
     },
     "lineaAgregada": "Line added",
     "noSePudoAgregarLaLinea": "Could not add the line:",
-    "exportandoAExcel": "Exporting to Excel…",
     "ene": "(Jan–",
     "vsPpto": "vs budget ·",
     "vsPpto2": "vs budget",
@@ -2332,7 +2408,8 @@
     "lineaEliminada": "Line deleted",
     "noSePudoEliminarLaLinea": "Could not delete the line:",
     "eliminarTitulo": "Delete this line?",
-    "eliminarMensaje": "“{{nombre}}” will be removed from all 12 months of {{year}}. This cannot be undone."
+    "eliminarMensaje": "“{{nombre}}” will be removed from all 12 months of {{year}}. This cannot be undone.",
+    "exportandoAExcel": "Exporting to Excel…"
   },
   "ledger": {
     "title": "General Ledger",
@@ -2508,7 +2585,11 @@
     "sinMovimientosBancarios": "No bank transactions",
     "sinConciliacionesRegistradas": "No reconciliations recorded",
     "saldoEnLibrosActual": "Current book balance:",
-    "fechaDelEstado": "Statement date"
+    "fechaDelEstado": "Statement date",
+    "status": {
+      "open": "Unbalanced",
+      "reconciled": "Reconciled"
+    }
   },
   "fel": {
     "title": "FEL · SAT",
@@ -2858,7 +2939,6 @@
     "deactivateSelected": "Deactivate selected",
     "noMatch": "No users match the filters",
     "lastAccess": "Last access",
-    "resetPasswordPending": "Reset password — not implemented yet",
     "resetPassword": "Reset password",
     "editUser": "Edit user",
     "deactivateUser": "Deactivate user",
@@ -2908,7 +2988,19 @@
       "editar": "edit",
       "eliminar": "delete"
     },
-    "enLinea": "Online"
+    "enLinea": "Online",
+    "passwordLink": {
+      "error": "Could not generate the link:",
+      "copied": "Link copied",
+      "copyManually": "Could not copy it automatically. The link is selected: copy it by hand.",
+      "what": "This generates a link for {{name}} to write a new password. You deliver it.",
+      "rules": "It expires in 24 hours and works only once. The current password keeps working until it is changed.",
+      "link": "Link for {{name}}",
+      "once": "Copy it now: it will not be shown again. Give it only to that person, because anyone who opens it can change the password.",
+      "copy": "Copy link",
+      "generate": "Generate link"
+    },
+    "resetPasswordPending": "Reset password — not implemented yet"
   },
   "payroll": {
     "title": "Payroll",
@@ -3037,7 +3129,6 @@
     "noSePudoObtenerElReporte": "Could not get the report:",
     "empleadoCreado": "Employee {{name}} created",
     "noSePudoCrearElEmpleado": "Could not create the employee:",
-    "planillaExportadaACsv": "Payroll exported to CSV",
     "noSePudoGenerarElReporte": "Could not generate the report:",
     "igssIsr": "· IGSS · ISR ·",
     "q25000Mes": "Q 250.00/month",
@@ -3055,7 +3146,21 @@
     "totales": "Totals (",
     "empleados": "employees)",
     "totalAEnterarAlIgssLaboral": "Total payable to IGSS (employee + employer):",
-    "fullName": "Full name *"
+    "fullName": "Full name *",
+    "exportTitle": "Payroll",
+    "receipt": {
+      "title": "Payslip",
+      "signature": "Employee signature",
+      "concept": "Item",
+      "field": "Field",
+      "detail": "Earnings and deductions",
+      "earned": "Earnings",
+      "deducted": "Deductions",
+      "taxable": "Estimated annual taxable income",
+      "yearlyIsr": "Estimated annual ISR",
+      "net": "Net pay"
+    },
+    "planillaExportadaACsv": "Payroll exported to CSV"
   },
   "fixedassets": {
     "title": "Fixed Assets",
@@ -3256,7 +3361,10 @@
     "solicitudDeAutorizacion": "Authorization request",
     "solicitudRetirada": "Request withdrawn",
     "periodClosed": "Period closed",
-    "periodReopened": "Period reopened"
+    "periodReopened": "Period reopened",
+    "passwordResetRequested": "Password recovery",
+    "passwordLinkCreated": "Password link",
+    "passwordChanged": "Password changed"
   },
   "auth": {
     "title": "Authorization required",
@@ -3335,7 +3443,16 @@
     "whyProject": "It would take the project to {{pct}} of the contract",
     "commentOptional": "Reason or comment (optional)",
     "confirmApprove": "Confirm approval",
-    "confirmReject": "Confirm rejection"
+    "confirmReject": "Confirm rejection",
+    "creditSale": "Credit sale",
+    "creditLimit": "Credit limit",
+    "creditBalance": "Already owes",
+    "whyCredit": "Would use {{pct}} of their credit limit",
+    "invoice": "Invoice to issue",
+    "invoiced": "Invoiced before this one",
+    "whyOverbill": "It would bring invoicing to {{pct}} of the contracted amount",
+    "unused": "Not used yet",
+    "usedFor": "Used in"
   },
   "config": {
     "menuTitle": "Sections",
@@ -3349,7 +3466,8 @@
       "quotes": "Quotes",
       "inventory": "Inventory",
       "smtp": "SMTP email",
-      "assistant": "Assistant"
+      "assistant": "Assistant",
+      "clients": "Customers"
     },
     "branding": {
       "badFormat": "Format not allowed. Use PNG, JPG, WEBP or SVG.",
@@ -3534,7 +3652,14 @@
     "starttlsRecomendado": "STARTTLS (recommended)",
     "sinCifrado": "No encryption",
     "sinOpciones": "No options",
-    "estadoDelCorreo": "Email status"
+    "estadoDelCorreo": "Email status",
+    "clients": {
+      "section": "Blocked customers",
+      "blockedScope": "When selling to a blocked customer",
+      "blockedHint": "Customers are blocked from their record. They can never buy on credit.",
+      "blockAll": "Sell them nothing",
+      "blockCredit": "Sell to them in cash only"
+    }
   },
   "assistant": {
     "fab": "Assistant",
@@ -3942,10 +4067,11 @@
     "emptyHint": "No projects. Create the first one to organize materials and quotes.",
     "saveClient": "Save client",
     "invoicedDoc": "Document {{doc}} issued",
-    "invoiceQuote": "Invoice quote {{id}}"
+    "invoiceQuote": "Invoice quote {{id}}",
+    "creditPending": "This exceeds the customer's credit limit. It was sent to {{level}} for approval.",
+    "overbillPending": "Exceeds the contracted amount. It was sent to {{level}} for approval."
   },
   "activate": {
-    "invalid": "This link is no longer valid. Ask the Stackline administrator for a new one.",
     "passRule": "At least 8 characters, with letters and numbers.",
     "mismatch": "The passwords do not match.",
     "loading": "Checking the link…",
@@ -3956,7 +4082,14 @@
     "password2": "Repeat the password",
     "saving": "Activating…",
     "submit": "Activate and continue",
-    "done": "Account activated. Sign in with your new password."
+    "done": "Account activated. Sign in with your new password.",
+    "incomplete": "The link is incomplete. Open it exactly as you received it.",
+    "fatalTitle": "This link cannot be used",
+    "resetTitle": "Create a new password",
+    "resetSaving": "Saving…",
+    "resetSubmit": "Save password",
+    "resetDone": "Password changed. Sign in with the new one.",
+    "invalid": "This link is no longer valid. Ask the Stackline administrator for a new one."
   },
   "productReview": {
     "tab": "To review",
@@ -5271,7 +5404,10 @@
     "downloadPdf": "Download PDF",
     "toAccount": "YOUR ACCOUNT",
     "refundedTo": "Refunded to",
-    "modifies": "Modifies"
+    "modifies": "Modifies",
+    "pointsRedeemed": "{{n}} points redeemed",
+    "pointsEarned": "Points earned",
+    "pointsBalance": "Points available"
   },
   "lots": {
     "activate": "Activate",
@@ -5975,7 +6111,19 @@
     "elCsvNoTieneEncabezadosY": "The CSV has no headers and product rows.",
     "elCsvDebeTenerUnaColumna": "The CSV must have a producto or name column.",
     "noDecisions": "No decisions",
-    "match": "Match"
+    "match": "Match",
+    "quality": {
+      "complete": "Complete",
+      "partial": "Partial",
+      "incomplete": "Incomplete",
+      "failed": "Failed"
+    },
+    "batch": {
+      "preview": "To review",
+      "approved": "Approved",
+      "applied": "Applied",
+      "rejected": "Rejected"
+    }
   },
   "dates": {
     "dayLabel": "{{dia}} {{mes}} {{anio}}",
@@ -6409,5 +6557,118 @@
     "reopenWarning": "It will accept transactions dated in this period again. If you already filed these figures, they will stop matching.",
     "reason": "Reason",
     "reasonPlaceholder": "Why it is being reopened. It is kept in the audit log."
+  },
+  "leads": {
+    "status": {
+      "new": "New",
+      "contacted": "Contacted",
+      "converted": "Converted",
+      "discarded": "Discarded"
+    },
+    "source": {
+      "tinoWeb": "TINO on the website",
+      "tinoWhatsapp": "TINO on WhatsApp",
+      "webForm": "Web form",
+      "manual": "Manual"
+    },
+    "updated": "{{name}}: {{status}}",
+    "updateFailed": "Could not change the status: ",
+    "search": "Search by name, company, phone or message…",
+    "open": "To follow up",
+    "all": "All",
+    "loadFailed": "Could not load the leads: ",
+    "name": "Lead",
+    "interest": "Interest",
+    "demo": "Wants a demo",
+    "origin": "Source",
+    "none": "No leads yet. They show up here when someone leaves their details with TINO, on WhatsApp or in the website form.",
+    "noneFiltered": "No leads match that filter",
+    "company": "Company",
+    "received": "Received",
+    "client": "Customer",
+    "message": "Message",
+    "markContacted": "Mark as contacted",
+    "discard": "Discard",
+    "reopen": "Reopen",
+    "convert": "Convert to customer",
+    "noteContact": "Contact: {{name}}",
+    "noteInterest": "Interest: {{interest}}",
+    "convertFailed": "The customer was created, but the lead was not marked as converted: ",
+    "title": "Leads"
+  },
+  "supplierInvoice": {
+    "title": "Record supplier invoice",
+    "save": "Record invoice",
+    "done": "Invoice {{doc}} recorded",
+    "failed": "The invoice could not be recorded:",
+    "loadFailed": "The data needed to record it could not be loaded:",
+    "order": "Purchase order (if any)",
+    "orderOption": "{{doc}} · {{amount}} left to invoice",
+    "noOrder": "No purchase order",
+    "noPendingOrders": "No orders left to invoice",
+    "number": "Invoice number",
+    "total": "Invoice total (Q)",
+    "tax": "VAT included (Q)",
+    "badTax": "VAT must be less than the invoice total.",
+    "taxInCost": "Your company does not recover VAT: it is added to the cost or expense.",
+    "coversOrder": "{{amount}} is for the goods on the order.",
+    "extra": "{{amount}} goes to the expense account.",
+    "less": "The {{amount}} difference in your favor lowers the expense account.",
+    "remains": "{{amount}} of the order is left to invoice.",
+    "closesOrder": "No other invoice will come for this order",
+    "expenseAccount": "Expense account",
+    "templateAccount": "The one in the Automatic entries template"
+  },
+  "inventoryCheck": {
+    "tab": "Inventory reconciliation",
+    "loadFailed": "The inventories could not be compared: ",
+    "loading": "Comparing both inventories…",
+    "confirmTitle": "Post the reconciliation?",
+    "confirmText": "An entry for {{amount}} will be posted with today’s date and both inventories will match.",
+    "post": "Post reconciliation",
+    "posted": "Entry #{{id}} posted: both inventories now match",
+    "postFailed": "The reconciliation could not be posted: ",
+    "compare": "Accounting vs. warehouse",
+    "refresh": "Compare again",
+    "ledger": "In accounting",
+    "noAccounts": "No template uses an inventory account",
+    "warehouse": "In the warehouse",
+    "warehouseHelp": "Stock in all branches, at average cost",
+    "inTransit": "In transit between branches",
+    "difference": "Difference",
+    "balanced": "Both inventories match.",
+    "ledgerOver": "Accounting has {{amount}} more than the warehouse.",
+    "ledgerShort": "Accounting is {{amount}} short of the warehouse.",
+    "withoutCost": "Products in stock with no cost: {{n}}. They count as zero in the warehouse.",
+    "last": "Last reconciliation: {{date}}, entry #{{id}} for {{amount}}.",
+    "entry": "Entry that makes them match",
+    "counterpart": "Against account",
+    "counterpartOver": "Cost of sales, if it comes from past sales that never posted their cost. Shrinkage, if the product was lost. If in doubt, ask your accountant.",
+    "counterpartShort": "Retained earnings, if it is merchandise you already had when you started. If in doubt, ask your accountant."
+  },
+  "forgot": {
+    "title": "Recover your password",
+    "desc": "We will send you a link to create a new password.",
+    "submit": "Send link",
+    "sending": "Sending…",
+    "sentTitle": "Check your email",
+    "sent": "If {{email}} has an account, we sent it a link. It expires in one hour and works only once.",
+    "notArrived": "Didn't get it? Check your spam folder or ask an administrator at your company to generate a link in Users.",
+    "noEmail": "Your company has not set up outgoing email. Ask an administrator at your company to generate a link in Users.",
+    "back": "Back to sign in"
+  },
+  "exportar": {
+    "excel": "Excel (.xlsx)",
+    "pdf": "PDF (.pdf)",
+    "listo": "{{n}} rows exported",
+    "vacio": "No data to export",
+    "fallo": "Could not export:",
+    "existencias": "In stock",
+    "minimo": "Minimum",
+    "desde": "From",
+    "hasta": "To",
+    "resumenOperativo": "Operations summary",
+    "movimientosBancarios": "Bank transactions",
+    "depreciacion": "Fixed asset depreciation"
   }
 }

@@ -1,11 +1,13 @@
 // Stackline — Auditoría · Log de actividad
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import StatCard from '../components/StatCard.jsx';
+import HistorialParcial from '../components/HistorialParcial.jsx';
 import { listAuditLog } from '../api/wave2.js';
+import { useHistorial } from '../hooks/useHistorial.js';
 import { useTranslation } from 'react-i18next';
-import { fechaHoraISO, hoyISO } from '../lib/fechas.js';
+import { fechaHoraISO, fechaISO, hoyISO } from '../lib/fechas.js';
 import i18n from 'i18next';
 
 const Q = v => `Q ${v.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -34,6 +36,8 @@ const ACTION_LABEL = {
   get purchase_received() { return i18n.t('audit.ocRecibida', 'OC recibida'); }, get cash_opened() { return i18n.t('audit.aperturaDeCaja', 'Apertura de caja'); },
   get cash_closed() { return i18n.t('audit.cierreDeCaja', 'Cierre de caja'); }, get client_created() { return i18n.t('audit.clienteCreado', 'Cliente creado'); },
   get client_updated() { return i18n.t('audit.clienteActualizado', 'Cliente actualizado'); }, get user_created() { return i18n.t('audit.usuarioCreado', 'Usuario creado'); },
+  get password_reset_requested() { return i18n.t('audit.passwordResetRequested', 'Recuperación de contraseña'); }, get password_link_created() { return i18n.t('audit.passwordLinkCreated', 'Enlace de contraseña'); },
+  get password_changed() { return i18n.t('audit.passwordChanged', 'Contraseña cambiada'); },
   get user_updated() { return i18n.t('audit.usuarioModificado', 'Usuario modificado'); }, get config_changed() { return i18n.t('audit.configuracionModificada', 'Configuración modificada'); },
   get transfer_created() { return i18n.t('audit.trasladoCreado', 'Traslado creado'); }, get journal_created() { return i18n.t('audit.partidaContable', 'Partida contable'); },
   get period_closed() { return i18n.t('audit.periodClosed', 'Cierre contable'); }, get period_reopened() { return i18n.t('audit.periodReopened', 'Período reabierto'); },
@@ -66,29 +70,17 @@ export default function Audit() {
   const [filterSeverity,setFilterSeverity]= useState('all');
   const [filterOrigin,  setFilterOrigin]  = useState('all');
   const [selected,      setSelected]      = useState(null);
-  const [log, setLog] = useState([]);
-  const [source, setSource] = useState('');
-
-  // Bitácora del backend con fallback al mock. (El auto-registro de eventos aún no
-  // está implementado en el backend, por lo que puede venir vacío.)
-  useEffect(() => {
-    let cancelled = false;
-    listAuditLog({ size: 200 })
-      .then((page) => {
-        const rows = Array.isArray(page) ? page : (page?.content ?? []);
-        if (!cancelled) { setLog(rows.map(mapEntry)); setSource('api'); }
-      })
-      .catch(() => { if (!cancelled) { setLog([]); setSource('error'); } });
-    return () => { cancelled = true; };
-  }, []);
+  const { items: log, total, loading, cargarMas } = useHistorial(listAuditLog, { mapa: mapEntry });
 
   // Stats
   const hoy             = hoyISO();
   const todayEntries    = log.filter(e => e.ts.startsWith(hoy));
   const todayCount      = todayEntries.length;
   const activeUsers     = new Set(todayEntries.filter(e => e.userId).map(e => e.userId)).size;
-  const alertCount      = log.filter(e => e.severity === 'danger').length;
-  const weekCount       = log.length;
+  const hace7dias       = fechaISO(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
+  const weekEntries     = log.filter(e => e.ts.slice(0, 10) >= hace7dias);
+  const alertCount      = weekEntries.filter(e => e.severity === 'danger').length;
+  const weekCount       = weekEntries.length;
 
   const moduleFreq = useMemo(() => {
     const freq = {};
@@ -119,7 +111,6 @@ export default function Audit() {
           <h1 className="page-title">{t('audit.title', 'Auditoría')}</h1>
           <div className="page-subtitle">
             {t('audit.subtitle', 'Log de actividad del sistema · trazabilidad de acciones')}
-            {source === 'mock' && <span className="pill" style={{ marginLeft: 8, fontSize: 10 }}>demo</span>}
           </div>
         </div>
       </div>
@@ -152,6 +143,8 @@ export default function Audit() {
           foot={t('audit.mostActivityToday', 'Mayor actividad hoy')}
         />
       </div>
+
+      <HistorialParcial mostrados={log.length} total={total} loading={loading} onMas={cargarMas} />
 
       {/* Filtros */}
       <div className="filterbar">

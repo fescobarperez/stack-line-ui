@@ -11,7 +11,8 @@ const STATUS_LABELS = {
   get validating() { return i18n.t('catalogImport.validandoResultados', 'Validando resultados'); },
 };
 
-const labelForStatus = (status) => STATUS_LABELS[status] || i18n.t('catalogImport.crawlingActivo', 'Crawling activo');
+/** En qué va la corrida, por su estado o por su etapa. */
+export const labelForStatus = (status) => STATUS_LABELS[status] || i18n.t('catalogImport.crawlingActivo', 'Crawling activo');
 
 export default function CrawlerImportAnimation({ crawlResult }) {
   const { t } = useTranslation();
