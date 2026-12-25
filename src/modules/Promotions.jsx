@@ -5,7 +5,9 @@ import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import Button from '../components/Button.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import { usePromotions } from '../hooks/useMarketing.js';
@@ -13,7 +15,7 @@ import { useBranches } from '../hooks/useMasters.js';
 import { useCategories } from '../hooks/useCatalog.js';
 import { categoriasEnArbol } from '../lib/categorias.js';
 import { createPromotion, updatePromotion } from '../api/marketing.js';
-import { fechaISO } from '../lib/fechas.js';
+import { fechaISO, hoyISO } from '../lib/fechas.js';
 import { usosDelMes, variacion } from '../lib/indicadores.js';
 import { pctTexto } from '../lib/margen.js';
 import i18n from 'i18next';
@@ -52,10 +54,10 @@ const fmtDate = (d) => fechaISO(d);
 const addDays = (d, n) => { const r = new Date(d); r.setDate(r.getDate()+n); return r; };
 
 const STATUS_CFG = {
-  active:    { get label() { return i18n.t('promotions.activa', 'Activa'); },     pill:'success',  dot:true },
-  scheduled: { get label() { return i18n.t('promotions.programada', 'Programada'); }, pill:'info',     dot:true },
-  paused:    { get label() { return i18n.t('promotions.pausada', 'Pausada'); },    pill:'warning',  dot:true },
-  expired:   { get label() { return i18n.t('promotions.expirada', 'Expirada'); },   pill:'neutral',  dot:false },
+  active:    { get label() { return i18n.t('promotions.activa', 'Activa'); },     pill:'success' },
+  scheduled: { get label() { return i18n.t('promotions.programada', 'Programada'); }, pill:'info' },
+  paused:    { get label() { return i18n.t('promotions.pausada', 'Pausada'); },    pill:'warning' },
+  expired:   { get label() { return i18n.t('promotions.expirada', 'Expirada'); },   pill:'neutral' },
 };
 
 function PromoTypeBadge({ type }) {
@@ -71,9 +73,7 @@ function PromoTypeBadge({ type }) {
 function StatusPill({ status }) {
   const cfg = STATUS_CFG[status] || STATUS_CFG.expired;
   return (
-    <span className={`badge-m3 ${cfg.pill}`}>
-      {cfg.dot && <span className="dot"/>}{cfg.label}
-    </span>
+    <StatusBadge tone={cfg.pill}>{cfg.label}</StatusBadge>
   );
 }
 
@@ -158,6 +158,39 @@ export default function Promotions({ pushToast }) {
     { key: 'status', header: t('common.status', 'Estado'), card: 'badge', render: (p) => <StatusPill status={p.status} /> },
   ];
 
+  // Lo de la pestaña abierta: la lista con el buscador aplicado, o la efectividad.
+  const condiciones = (p) => [
+    p.clientType !== 'Todos' ? nombreValor(p.clientType) : t('promotions.allClients', 'Todos los clientes'), nombreValor(p.branches),
+    p.minCompra > 0 && `${t('promotions.min', 'Min.')} ${Q(p.minCompra)}`, p.horaInicio && `${p.horaInicio}–${p.horaFin}`,
+  ].filter(Boolean).join(' · ');
+  const bloquesLista = () => [{
+    titulo: t('promotions.title', 'Promociones'), moneda: [8],
+    cabeceras: ['ID', t('common.name', 'Nombre'), t('common.type', 'Tipo'), t('promotions.appliesTo', 'Aplica a'), t('promotions.conditions', 'Condiciones'),
+      t('exportar.desde', 'Desde'), t('exportar.hasta', 'Hasta'), t('promotions.uses', 'Usos'), t('promotions.savingsGenerated', 'Ahorro generado'), t('common.status', 'Estado')],
+    filas: filtered.map((p) => [p.id, p.name, TYPE_MAP[p.type]?.label ?? p.type,
+      [p.category, p.product].filter(Boolean).join(' · ') || t('promotions.entireCart', 'Todo el carrito'), condiciones(p),
+      p.dateStart, p.dateEnd, p.uses, p.savings, (STATUS_CFG[p.status] || STATUS_CFG.expired).label]),
+  }];
+  const bloquesEfectividad = () => {
+    const conUso = PROMOS.filter((p) => p.uses > 0).sort((a, b) => b.savings - a.savings);
+    const usos = t('promotions.uses', 'Usos');
+    const ahorro = t('promotions.totalSavings', 'Ahorro total');
+    return [
+      { titulo: t('promotions.rankingBySavings', 'Ranking por ahorro generado'), moneda: [4, 5],
+        cabeceras: ['#', t('promotions.promotionCol', 'Promoción'), t('common.type', 'Tipo'), usos, ahorro, t('promotions.savingsPerUse', 'Ahorro/uso')],
+        filas: conUso.map((p, i) => [i + 1, p.name, TYPE_MAP[p.type]?.label ?? p.type, p.uses, p.savings, p.savings / p.uses]) },
+      { titulo: t('promotions.usesByPromoType', 'Usos por tipo de promo'), moneda: [2], cabeceras: [t('common.type', 'Tipo'), usos, ahorro],
+        filas: PROMO_TYPES.map((tipo) => [tipo, conUso.filter((p) => p.type === tipo.id)]).filter(([, ps]) => ps.length)
+          .map(([tipo, ps]) => [tipo.label, ps.reduce((s, p) => s + p.uses, 0), ps.reduce((s, p) => s + p.savings, 0)]) },
+    ];
+  };
+  const PESTANAS = [
+    { id: 'activas',     label: t('promotions.activeAndPaused', 'Activas y pausadas'), n: activePromos.length + pausedPromos.length },
+    { id: 'programadas', label: t('promotions.scheduledTab', 'Programadas'), n: scheduledPromos.length },
+    { id: 'historial',   label: t('promotions.history', 'Historial'), n: expiredPromos.length },
+    { id: 'efectividad', label: t('promotions.effectiveness', 'Efectividad') },
+  ];
+
   // Empaqueta el formulario del wizard al shape del backend.
   const toPayload = (f) => ({
     name: f.name.trim(),
@@ -214,7 +247,9 @@ export default function Promotions({ pushToast }) {
           </div>
         </div>
         <div className="page-head-actions">
-          <Button icon="download">{t('common.export', 'Exportar')}</Button>
+          <ExportMenu nombre={`promociones-${tab}-${hoyISO()}`} titulo={t('promotions.title', 'Promociones')}
+            subtitulo={PESTANAS.find((p) => p.id === tab)?.label}
+            bloques={tab === 'efectividad' ? bloquesEfectividad : bloquesLista} pushToast={pushToast} />
           <Button icon="plus" variant="accent" onClick={() => { setShowNew(true); setStep(1); }}>{t('promotions.newPromo', 'Nueva promoción')}
           </Button>
         </div>
@@ -252,14 +287,9 @@ export default function Promotions({ pushToast }) {
 
       {/* Tabs */}
       <div className="tabs">
-        {[
-          { id:'activas',     label:`${t('promotions.activeAndPaused', 'Activas y pausadas')} (${activePromos.length + pausedPromos.length})` },
-          { id:'programadas', label:`${t('promotions.scheduledTab', 'Programadas')} (${scheduledPromos.length})` },
-          { id:'historial',   label:`${t('promotions.history', 'Historial')} (${expiredPromos.length})` },
-          { id:'efectividad', label:t('promotions.effectiveness', 'Efectividad') },
-        ].map(tab_item => (
+        {PESTANAS.map(tab_item => (
           <button key={tab_item.id} className={`tab ${tab===tab_item.id?'active':''}`}
-            onClick={() => setTab(tab_item.id)}>{tab_item.label}
+            onClick={() => setTab(tab_item.id)}>{tab_item.label}{tab_item.n != null ? ` (${tab_item.n})` : ''}
           </button>
         ))}
         <SlideIndicator />

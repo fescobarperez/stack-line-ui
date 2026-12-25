@@ -26,7 +26,11 @@ export const depreciateAsset = (id) => api.post(`/api/fixed-assets/${id}/depreci
 export const disposeAsset = (id, data) => api.post(`/api/fixed-assets/${id}/dispose`, data);
 
 // ── Lealtad ───────────────────────────────────────────────────────────
-export const listLoyaltyAccounts = () => api.get('/api/loyalty/accounts');
+export const listLoyaltyAccounts = ({ clientId } = {}) => api.get(`/api/loyalty/accounts${clientId ? `?clientId=${clientId}` : ''}`);
+export const getLoyaltyProgram = () => api.get('/api/loyalty/program');
+export const saveLoyaltyProgram = (data) => api.put('/api/loyalty/program', data);
+/** Movimientos de todos los miembros, del más reciente al más antiguo. */
+export const listLoyaltyMovements = ({ page = 0, size = 100 } = {}) => api.get(`/api/loyalty/movements?page=${page}&size=${size}`);
 export const getLoyaltyAccount = (id) => api.get(`/api/loyalty/accounts/${id}`);
 export const createLoyaltyAccount = (data) => api.post('/api/loyalty/accounts', data);
 export const loyaltyMovements = (id) => api.get(`/api/loyalty/accounts/${id}/movements`);

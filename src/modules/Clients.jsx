@@ -7,13 +7,19 @@ import Button from '../components/Button.jsx';
 import { useConsultaNit, NitHint } from '../components/NitLookup.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
+import DatePicker from '../components/DatePicker.jsx';
+import LeadsTab, { prospectosAbiertos } from '../components/LeadsTab.jsx';
+import ReceivablePaymentDialog from '../components/ReceivablePaymentDialog.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useClients } from '../hooks/useMasters.js';
 import { createClient, updateClient } from '../api/partners.js';
-import { createPayment } from '../api/receivables.js';
-import { usePayments } from '../hooks/useOperations.js';
-import { hoyISO } from '../lib/fechas.js';
+import { setLeadStatus } from '../api/leads.js';
+import { useLeads, usePayments } from '../hooks/useOperations.js';
+import { datosDeCliente, fichaDeCliente, fichaDeProspecto } from '../lib/clients.js';
+import { fechaISO } from '../lib/fechas.js';
+import { etiquetaMetodoPago } from '../lib/pagos.js';
 import { moduleEnabled } from '../lib/modules.js';
 import { hasPerm } from '../lib/patients.js';
 import { sessionUser } from '../api/auth.js';
@@ -23,7 +29,6 @@ import i18n from 'i18next';
 const TYPE_LABEL = { CF: 'CF', get minorista() { return i18n.t('clients.minorista', 'Minorista'); }, get mayorista() { return i18n.t('clients.mayorista', 'Mayorista'); }, get exento() { return i18n.t('clients.exento', 'Exento'); } };
 const STATUS_LABEL = { get active() { return i18n.t('common.active', 'Activo'); }, get inactive() { return i18n.t('common.inactive', 'Inactivo'); }, get blocked() { return i18n.t('clients.bloqueado', 'Bloqueado'); } };
 const STATUS_CLASS = { active: 'success', inactive: 'neutral', blocked: 'danger' };
-const METHOD_LABEL = { get efectivo() { return i18n.t('clients.efectivo', 'Efectivo'); }, get transferencia() { return i18n.t('clients.transferencia', 'Transferencia'); }, get cheque() { return i18n.t('clients.cheque', 'Cheque'); }, get tarjeta() { return i18n.t('clients.tarjeta', 'Tarjeta'); } };
 
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 function initials(name) {
@@ -34,18 +39,7 @@ function initials(name) {
 // ── Formulario Nuevo / Editar cliente ────────────────────────────────────────
 export function ClientForm({ initial = {}, onSave, onCancel }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState({
-    name: '',
-    nit: 'CF',
-    clientType: 'CF',
-    address: '',
-    phone: '',
-    email: '',
-    creditLimit: '0',
-    paymentTerms: '0',
-    notes: '',
-    ...initial,
-  });
+  const [form, setForm] = useState(() => fichaDeCliente(initial));
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -106,12 +100,28 @@ export function ClientForm({ initial = {}, onSave, onCancel }) {
           <input className="field-input" type="email" value={form.email} onChange={e => set('email', e.target.value)} />
         </div>
         <div className="field">
-          <label className="field-label">{t('clients.form.creditLimit', 'Límite de crédito (Q)')}</label>
+          <label className="field-label">{t('clients.form.creditLimit', 'Límite de crédito (Q, 0 = sin límite)')}</label>
           <input className="field-input mono" type="number" min="0" step="0.01" value={form.creditLimit} onChange={e => set('creditLimit', e.target.value)} />
         </div>
         <div className="field">
           <label className="field-label">{t('clients.form.paymentTerms', 'Plazo de pago (días)')}</label>
           <input className="field-input mono" type="number" min="0" value={form.paymentTerms} onChange={e => set('paymentTerms', e.target.value)} />
+        </div>
+        <div className="field">
+          <label className="field-label">{t('common.status', 'Estado')}</label>
+          <Autocomplete value={form.status}
+            onChange={(id) => set('status', id == null ? 'active' : String(id))}
+            options={Object.keys(STATUS_CLASS).map((id) => ({ id, name: STATUS_LABEL[id] }))}
+            allowClear={false}
+            emptyText={t('common.noMatches', 'Sin coincidencias')}
+            aria-label={t('common.status', 'Estado')} />
+          {form.status === 'blocked' && (
+            <span className="muted body-small">{t('clients.form.blockedHint', 'No se le podrá vender. En Configuración se elige si aun así puede comprar de contado.')}</span>
+          )}
+        </div>
+        <div className="field">
+          <label className="field-label">{t('clients.form.birthDate', 'Fecha de nacimiento')}</label>
+          <DatePicker value={form.birthDate} onChange={(v) => set('birthDate', v)} aria-label={t('clients.form.birthDate', 'Fecha de nacimiento')} />
         </div>
         <div className="field span-2">
           <label className="field-label">{t('clients.form.internalNotes', 'Notas internas')}</label>
@@ -126,74 +136,13 @@ export function ClientForm({ initial = {}, onSave, onCancel }) {
   );
 }
 
-// ── Modal: Registrar pago ────────────────────────────────────────────────────
-function PaymentModal({ client, onSave, onClose }) {
-  const { t } = useTranslation();
-  const [form, setForm] = useState({ amount: '', paymentMethod: 'efectivo', reference: '', notes: '' });
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!form.amount || parseFloat(form.amount) <= 0) return;
-    onSave(form);
-  };
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
-        <div className="modal-head">
-          <div>
-            <h3>{t('clients.payment.title', 'Registrar pago')}</h3>
-            <div className="muted" style={{ fontSize: 12 }}>{client.name}</div>
-          </div>
-          <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
-        </div>
-        <form onSubmit={handleSubmit}>
-          <div className="modal-body">
-            <div className="info-row" style={{ marginBottom: 16 }}>
-              <span className="muted">{t('clients.payment.pendingBalance', 'Saldo pendiente')}</span>
-              <span className="mono" style={{ color: 'var(--danger)', fontWeight: 500 }}>{fmt(client.balance)}</span>
-            </div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label className="field-label">{t('clients.payment.amount', 'Monto del pago (Q) *')}</label>
-              <input className="field-input mono" type="number" min="0.01" step="0.01" value={form.amount}
-                onChange={e => set('amount', e.target.value)} required autoFocus />
-            </div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label className="field-label">{t('clients.payment.method', 'Forma de pago')}</label>
-              <Autocomplete value={form.paymentMethod}
-                onChange={(id) => set('paymentMethod', id == null ? '' : String(id))}
-                options={[{ id: 'efectivo', name: t('clients.payment.methods.cash', 'Efectivo') }, { id: 'transferencia', name: t('clients.payment.methods.transfer', 'Transferencia') }, { id: 'cheque', name: t('clients.payment.methods.check', 'Cheque') }, { id: 'tarjeta', name: t('clients.payment.methods.card', 'Tarjeta') }]}
-                allowClear={false}
-                emptyText={t('common.noMatches', 'Sin coincidencias')}
-                aria-label={t('clients.payment.method','Método de pago')} />
-            </div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label className="field-label">{t('clients.payment.reference', 'Referencia / No. cheque')}</label>
-              <input className="field-input" value={form.reference} onChange={e => set('reference', e.target.value)} />
-            </div>
-            <div className="field">
-              <label className="field-label">{t('clients.payment.notes', 'Notas')}</label>
-              <input className="field-input" value={form.notes} onChange={e => set('notes', e.target.value)} />
-            </div>
-          </div>
-          <div className="modal-foot">
-            <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="cash" variant="accent" type="submit">{t('clients.payment.submit', 'Registrar pago')}</Button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 // ── Panel de detalle de cliente ──────────────────────────────────────────────
 function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLink, onOpenPatient, onConvertPatient }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState('info');
   const clientPayments = payments.filter(p => p.clientId === client.id);
   const available = client.creditLimit - client.balance;
-  const usedPct = client.creditLimit > 0 ? Math.min(100, (client.balance / client.creditLimit) * 100) : 0;
+  const usedPct = client.creditLimit > 0 ? Math.min(100, Math.max(0, client.balance / client.creditLimit) * 100) : 0;
 
   return (
     <div className="drawer">
@@ -205,25 +154,11 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
           <div>
             <div className="drawer-title">{client.name}</div>
             <div className="muted mono" style={{ fontSize: 11 }}>
-              NIT {client.nit} · <span className={`badge-m3 ${STATUS_CLASS[client.status]}`}>{STATUS_LABEL[client.status]}</span>
+              NIT {client.nit} · <StatusBadge tone={STATUS_CLASS[client.status]}>{STATUS_LABEL[client.status]}</StatusBadge>
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {/* Salud: el cliente que es paciente abre su expediente; el que no, se convierte. */}
-          {patientLink && onOpenPatient && (
-            <Button icon="health" onClick={onOpenPatient}>{t('clients.patient.open', 'Ver expediente')}</Button>
-          )}
-          {!patientLink && onConvertPatient && (
-            <Button icon="health" onClick={onConvertPatient}>{t('clients.patient.convert', 'Convertir en paciente')}</Button>
-          )}
-          {client.balance > 0 && (
-            <Button icon="cash" onClick={onPayment}>{t('clients.payment.button', 'Pago')}
-            </Button>
-          )}
-          <Button icon="edit" onClick={onEdit}>{t('common.edit', 'Editar')}</Button>
-          <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
-        </div>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close', 'Cerrar')}><Icon name="x" /></button>
       </div>
 
       <div className="tabs" style={{ padding: '0 20px' }}>
@@ -237,7 +172,7 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
       {tab === 'info' && (
         <div className="drawer-body" style={{ overflowY: 'auto' }}>
           {/* Crédito */}
-          {client.clientType !== 'CF' && (
+          {client.creditLimit > 0 && (
             <div className="stat-card" style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                 <span className="label"><Icon name="card" size={18} />{t('clients.drawer.availableCredit', 'Crédito disponible')}</span>
@@ -289,9 +224,27 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
             </div>
             <div className="detail-row">
               <span className="detail-label">{t('clients.drawer.labels.since', 'Cliente desde')}</span>
-              <span className="mono">{client.createdAt}</span>
+              <span className="mono">{client.createdAt ? fechaISO(client.createdAt) : '—'}</span>
             </div>
+            {client.creditLimit > 0 ? null : (
+              <div className="detail-row">
+                <span className="detail-label">{t('clients.limiteCredito', 'Límite crédito')}</span>
+                <span>{t('clients.noLimit', 'Sin límite')}</span>
+              </div>
+            )}
+            {client.birthDate && (
+              <div className="detail-row">
+                <span className="detail-label">{t('clients.form.birthDate', 'Fecha de nacimiento')}</span>
+                <span className="mono">{client.birthDate}</span>
+              </div>
+            )}
           </div>
+          {client.notes && (
+            <>
+              <div className="detail-label" style={{ margin: '16px 0 6px' }}>{t('clients.form.internalNotes', 'Notas internas')}</div>
+              <div className="body-medium" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{client.notes}</div>
+            </>
+          )}
         </div>
       )}
 
@@ -301,7 +254,7 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
             columns={[
               { key: 'date', header: t('clients.drawer.paymentHeaders.date', 'Fecha'), mono: true, sortable: true, card: 'title' },
               { key: 'paymentMethod', header: t('clients.drawer.paymentHeaders.method', 'Forma de pago'), card: 'subtitle',
-                render: (p) => METHOD_LABEL[p.paymentMethod] || p.paymentMethod },
+                render: (p) => etiquetaMetodoPago(p.paymentMethod) },
               { key: 'reference', header: t('clients.drawer.paymentHeaders.reference', 'Referencia'), mono: true,
                 render: (p) => p.reference || '—' },
               { key: 'amount', header: t('clients.drawer.paymentHeaders.amount', 'Monto'),
@@ -317,6 +270,20 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
           />
         </div>
       )}
+      {/* En el pie y no junto al nombre: con un nombre largo quedaban fuera de la pantalla. */}
+      <div className="drawer-foot">
+        {/* Salud: el cliente que es paciente abre su expediente; el que no, se convierte. */}
+        {patientLink && onOpenPatient && (
+          <Button icon="health" onClick={onOpenPatient}>{t('clients.patient.open', 'Ver expediente')}</Button>
+        )}
+        {!patientLink && onConvertPatient && (
+          <Button icon="health" onClick={onConvertPatient}>{t('clients.patient.convert', 'Convertir en paciente')}</Button>
+        )}
+        {client.balance > 0 && (
+          <Button icon="cash" onClick={onPayment}>{t('clients.payment.button', 'Pago')}</Button>
+        )}
+        <Button icon="edit" variant="accent" onClick={onEdit}>{t('common.edit', 'Editar')}</Button>
+      </div>
     </div>
   );
 }
@@ -328,6 +295,8 @@ export default function Clients({ pushToast }) {
   const navigate = useNavigate();
   const { items: apiClients, reload: reloadClients } = useClients();
   const { items: paymentsRaw, reload: reloadPayments } = usePayments();
+  const { items: leads, loading: cargandoLeads, error: errorLeads, reload: reloadLeads } = useLeads();
+  const porAtender = prospectosAbiertos(leads).length;
   const CLIENT_PAYMENTS = useMemo(
     () => paymentsRaw.map(p => ({ ...p, date: p.paymentDate || p.date, paymentMethod: p.method || p.paymentMethod })),
     [paymentsRaw],
@@ -338,7 +307,7 @@ export default function Clients({ pushToast }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(false);
-  const [showNew, setShowNew] = useState(false);
+  const [nuevo, setNuevo] = useState(null); // { lead, ficha } mientras se registra un cliente
   const [showPayment, setShowPayment] = useState(false);
   const [clients, setClients] = useState(apiClients);
   // Sincroniza la lista local cuando llegan los clientes del backend.
@@ -369,83 +338,50 @@ export default function Clients({ pushToast }) {
     if (statusFilter !== 'all') c = c.filter(x => x.status === statusFilter);
     if (search) {
       const q = search.toLowerCase();
-      c = c.filter(x => x.name.toLowerCase().includes(q) || x.nit.toLowerCase().includes(q));
+      c = c.filter(x => x.name.toLowerCase().includes(q) || (x.nit || '').toLowerCase().includes(q));
     }
     return c;
   }, [clients, typeFilter, statusFilter, search]);
 
   const cxcClients = useMemo(() => clients.filter(c => c.balance > 0), [clients]);
   const totalBalance = clients.reduce((s, c) => s + c.balance, 0);
-  const totalCreditLimit = clients.filter(c => c.clientType !== 'CF').reduce((s, c) => s + c.creditLimit, 0);
+  const totalCreditLimit = clients.reduce((s, c) => s + c.creditLimit, 0);
 
-  // Antes esto solo hacía setClients() en memoria y mostraba el toast: el
-  // cliente desaparecía al recargar y nunca llegaba a la base.
+  /** Abre la ficha de cliente nuevo; con un prospecto, ya rellena con sus datos. */
+  const abrirNuevo = (lead = null) => setNuevo({ lead, ficha: lead ? fichaDeProspecto(lead, t) : {} });
+
   const handleSaveNew = async (form) => {
+    let creado;
     try {
-      await createClient({
-        name: form.name, nit: form.nit || null, clientType: form.clientType,
-        address: form.address || null, phone: form.phone || null, email: form.email || null,
-        creditLimit: parseFloat(form.creditLimit) || 0,
-        paymentTerms: parseInt(form.paymentTerms) || 0,
-        status: 'active',
-      });
-      await reloadClients();
-      setShowNew(false);
-      pushToast?.(t('clients.created', 'Cliente creado correctamente'), 'success');
+      creado = await createClient(datosDeCliente(form));
     } catch (err) {
       pushToast?.(t('clients.createFailed', 'No se pudo crear el cliente: ') + err.message, 'danger');
+      return;
     }
+    const { lead } = nuevo;
+    setNuevo(null);
+    pushToast?.(t('clients.created', 'Cliente creado correctamente'), 'success');
+    if (lead) {
+      // El cliente ya existe: si esto falla se avisa aparte, para que nadie lo
+      // cree otra vez creyendo que no se guardó.
+      try {
+        await setLeadStatus(lead.id, 'convertido', creado.id);
+      } catch (err) {
+        pushToast?.(t('leads.convertFailed', 'El cliente se creó, pero el prospecto no quedó como convertido: ') + err.message, 'danger');
+      }
+      reloadLeads();
+    }
+    await reloadClients();
   };
 
   const handleSaveEdit = async (form) => {
     try {
-      await updateClient(selected.id, {
-        name: form.name, nit: form.nit || null, clientType: form.clientType,
-        address: form.address || null, phone: form.phone || null, email: form.email || null,
-        creditLimit: parseFloat(form.creditLimit) || 0,
-        paymentTerms: parseInt(form.paymentTerms) || 0,
-        // El formulario no muestra el saldo inicial, pero el backend reemplaza
-        // el cliente completo: hay que reenviar el que ya tenía.
-        openingBalance: Number(selected.openingBalance) || 0,
-        status: selected.status,
-      });
-      await reloadClients();
-      setSelected(prev => ({ ...prev, ...form,
-        creditLimit: parseFloat(form.creditLimit) || 0,
-        paymentTerms: parseInt(form.paymentTerms) || 0 }));
+      setSelected(await updateClient(selected.id, datosDeCliente(form)));
       setEditing(false);
       pushToast?.(t('clients.updated', 'Cliente actualizado'), 'success');
+      await reloadClients();
     } catch (err) {
       pushToast?.(t('clients.updateFailed', 'No se pudo actualizar: ') + err.message, 'danger');
-    }
-  };
-
-  // Antes solo restaba el saldo en memoria: al recargar reaparecía la deuda y
-  // el pago no existía en cuentas por cobrar. El backend descuenta el saldo del
-  // cliente dentro de la misma transacción que registra el pago.
-  const handlePayment = async (form) => {
-    const amount = parseFloat(form.amount);
-    if (!(amount > 0)) {
-      pushToast?.(t('clients.payment.invalidAmount', 'El monto debe ser mayor a cero'), 'danger');
-      return;
-    }
-    try {
-      await createPayment({
-        clientId: selected.id,
-        amount,
-        paymentDate: form.paymentDate || hoyISO(),
-        method: form.paymentMethod,
-        reference: form.reference || null,
-        notes: form.notes || null,
-      });
-      // El drawer lee de `clients` (ver selectedClient), así que la recarga
-      // basta. Calcularlo aquí además duplicaba la regla: el backend NO acota
-      // en cero y esto sí, con lo que parpadeaba un saldo distinto al real.
-      await Promise.all([reloadClients(), reloadPayments()]);
-      setShowPayment(false);
-      pushToast?.(t('clients.payment.done', 'Pago de {{amount}} registrado', { amount: fmt(amount) }), 'success');
-    } catch (err) {
-      pushToast?.(t('clients.payment.failed', 'No se pudo registrar el pago: ') + err.message, 'danger');
     }
   };
 
@@ -465,7 +401,7 @@ export default function Clients({ pushToast }) {
           <div className="page-subtitle">{t('clients.subtitle', '{{count}} clientes registrados · CxC total', { count: clients.length })} <span className="mono">{fmt(totalBalance)}</span></div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => setShowNew(true)}>{t('clients.newClient', 'Nuevo cliente')}
+          <Button icon="plus" variant="accent" onClick={() => abrirNuevo()}>{t('clients.newClient', 'Nuevo cliente')}
           </Button>
         </div>
       </div>
@@ -507,6 +443,9 @@ export default function Clients({ pushToast }) {
         </div>
         <div className={`tab ${tab === 'cxc' ? 'active' : ''}`} onClick={() => setTab('cxc')}>
           {t('clients.cuentasPorCobrar', 'Cuentas por cobrar')} <span className="count">{cxcClients.length}</span>
+        </div>
+        <div className={`tab ${tab === 'prospectos' ? 'active' : ''}`} onClick={() => setTab('prospectos')}>
+          {t('leads.title', 'Prospectos')} <span className="count">{porAtender}</span>
         </div>
         <SlideIndicator />
       </div>
@@ -571,7 +510,7 @@ export default function Clients({ pushToast }) {
                     </span>
                   ) },
                 { key: 'status', header: t('common.status', 'Estado'), sortable: true, card: 'badge',
-                  render: (c) => <span className={`badge-m3 ${STATUS_CLASS[c.status]}`}>{STATUS_LABEL[c.status]}</span> },
+                  render: (c) => <StatusBadge tone={STATUS_CLASS[c.status]}>{STATUS_LABEL[c.status]}</StatusBadge> },
               ]}
               rows={filtered}
               rowKey={(c) => c.id}
@@ -613,7 +552,7 @@ export default function Clients({ pushToast }) {
             { key: 'pct', header: t('clients.utilizado', '% utilizado'), align: 'right', card: 'badge',
               sortValue: (c) => (c.creditLimit > 0 ? c.balance / c.creditLimit : 0),
               render: (c) => {
-                const pct = c.creditLimit > 0 ? (c.balance / c.creditLimit * 100) : 0;
+                const pct = c.creditLimit > 0 ? Math.max(0, c.balance / c.creditLimit) * 100 : 0;
                 return (
                   <span className={`badge-m3 ${pct > 90 ? 'danger' : pct > 70 ? 'warning' : 'success'}`}>
                     {pct.toFixed(0)}%
@@ -643,6 +582,12 @@ export default function Clients({ pushToast }) {
         />
       )}
 
+      {tab === 'prospectos' && (
+        <LeadsTab leads={leads} loading={cargandoLeads} error={errorLeads} reload={reloadLeads} pushToast={pushToast}
+          onConvert={abrirNuevo}
+          onOpenClient={(id) => { const c = clients.find((x) => x.id === id); if (c) { setSelected(c); setEditing(false); } }} />
+      )}
+
       {/* Panel lateral — detalle o edición */}
       {selectedClient && !editing && (
         <div className="drawer-overlay"
@@ -670,7 +615,7 @@ export default function Clients({ pushToast }) {
               <button className="icon-btn" onClick={() => setEditing(false)}><Icon name="x" /></button>
             </div>
             <ClientForm
-              initial={{ ...selectedClient, creditLimit: String(selectedClient.creditLimit), paymentTerms: String(selectedClient.paymentTerms) }}
+              initial={selectedClient}
               onSave={handleSaveEdit}
               onCancel={() => setEditing(false)}
             />
@@ -679,23 +624,24 @@ export default function Clients({ pushToast }) {
       )}
 
       {/* Modal nuevo cliente */}
-      {showNew && (
-        <div className="modal-backdrop" onClick={() => setShowNew(false)}>
-          <div className="modal" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
+      {nuevo && (
+        // Un clic fuera no lo cierra: borraba todo lo escrito.
+        <div className="modal-backdrop">
+          <div className="modal" style={{ maxWidth: 560 }}>
             <div className="modal-head">
-              <h3>{t('clients.newClient', 'Nuevo cliente')}</h3>
-              <button className="icon-btn" onClick={() => setShowNew(false)}><Icon name="x" /></button>
+              <h3>{nuevo.lead ? t('leads.convert', 'Convertir en cliente') : t('clients.newClient', 'Nuevo cliente')}</h3>
+              <button type="button" className="icon-btn" onClick={() => setNuevo(null)} aria-label={t('common.close', 'Cerrar')}><Icon name="x" /></button>
             </div>
-            <ClientForm onSave={handleSaveNew} onCancel={() => setShowNew(false)} />
+            <ClientForm initial={nuevo.ficha} onSave={handleSaveNew} onCancel={() => setNuevo(null)} />
           </div>
         </div>
       )}
 
       {/* Modal pago */}
       {showPayment && selectedClient && (
-        <PaymentModal
-          client={selectedClient}
-          onSave={handlePayment}
+        <ReceivablePaymentDialog
+          cliente={selectedClient} pendiente={selectedClient.balance} pushToast={pushToast}
+          onDone={() => { setShowPayment(false); reloadClients(); reloadPayments(); }}
           onClose={() => setShowPayment(false)}
         />
       )}

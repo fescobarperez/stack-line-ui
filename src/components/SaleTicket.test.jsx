@@ -41,6 +41,15 @@ describe('SaleTicketPaper', () => {
     expect(screen.getByText(/ABC123/)).toBeInTheDocument();
   });
 
+  it('separa el descuento del canje de puntos y dice cuántos le quedan', () => {
+    render(<SaleTicketPaper ticket={{ ...TICKET, discountTotal: 25, loyalty: { earned: 11, redeemed: 50, discount: 5, balance: 61 } }} />);
+    const fila = (texto) => screen.getByText(texto).parentElement;
+    expect(fila('Descuento')).toHaveTextContent('-Q 20.00');
+    expect(fila('Canje de 50 puntos')).toHaveTextContent('-Q 5.00');
+    expect(fila('Puntos ganados')).toHaveTextContent('11');
+    expect(fila('Puntos disponibles')).toHaveTextContent('61');
+  });
+
   it('una nota de crédito dice qué factura modifica y no da las gracias', () => {
     render(<SaleTicketPaper ticket={{ ...TICKET, docType: 'NCRE', docNumber: 'NCR-000004', credit: true, paymentMethod: 'credito',
       relatedDocNumber: 'FAC-000044', reason: 'Llegó golpeada' }} />);

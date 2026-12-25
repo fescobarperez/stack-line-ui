@@ -2,8 +2,8 @@
 //
 // Lo usa cualquier módulo junto con useAuthorization(): un superior teclea su
 // correo y contraseña sin cerrar la sesión del cajero, y si quiere deja el
-// motivo, que queda en el portal de Autorizaciones. El diálogo no sabe qué se
-// está autorizando; solo recoge eso y devuelve el resultado.
+// motivo, que queda en el portal de Autorizaciones. Dice qué límite se pasa,
+// porque una misma operación puede pedir dos autorizaciones seguidas.
 //
 //   const { require: requireAuth, prompt } = useAuthorization();
 //   ...
@@ -11,6 +11,7 @@
 import React, { useState } from 'react';
 import Icon from './Icon.jsx';
 import Button from './Button.jsx';
+import { porQueRequiere } from '../lib/autorizaciones.js';
 import { useTranslation } from 'react-i18next';
 
 export default function AuthorizationDialog({ prompt }) {
@@ -22,6 +23,8 @@ export default function AuthorizationDialog({ prompt }) {
   const [busy, setBusy]       = useState(false);
 
   if (!prompt) return null;
+
+  const porque = prompt.solicitud && porQueRequiere(prompt.solicitud, t);
 
   const limpiar = () => { setEmail(''); setPass(''); setMotivo(''); setError(''); };
   const close = () => { limpiar(); prompt.onCancel(); };
@@ -55,6 +58,7 @@ export default function AuthorizationDialog({ prompt }) {
               <span>
                 {t('auth.needsLevel', 'Esta operación requiere autorización de')}{' '}
                 <strong>{prompt.level}</strong>{t('auth.orHigher', ' o superior')}.
+                {porque && <span className="body-small" style={{ display: 'block' }}>{porque}.</span>}
               </span>
             </div>
             <div className="field" style={{ marginBottom: 12 }}>

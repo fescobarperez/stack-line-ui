@@ -34,8 +34,9 @@ const claveDe = (req, nivel) => JSON.stringify([
 export function useAuthorization() {
   // Solicitud en curso pendiente de credencial, con su resolve() en espera.
   const [prompt, setPrompt] = useState(null);
-  // Concedida que todavía no respalda ninguna operación: { id, clave }.
-  const sinUsar = useRef(null);
+  // Concedidas que todavía no respaldan ninguna operación, por tipo: { id, clave }.
+  // Una factura de proyecto puede llevar dos: la del contrato y la del crédito.
+  const sinUsar = useRef({});
 
   const require = useCallback(async (req) => {
     const { type, branchId, amount, currency, percent, payload, reference } = req;
@@ -45,8 +46,8 @@ export function useAuthorization() {
     if (!check.required) return { granted: true, id: null, skipped: true };
 
     const clave = claveDe(req, check.levelName);
-    if (sinUsar.current?.clave === clave) {
-      return { granted: true, id: sinUsar.current.id, clave, reused: true };
+    if (sinUsar.current[type]?.clave === clave) {
+      return { granted: true, id: sinUsar.current[type].id, type, clave, reused: true };
     }
 
     const body = {
@@ -66,12 +67,13 @@ export function useAuthorization() {
     return new Promise((resolve) => {
       setPrompt({
         level: check.levelName,
+        solicitud: { type, percent },
         onSubmit: async (email, password, motivo) => {
           const created = await createAuthorization({
             ...body, approverEmail: email, approverPassword: password, approverComment: motivo || null,
           });
           setPrompt(null);
-          resolve({ granted: created.status === 'approved', id: created.id, clave, request: created });
+          resolve({ granted: created.status === 'approved', id: created.id, type, clave, request: created });
         },
         onCancel: () => { setPrompt(null); resolve({ granted: false, cancelled: true }); },
       });
@@ -79,9 +81,9 @@ export function useAuthorization() {
   }, []);
 
   const conservar = useCallback((auth) => {
-    if (auth?.granted && auth.id && auth.clave) sinUsar.current = { id: auth.id, clave: auth.clave };
+    if (auth?.granted && auth.id && auth.clave) sinUsar.current[auth.type] = { id: auth.id, clave: auth.clave };
   }, []);
-  const olvidar = useCallback(() => { sinUsar.current = null; }, []);
+  const olvidar = useCallback(() => { sinUsar.current = {}; }, []);
 
   return { require, prompt, conservar, olvidar };
 }

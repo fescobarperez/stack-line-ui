@@ -49,6 +49,8 @@ const SETTING_KEYS = {
   alertsWhatsapp: 'inventory.alerts.whatsapp.enabled', alertsHour: 'inventory.alerts.whatsapp.hour',
   alertsDays: 'inventory.alerts.whatsapp.days', alertsPermission: 'inventory.alerts.whatsapp.permission',
   alertsTypes: 'inventory.alerts.whatsapp.types',
+  // Qué se le puede vender a un cliente bloqueado (lo aplica ClientCreditPolicy).
+  blockedScope: 'clients.blocked_scope',
   // Campana: avisos apagados y con cuántos días salen (los lee AvisosRules en el ERP).
   notifDisabled: 'notifications.disabled', notifPayableDays: 'notifications.payable_days',
   notifQuoteDays: 'notifications.quote_days', notifRecentDays: 'notifications.recent_days',
@@ -107,6 +109,7 @@ const MOCK_CONFIG = {
   alertsDays: ALERT_DEFAULTS.days,
   alertsPermission: ALERT_DEFAULTS.permission,
   alertsTypes: ALERT_DEFAULTS.types,
+  blockedScope: 'all',
   notifDisabled: '',
   notifPayableDays: AVISOS_DEFAULTS.payableDays,
   notifQuoteDays: AVISOS_DEFAULTS.quoteDays,
@@ -359,6 +362,7 @@ export default function Config({ pushToast }) {
     { id: 'fel',        label: 'FEL / SAT',                              icon: 'receipt'  },
     { id: 'impuestos',  label: t('config.tabs.taxes', 'Impuestos'),      icon: 'tag'      },
     { id: 'cotizaciones', label: t('config.tabs.quotes', 'Cotizaciones'), icon: 'receipt' },
+    { id: 'clientes',   label: t('config.tabs.clients', 'Clientes'),     icon: 'users'    },
     { id: 'inventario', label: t('config.tabs.inventory', 'Inventario'), icon: 'box'      },
     { id: 'notificaciones', label: t('notifications.cfg.tab', 'Notificaciones'), icon: 'bell' },
     // Solo con el módulo de IA del plan: sin él no hay asistente que configurar.
@@ -702,6 +706,22 @@ export default function Config({ pushToast }) {
               </Section>
               <Section title={t('notifications.cfg.when', 'Con cuánta anticipación')} icon="clock">
                 <AvisosPlazos config={config} set={set} enPlan={(id) => screenEnabled(id)} />
+              </Section>
+            </div>
+          )}
+
+          {tab === 'clientes' && (
+            <div className="card cfg-card">
+              <Section title={t('config.clients.section', 'Clientes bloqueados')} icon="lock">
+                <Field label={t('config.clients.blockedScope', 'Al vender a un cliente bloqueado')} span={2}
+                  hint={t('config.clients.blockedHint', 'Un cliente se bloquea desde su ficha. Al crédito nunca se le vende.')}>
+                  <Autocomplete value={config.blockedScope || 'all'}
+                    onChange={(id) => set('blockedScope', id == null ? 'all' : String(id))}
+                    options={[{ id: 'all', name: t('config.clients.blockAll', 'No venderle nada') }, { id: 'credit', name: t('config.clients.blockCredit', 'Venderle solo de contado') }]}
+                    allowClear={false}
+                    emptyText={t('common.noMatches', 'Sin coincidencias')}
+                    aria-label={t('config.clients.blockedScope', 'Al vender a un cliente bloqueado')} />
+                </Field>
               </Section>
             </div>
           )}

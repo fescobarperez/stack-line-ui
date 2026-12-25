@@ -16,11 +16,9 @@ import Button from '../components/Button.jsx';
 import InlineCreate from '../components/InlineCreate.jsx';
 import DataTable from '../components/DataTable.jsx';
 import StatCard from '../components/StatCard.jsx';
-import { useProjects, useAging, useBankAccounts } from '../hooks/useOperations.js';
-import { useAccounts } from '../hooks/useAccounting.js';
-import { aceptaPartidas } from '../lib/accountTree.js';
+import { useProjects, useAging } from '../hooks/useOperations.js';
 import { getProject, createProject, duplicateProject, addProjectCost, deleteProjectCost, setProjectStatus } from '../api/projects.js';
-import { createPayment } from '../api/receivables.js';
+import { createPayment, listPaymentAccounts } from '../api/receivables.js';
 import { printReceipt } from '../lib/receipt.js';
 import { consumeMaterial } from '../api/projects.js';
 import ProjectMaterialsPanel from '../components/ProjectMaterialsPanel.jsx';
@@ -36,6 +34,7 @@ import { useBranches, useClients } from '../hooks/useMasters.js';
 import { createClient } from '../api/partners.js';
 import useAuthorization from '../hooks/useAuthorization.js';
 import AuthorizationDialog from '../components/AuthorizationDialog.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
@@ -54,9 +53,6 @@ const NEEDS_BANK = new Set(['transferencia', 'deposito']);
 // Métodos que entran a una cuenta de caja (no a un banco). El cheque se trata
 // como caja: está en la gaveta hasta que se deposite.
 const CASH_METHODS = new Set(['efectivo', 'cheque']);
-// Una cuenta de caja/activo donde puede entrar el efectivo: cuenta de detalle
-// con saldo normal débito.
-const isCashAccount = (a) => aceptaPartidas(a) && a.normalBalance === 'debit';
 
 const STATUS = {
   draft:     { get label() { return i18n.t('common.draft', 'Borrador'); },  variant: 'neutral' },
@@ -75,7 +71,7 @@ const SOURCES = {
 // ── Modal: cargo manual al proyecto ─────────────────────────────────────────
 function CostModal({ project, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
-  const { require: requireAuth, prompt: authPrompt } = useAuthorization();
+  const { require: requireAuth, prompt: authPrompt, conservar } = useAuthorization();
   const [form, setForm] = useState({ source: 'labor', amount: '', description: '', costDate: '' });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -94,6 +90,7 @@ function CostModal({ project, onDone, onClose, pushToast }) {
           : t('projects.authDenied', 'Cargo no autorizado'), 'danger');
         return;
       }
+      conservar(auth);   // si falla, reintentar no vuelve a pedir la contraseña
       await addProjectCost(project.id, {
         source: form.source, amount,
         description: form.description.trim() || null,
@@ -184,7 +181,7 @@ async function authorizeIfNeeded(requireAuth, project, amount, concepto) {
 // entero y los siguientes consumirían gratis.
 function ConsumeModal({ project, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
-  const { require: requireAuth, prompt: authPrompt } = useAuthorization();
+  const { require: requireAuth, prompt: authPrompt, conservar } = useAuthorization();
   const { items: materials } = useProducts({ itemType: 'raw_material' });
   const { items: branches } = useBranches();
   const [form, setForm] = useState({ productId: '', branchId: '', quantity: '', notes: '' });
@@ -210,6 +207,7 @@ function ConsumeModal({ project, onDone, onClose, pushToast }) {
           : t('projects.consumeAuthDenied', 'Consumo no autorizado'), 'danger');
         return;
       }
+      conservar(auth);   // si falla, reintentar no vuelve a pedir la contraseña
       await consumeMaterial(project.id, {
         productId: Number(form.productId),
         branchId: Number(form.branchId),
@@ -343,7 +341,7 @@ function CloseNoteModal({ reason, onConfirm, onClose }) {
   );
 }
 
-function PaymentModal({ project, onDone, onClose, pushToast }) {
+export function PaymentModal({ project, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
   const [form, setForm] = useState({
     amount: '', method: 'efectivo', reference: '', paymentDate: '',
@@ -351,20 +349,22 @@ function PaymentModal({ project, onDone, onClose, pushToast }) {
   });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  const { items: BANK_ACCOUNTS } = useBankAccounts();
-  const { items: ACCOUNTS } = useAccounts();
-  const CASH_ACCOUNTS = (ACCOUNTS || []).filter(isCashAccount);
+  const [cuentas, setCuentas] = useState({ banks: [], cash: [], cargando: true, error: null });
 
-  // Autoselección de la caja: preferimos la cuenta 110101 (Caja) si existe, si
-  // no la primera cuenta de detalle de activo. Así el flujo funciona sin que el
-  // usuario tenga que elegir, pero deja cambiarla.
+  // Las cuentas las decide el ERP, igual que al cobrar desde Cuentas por Cobrar.
+  // Se propone la primera caja, que es la de la plantilla de Partidas automáticas.
   useEffect(() => {
-    if (!CASH_METHODS.has(form.method)) return;
-    if (form.cashAccountId) return;
-    if (!CASH_ACCOUNTS.length) return;
-    const preferida = CASH_ACCOUNTS.find((a) => a.code === '110101') || CASH_ACCOUNTS[0];
-    set('cashAccountId', String(preferida.id));
-  }, [form.method, form.cashAccountId, CASH_ACCOUNTS]);
+    let vigente = true;
+    listPaymentAccounts()
+      .then((r) => {
+        if (!vigente) return;
+        const cash = r?.cash ?? [];
+        setCuentas({ banks: r?.banks ?? [], cash, cargando: false, error: null });
+        setForm((f) => ({ ...f, cashAccountId: f.cashAccountId || (cash[0] ? String(cash[0].id) : '') }));
+      })
+      .catch((err) => { if (vigente) setCuentas({ banks: [], cash: [], cargando: false, error: err.message }); });
+    return () => { vigente = false; };
+  }, []);
 
   // Documentos abiertos de este cliente. Aplicar el cobro a uno hace que baje
   // la antigüedad de ese documento; dejarlo "a cuenta" baja el saldo del
@@ -388,8 +388,9 @@ function PaymentModal({ project, onDone, onClose, pushToast }) {
         paymentDate: form.paymentDate || hoyISO(),
         method: form.method,
         reference: form.reference || null,
-        bankAccountId: form.bankAccountId ? Number(form.bankAccountId) : null,
-        cashAccountId: form.cashAccountId ? Number(form.cashAccountId) : null,
+        // Solo la cuenta del método elegido: al cambiar de método, la otra se queda en el formulario.
+        bankAccountId: NEEDS_BANK.has(form.method) && form.bankAccountId ? Number(form.bankAccountId) : null,
+        cashAccountId: CASH_METHODS.has(form.method) && form.cashAccountId ? Number(form.cashAccountId) : null,
       });
       pushToast?.(t('projects.paymentAdded', 'Cobro registrado'), 'success');
       onDone();
@@ -435,10 +436,7 @@ function PaymentModal({ project, onDone, onClose, pushToast }) {
                 <Autocomplete
                   value={form.bankAccountId}
                   onChange={(id) => set('bankAccountId', id == null ? '' : String(id))}
-                  options={BANK_ACCOUNTS.map((a) => ({
-                    id: a.id,
-                    name: `${a.bankName || a.accountCode} · ${a.accountNumber || a.alias} (${a.currency})`,
-                  }))}
+                  options={cuentas.banks.map((a) => ({ id: a.id, name: a.name }))}
                   placeholder={t('common.select', 'Seleccionar…')}
                   emptyText={t('projects.noBankAccounts', 'Sin cuentas bancarias')}
                   aria-label={t('projects.bankAccount', 'Cuenta bancaria')} />
@@ -450,17 +448,17 @@ function PaymentModal({ project, onDone, onClose, pushToast }) {
             {CASH_METHODS.has(form.method) && (
               <div className="field" style={{ marginBottom: 12 }}>
                 <label className="field-label">{t('projects.cashAccount', 'Cuenta de caja')}</label>
-                {CASH_ACCOUNTS.length > 0 ? (
+                {cuentas.cargando || cuentas.cash.length > 0 ? (
                   <Autocomplete
                     value={form.cashAccountId}
                     onChange={(id) => set('cashAccountId', id == null ? '' : String(id))}
-                    options={CASH_ACCOUNTS.map((a) => ({ id: a.id, name: `${a.code} · ${a.name}` }))}
+                    options={cuentas.cash.map((a) => ({ id: a.id, name: `${a.code} · ${a.name}` }))}
                     allowClear={false}
                     emptyText={t('projects.noCashAccounts', 'Sin cuentas de caja')}
                     aria-label={t('projects.cashAccount', 'Cuenta de caja')} />
                 ) : (
                   <div className="field-hint" style={{ color: 'var(--danger)' }}>
-                    {t('projects.noCashAccount', 'No hay cuentas de caja de detalle. Crea una cuenta de activo (débito) en Contabilidad.')}
+                    {cuentas.error || t('projects.noCashAccount', 'No hay cuentas de caja habilitadas. Créalas junto a Caja en Contabilidad → Plan de cuentas.')}
                   </div>
                 )}
               </div>
@@ -792,7 +790,7 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
               {project.quoteNumber ? ` · ${t('projects.fromQuote', 'de')} ${project.quoteNumber}` : ''}
             </div>
           </div>
-          <span className={`badge-m3 ${st.variant}`}>{st.label}</span>
+          <StatusBadge tone={st.variant}>{st.label}</StatusBadge>
         </div>
 
         <div className="drawer-body">
@@ -870,7 +868,7 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
                 render: (q) => {
                   const cls = STATUS[q.status]?.variant || 'neutral';
                   const label = STATUS[q.status]?.label || q.status;
-                  return <span className={`badge-m3 ${cls}`}>{label}</span>;
+                  return <StatusBadge tone={cls}>{label}</StatusBadge>;
                 } },
               { key: 'included', header: t('projects.included', 'En agregado'), align: 'center', hideOnTablet: true, card: 'hide',
                 render: (q) => q.included ? <Icon name="check" size={15} /> : <span className="muted">—</span> },
@@ -1130,7 +1128,7 @@ export default function Projects({ pushToast }) {
     { key: 'status', header: t('common.status', 'Estado'), card: 'badge',
       render: (p) => {
         const st = STATUS[p.status] || { label: p.status, variant: 'neutral' };
-        return <span className={`badge-m3 ${st.variant}`}>{st.label}</span>;
+        return <StatusBadge tone={st.variant}>{st.label}</StatusBadge>;
       } },
   ];
 

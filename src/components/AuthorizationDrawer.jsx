@@ -7,9 +7,10 @@
 import React, { useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
 import Button from './Button.jsx';
+import StatusBadge from './StatusBadge.jsx';
 import { usePendingAuthorizations } from '../hooks/useOperations.js';
 import { resolveAuthorization } from '../api/authorizations.js';
-import { cuerpoDeSolicitud, decisionDe, fechaHora, porQueRequiere } from '../lib/autorizaciones.js';
+import { cuerpoDeSolicitud, decisionDe, fechaHora, porQueRequiere, usoDe } from '../lib/autorizaciones.js';
 import { useTranslation } from 'react-i18next';
 
 const ESTADO = {
@@ -22,7 +23,7 @@ const ESTADO = {
 function Estado({ status }) {
   const { t } = useTranslation();
   const e = ESTADO[status] || ESTADO.pending;
-  return <span className={`badge-m3 ${e.clase}`}>{t(e.clave, e.texto)}</span>;
+  return <StatusBadge tone={e.clase}>{t(e.clave, e.texto)}</StatusBadge>;
 }
 
 /** Quién decidió, cuándo y el motivo que dejó. */
@@ -65,6 +66,7 @@ function General({ request, cuerpo }) {
     [t('authz.level', 'Nivel requerido'), request.levelName || '—'],
     [t('authz.why', 'Por qué la requiere'), porQueRequiere(request, t)],
     [t('authz.reference', 'Referencia'), request.reference],
+    [t('authz.usedFor', 'Usada en'), usoDe(request, t)],
   ].filter(([, v]) => v);
   return (
     <section>

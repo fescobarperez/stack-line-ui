@@ -4,10 +4,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { listPurchaseOrders } from '../api/purchasing.js';
 import { listTransfers } from '../api/transfers.js';
 import { completa } from '../api/pages.js';
+import { listLeads } from '../api/leads.js';
 import { listPayments, getAging } from '../api/receivables.js';
 import { listPurchaseInvoices, listSupplierPayments, listUnits } from '../api/wave2.js';
 import { listBankAccounts, listAssets } from '../api/wave3.js';
-import { listCashRegisters, listSales, listCashPoints, listPendingRegisters } from '../api/pos.js';
+import { listCashRegisters, listCashPoints, listPendingRegisters } from '../api/pos.js';
 import { listPendingAuthorizations, listAuthLevels } from '../api/authorizations.js';
 import { getSetting } from '../api/wave2.js';
 import { listProjects } from '../api/projects.js';
@@ -56,6 +57,7 @@ export const usePurchaseOrders = makeListHook(completa(listPurchaseOrders));
 export const useTransfers = makeListHook(completa(listTransfers));
 export const usePayments = makeListHook(completa(listPayments));
 // Prospectos que dejaron sus datos con TINO, por WhatsApp o en el formulario web.
+export const useLeads = makeListHook(completa(listLeads));
 export const usePurchaseInvoices = makeListHook(completa(listPurchaseInvoices));
 export const useSupplierPayments = makeListHook(completa(listSupplierPayments));
 export const useBankAccounts = makeListHook(listBankAccounts);
@@ -107,4 +109,3 @@ export function useTaxRate() {
   }, []);
   return rate;
 }
-export const useSales = makeListHook(listSales);

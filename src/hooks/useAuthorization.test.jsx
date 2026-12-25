@@ -76,6 +76,17 @@ describe('useAuthorization · autorización sin usar', () => {
     expect(await autorizar(result)).toMatchObject({ id: 12 });
   });
 
+  it('guarda una de cada tipo: una factura puede llevar la del contrato y la del crédito', async () => {
+    const { result } = renderHook(() => useAuthorization());
+    const CREDITO = { type: 'credit_limit', amount: 150, percent: 120, payload: { clienteId: 7 } };
+    const uno = await autorizar(result);
+    act(() => result.current.conservar(uno));
+    const dos = await autorizar(result, CREDITO);
+    act(() => result.current.conservar(dos));
+    expect(await pedir(result)).toMatchObject({ id: 11, reused: true });
+    expect(await pedir(result, CREDITO)).toMatchObject({ id: 12, reused: true });
+  });
+
   it('una cancelada o rechazada no se conserva', async () => {
     const { result } = renderHook(() => useAuthorization());
     act(() => result.current.conservar({ granted: false, cancelled: true }));

@@ -38,6 +38,9 @@ export function SaleTicketPaper({ ticket, extras = null }) {
   const desglose = desglosePagos(ticket);
   const efectivo = Boolean(extras) && huboEfectivo(ticket);
   const fel = ticket.fel;
+  const puntos = ticket.loyalty;
+  // `discountTotal` ya trae lo canjeado: va en su propia línea.
+  const descuento = Number(((Number(ticket.discountTotal) || 0) - (nota ? 0 : Number(puntos?.discount) || 0)).toFixed(2));
 
   return (
     <div className="ticket">
@@ -93,8 +96,11 @@ export function SaleTicketPaper({ ticket, extras = null }) {
       ))}
       <div className="sep"></div>
       <div className="row"><span>{t('common.subtotal', 'Subtotal')}</span><span>{Q(ticket.subtotal)}</span></div>
-      {Number(ticket.discountTotal) > 0 && (
-        <div className="row"><span>{t('saleTicket.discount', 'Descuento')}</span><span>-{Q(ticket.discountTotal)}</span></div>
+      {descuento > 0 && (
+        <div className="row"><span>{t('saleTicket.discount', 'Descuento')}</span><span>-{Q(descuento)}</span></div>
+      )}
+      {puntos?.redeemed > 0 && !nota && (
+        <div className="row"><span>{t('saleTicket.pointsRedeemed', 'Canje de {{n}} puntos', { n: puntos.redeemed })}</span><span>-{Q(puntos.discount)}</span></div>
       )}
       <div className="row"><span>{t('saleTicket.taxable', 'Gravable')}</span><span>{Q(ticket.taxableBase)}</span></div>
       <div className="row"><span>{t('common.iva', 'IVA')} {cantidad(ticket.taxRate)}%</span><span>{Q(ticket.tax)}</span></div>
@@ -120,6 +126,13 @@ export function SaleTicketPaper({ ticket, extras = null }) {
       )}
       {efectivo && <div className="row"><span>{t('pos.change', 'Cambio')}</span><span>{Q(extras.change)}</span></div>}
       <div className="sep"></div>
+      {puntos && !nota && (
+        <>
+          {puntos.earned > 0 && <div className="row"><span>{t('saleTicket.pointsEarned', 'Puntos ganados')}</span><span>{puntos.earned}</span></div>}
+          <div className="row"><span>{t('saleTicket.pointsBalance', 'Puntos disponibles')}</span><span>{puntos.balance}</span></div>
+          <div className="sep"></div>
+        </>
+      )}
       <div className="center ticket-fel">
         {fel ? (
           <>

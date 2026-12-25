@@ -13,6 +13,8 @@ import { useCashRegisters } from '../hooks/useOperations.js';
 import { useBranches } from '../hooks/useMasters.js';
 import { sessionUser } from '../api/auth.js';
 import useAuthorization from '../hooks/useAuthorization.js';
+import { useClientPoints } from '../hooks/useClientPoints.js';
+import { maximoCanje, valorDePuntos } from '../lib/loyalty.js';
 import AuthorizationDialog from '../components/AuthorizationDialog.jsx';
 import SaleReceiptDialog from '../components/SaleTicket.jsx';
 import { createSale } from '../api/pos.js';
@@ -76,6 +78,20 @@ function POSModule({ pushToast }) {
   // id = cliente del catálogo (va en la venta); sin id es consumidor final.
   const [client, setClient]         = useStatePOS(() => clienteCF(t));
   const [showClient, setShowClient] = useStatePOS(false);
+  const puntosCliente = useClientPoints(client.id);
+  // Puntos que el cliente quiere canjear; null = no se está canjeando.
+  const [canje, setCanje] = useStatePOS(null);
+  useEffectPOS(() => { setCanje(null); }, [client.id]);
+  const [inscribiendo, setInscribiendo] = useStatePOS(false);
+  const inscribirCliente = async () => {
+    setInscribiendo(true);
+    try {
+      const cuenta = await puntosCliente.inscribir();
+      pushToast && pushToast(t('pos.points.enrolled', '{{name}} ya acumula puntos ({{code}})', { name: client.name, code: cuenta.memberCode }), 'success');
+    } catch (err) {
+      pushToast && pushToast(t('pos.points.enrollFailed', 'No se pudo inscribir: ') + err.message, 'danger');
+    } finally { setInscribiendo(false); }
+  };
   const [showDiscount, setShowDiscount] = useStatePOS(false);
   const searchRef = useRefPOS(null);
   const navigate = useNavigate();
@@ -165,9 +181,15 @@ function POSModule({ pushToast }) {
   // Lo que evalúa la regla de autorización: Q500 sobre una compra de Q600 es 83%.
   const descManualPct = subtotal > 0 ? (descManual / subtotal) * 100 : 0;
   const descTotal   = descManual + totalPromoDiscount;
-  const netGravable = (subtotal - descTotal) / 1.12;
-  const iva         = (subtotal - descTotal) - netGravable;
-  const total       = subtotal - descTotal;
+  // Canje de puntos: lo pedido se acota a lo que tiene y a lo que se cobra, así
+  // que quitar productos del carrito baja el canje solo. La rebaja definitiva la
+  // calcula el ERP con los mismos puntos.
+  const puntosPosibles = puntosCliente.cuenta ? maximoCanje(puntosCliente.programa, puntosCliente.cuenta.pointsBalance, subtotal - descTotal) : 0;
+  const puntosUsados = Math.min(canje || 0, puntosPosibles);
+  const descPuntos  = valorDePuntos(puntosCliente.programa, puntosUsados);
+  const total       = subtotal - descTotal - descPuntos;
+  const netGravable = total / 1.12;
+  const iva         = total - netGravable;
   // Lo que se paga en efectivo (todo, o su parte si se dividió): contra eso va el cambio.
   const efectivoACobrar = efectivoDelPos(pagos, total);
   const change      = parseFloat(cashGiven || 0) - efectivoACobrar;
@@ -259,6 +281,7 @@ function POSModule({ pushToast }) {
         clientId,
         discountTotal: descManual,
         authorizationId: authId,
+        loyaltyPoints: puntosUsados || null,
         items,
       });
       olvidarAuth();
@@ -269,6 +292,7 @@ function POSModule({ pushToast }) {
       setCart([]);
       setDiscount(0);
       setShowDiscount(false);
+      setCanje(null);
       setClient(clienteCF(t));
       setCashGiven('');
       setPagos([nuevoPago()]);
@@ -556,6 +580,31 @@ function POSModule({ pushToast }) {
               </button>
             )
           )}
+          {cart.length > 0 && puntosCliente.cuenta && puntosCliente.cuenta.pointsBalance > 0 && (canje != null ? (
+            <div className="row pos-discount">
+              <span className="pos-discount-ctl">
+                {t('pos.points.redeem', 'Canje')}
+                <input type="number" min="0" step="1" inputMode="numeric" autoFocus max={puntosPosibles} value={puntosUsados || ''} placeholder="0"
+                  aria-label={t('pos.points.toRedeem', 'Puntos a canjear')}
+                  onChange={(e) => setCanje(Math.max(0, parseInt(e.target.value, 10) || 0))} />
+                <span className="body-small muted">{t('pos.points.of', 'de {{n}} pts', { n: puntosPosibles.toLocaleString('es-GT') })}</span>
+                <button type="button" className="icon-btn sm" aria-label={t('pos.points.remove', 'Quitar canje')} onClick={() => setCanje(null)}><Icon name="x" size={16} /></button>
+              </span>
+              <span className="v neg">−{Q(descPuntos)}</span>
+            </div>
+          ) : (
+            <button type="button" className="pos-link pos-add-discount" onClick={() => setCanje(puntosPosibles)}>
+              <Icon name="tag" size={16} /> {t('pos.points.use', 'Canjear puntos ({{n}} = {{q}})', {
+                n: puntosCliente.cuenta.pointsBalance.toLocaleString('es-GT'),
+                q: Q(valorDePuntos(puntosCliente.programa, puntosCliente.cuenta.pointsBalance)),
+              })}
+            </button>
+          ))}
+          {puntosCliente.programa && !puntosCliente.cuenta && (
+            <button type="button" className="pos-link pos-add-discount" disabled={inscribiendo} onClick={inscribirCliente}>
+              <Icon name="tag" size={16} /> {t('pos.points.enroll', 'Inscribir al cliente en puntos')}
+            </button>
+          )}
           <div className="row total"><span>{t('common.total', 'Total')}</span><span className="v">{Q(total)}</span></div>
           <div className="row tax"><span>{t('pos.ivaIncluded', 'IVA incluido (12%)')}</span><span className="v">{Q(iva)}</span></div>
         </div>
@@ -612,30 +661,19 @@ function POSModule({ pushToast }) {
                 {dividido ? t('pos.split.title', 'Formas de pago') : t('pos.paymentMethod', 'Método de pago')}
               </div>
               {!dividido && (
-                <div className="pay-methods">
+                <div className={`slide-seg full pay-methods${touchMode ? ' touch' : ''}`} role="group" aria-label={t('pos.paymentMethod', 'Método de pago')}>
                   {[
                     { id: 'efectivo',      label: t('pos.paymentMethods.cash', 'Efectivo'),       icon: 'cash' },
                     { id: 'tarjeta',       label: t('pos.paymentMethods.card', 'Tarjeta'),         icon: 'card' },
                     { id: 'transferencia', label: t('pos.paymentMethods.transfer', 'Transferencia'), icon: 'transfer' },
-                  ].map(m => (
-                    <button
-                      key={m.id}
-                      onClick={() => setPay(m.id)}
-                      style={{
-                        padding: touchMode ? '16px 8px' : '12px 8px',
-                        border: pay === m.id ? '1px solid var(--accent)' : '1px solid var(--border)',
-                        background: pay === m.id ? 'var(--accent-soft)' : 'var(--surface)',
-                        color: pay === m.id ? 'var(--accent-ink)' : 'var(--text)',
-                        borderRadius: 'var(--r-md)',
-                        cursor: 'pointer',
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-                        fontFamily: 'inherit', fontSize: touchMode ? 14 : 13, fontWeight: pay === m.id ? 600 : 500,
-                      }}
-                    >
+                  ].map((m) => (
+                    <button key={m.id} type="button" aria-pressed={pay === m.id}
+                      className={`chip${pay === m.id ? ' active' : ''}`} onClick={() => setPay(m.id)}>
                       <Icon name={m.icon} size={touchMode ? 28 : 20} />
                       {m.label}
                     </button>
                   ))}
+                  <SlideIndicator />
                 </div>
               )}
 
@@ -697,7 +735,7 @@ function POSModule({ pushToast }) {
                 </div>
               )}
             </div>
-            <div className="modal-foot">
+            <div className="modal-foot pay-foot">
               <Button onClick={() => setShowCharge(false)}>{t('common.cancel', 'Cancelar')}</Button>
               <Button icon="check" variant="accent" size="lg" style={touchMode ? { fontSize: 16, padding: '14px 24px' } : {}} onClick={handleCharge}>{t('pos.confirmCharge', { amount: Q(total) })}
               </Button>

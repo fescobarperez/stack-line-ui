@@ -7,6 +7,8 @@ export function listPayments({ clientId, page = 0, size = 50 } = {}) {
   return api.get(`/api/payments?${q.toString()}`);
 }
 export const getPayment = (id) => api.get(`/api/payments/${id}`);
+/** Cuentas a las que puede entrar un cobro: { banks: [{id, name}], cash: [{id, code, name}] }. */
+export const listPaymentAccounts = () => api.get('/api/payments/accounts');
 export const createPayment = (data) => api.post('/api/payments', data);
 
 /** Deja constancia de que el recibo se imprimió. Reimprimir no lo cambia. */

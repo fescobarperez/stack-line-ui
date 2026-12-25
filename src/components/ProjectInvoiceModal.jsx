@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import AuthorizationDialog from './AuthorizationDialog.jsx';
 import Button from './Button.jsx';
 import Switch from './Switch.jsx';
+import { getClient } from '../api/partners.js';
 import { createSale } from '../api/pos.js';
+import useAuthorization from '../hooks/useAuthorization.js';
+import { usoDelCredito } from '../lib/clients.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -29,10 +33,45 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
     concept: cotizacion ? `Cotización ${cotizacion.id}` : '',
   });
   const [busy, setBusy] = useState(false);
+  const { require: requireAuth, prompt, conservar, olvidar } = useAuthorization();
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const amount = parseFloat(form.amount);
   const excess = amount > 0 && amount > pending;
+
+  // Facturar por encima de lo contratado también se autoriza, y se mide como en
+  // el ERP: lo ya facturado más esta factura.
+  const autorizarContrato = async () => {
+    const contratado = Number(project.contracted) || 0;
+    if (contratado <= 0) return { granted: true, id: null };
+    const facturado = Number(project.invoiced) || 0;
+    return requireAuth({
+      type: 'project_overbill', amount, currency: project.currency,
+      percent: Number((((facturado + amount) / contratado) * 100).toFixed(3)),
+      payload: {
+        projectId: project.id, code: project.code, name: project.name,
+        concepto: form.concept.trim(), contracted: contratado, invoiced: facturado,
+      },
+      reference: project.code,
+    });
+  };
+
+  // El ERP detiene la factura que pasa del límite de crédito: se pide la
+  // autorización antes de emitir. Con qué porcentaje hace falta lo decide el motor.
+  const autorizarCredito = async () => {
+    if (!form.credit || !project.clientId) return { granted: true, id: null };
+    const cliente = await getClient(project.clientId);
+    const uso = usoDelCredito(cliente, amount);
+    if (uso == null) return { granted: true, id: null };
+    return requireAuth({
+      type: 'credit_limit', amount, percent: uso,
+      payload: {
+        clienteId: cliente.id, cliente: cliente.name, limite: Number(cliente.creditLimit), saldo: Number(cliente.balance) || 0,
+        concepto: `${project.code} · ${project.name}`,
+      },
+      reference: project.code,
+    });
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -42,7 +81,25 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
     }
     setBusy(true);
     try {
+      const contrato = await autorizarContrato();
+      if (!contrato.granted) {
+        if (contrato.pending) {
+          pushToast?.(t('projects.overbillPending', 'Excede lo contratado. Se envió a autorización de {{level}}.', { level: contrato.level }), '');
+        }
+        return;
+      }
+      conservar(contrato);
+      const credito = await autorizarCredito();
+      if (!credito.granted) {
+        if (credito.pending) {
+          pushToast?.(t('projects.creditPending', 'Supera el límite de crédito del cliente. Se envió a autorización de {{level}}.', { level: credito.level }), '');
+        }
+        return;
+      }
+      conservar(credito);
       const venta = await createSale({
+        authorizationId: contrato.id,
+        creditAuthorizationId: credito.id,
         clientId: project.clientId,
         projectId: project.id,
         credit: form.credit,
@@ -56,6 +113,7 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
         }],
       });
       pushToast?.(t('projects.invoicedDoc', 'Documento {{doc}} emitido', { doc: venta?.docNumber || '' }), 'success');
+      olvidar();
       onDone(venta);
     } catch (err) {
       pushToast?.(err.message, 'danger');
@@ -63,6 +121,7 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
   };
 
   return (
+    <>
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
@@ -108,5 +167,7 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
         </form>
       </div>
     </div>
+    <AuthorizationDialog prompt={prompt} />
+    </>
   );
 }

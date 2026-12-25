@@ -60,6 +60,16 @@ const CUERPOS = {
     })),
   }),
 
+  credit_limit: (p, r, t) => ({
+    montoLabel: t('authz.creditSale', 'Venta al crédito'),
+    campos: campos([
+      [t('common.client', 'Cliente'), p.cliente],
+      [t('authz.concept', 'Concepto'), p.concepto],
+      [t('authz.creditLimit', 'Límite de crédito'), monto(p.limite, r.currency)],
+      [t('authz.creditBalance', 'Ya debe'), monto(p.saldo, r.currency)],
+    ]),
+  }),
+
   project_overrun: (p, r, t) => ({
     montoLabel: t('authz.charge', 'Cargo al proyecto'),
     campos: campos([
@@ -67,6 +77,16 @@ const CUERPOS = {
       [t('authz.concept', 'Concepto'), p.concepto],
       [t('authz.contracted', 'Contratado'), monto(p.contracted, r.currency)],
       [t('authz.executed', 'Ejecutado antes de este cargo'), monto(p.executed, r.currency)],
+    ]),
+  }),
+
+  project_overbill: (p, r, t) => ({
+    montoLabel: t('authz.invoice', 'Factura por emitir'),
+    campos: campos([
+      [t('authz.project', 'Proyecto'), [p.code, p.name].filter(Boolean).join(' · ')],
+      [t('authz.concept', 'Concepto'), p.concepto],
+      [t('authz.contracted', 'Contratado'), monto(p.contracted, r.currency)],
+      [t('authz.invoiced', 'Facturado antes de esta'), monto(p.invoiced, r.currency)],
     ]),
   }),
 };
@@ -117,10 +137,20 @@ export function porQueRequiere(r, t) {
   switch (r.type) {
     case 'tino_operation': return t('authz.whyTino', 'Usaría {{pct}} del tope de TINO', { pct });
     case 'pos_discount': return t('authz.whyDiscount', 'Descuento de {{pct}} sobre la venta', { pct });
-    case 'project_overrun':
-    case 'project_overbill': return t('authz.whyProject', 'Llevaría el proyecto a {{pct}} de lo contratado', { pct });
+    case 'credit_limit': return t('authz.whyCredit', 'Usaría {{pct}} de su límite de crédito', { pct });
+    case 'project_overbill': return t('authz.whyOverbill', 'Llevaría lo facturado a {{pct}} de lo contratado', { pct });
+    case 'project_overrun': return t('authz.whyProject', 'Llevaría el proyecto a {{pct}} de lo contratado', { pct });
     default: return pct;
   }
+}
+
+/**
+ * En qué se gastó una aprobada, que vale para una sola operación. null si no
+ * aplica: las de TINO las cierra él mismo al registrar.
+ */
+export function usoDe(r, t) {
+  if (r?.status !== 'approved' || r.type === 'tino_operation') return null;
+  return r.usedAt ? `${r.usedFor} · ${fechaHora(r.usedAt)}` : t('authz.unused', 'Todavía no se ha usado');
 }
 
 /** Quién decidió, cuándo y con qué motivo. null si sigue pendiente. */
