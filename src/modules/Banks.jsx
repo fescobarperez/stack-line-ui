@@ -11,12 +11,14 @@ import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useTranslation } from 'react-i18next';
 import { useBankAccounts } from '../hooks/useOperations.js';
 import { createBankAccount, bankMovements, addBankMovement } from '../api/wave3.js';
 import { hoyISO } from '../lib/fechas.js';
-import i18n from 'i18next';
+import { opcionesMovimiento, tipoMovimiento } from '../lib/movimientosBanco.js';
 
 const Qf = (n) => 'Q ' + Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const USDf = (n) => '$ ' + Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -53,9 +55,6 @@ function mapMovement(m, accountId) {
     saldo: Number(m.runningBalance || 0),
   };
 }
-
-const TIPO_PILL  = { deposito:'success', retiro:'danger', transferencia:'accent', debito:'warning', interes:'info', impuesto:'' };
-const TIPO_LABEL = { get deposito() { return i18n.t('banks.deposito', 'Depósito'); }, get retiro() { return i18n.t('banks.retiro', 'Retiro'); }, get transferencia() { return i18n.t('banks.newTransfer', 'Transferencia'); }, get debito() { return i18n.t('banks.debitoAuto', 'Débito auto.'); }, get interes() { return i18n.t('banks.interes', 'Interés'); }, get impuesto() { return i18n.t('common.tax', 'Impuesto'); } };
 
 const EMPTY_CTA = { banco:'', tipo:'monetaria', moneda:'GTQ', numero:'', alias:'', saldo:'' };
 const EMPTY_TRF = { origen:'', destino:'', monto:'', concepto:'', fecha:'' };
@@ -127,6 +126,17 @@ export default function Banks({ pushToast }) {
     if (q && !m.descripcion.toLowerCase().includes(q) && !m.referencia.toLowerCase().includes(q)) return false;
     return true;
   }).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')), [movements, search, filterCuenta, filterTipo]);
+
+  // Los movimientos que dejan los filtros. La moneda va en su columna: hay cuentas en dólares.
+  const bloquesMovs = () => [{
+    titulo: t('banks.tabs.movements', 'Movimientos'), moneda: [6, 7], sinSimbolo: true,
+    cabeceras: [t('common.date', 'Fecha'), t('banks.account', 'Cuenta'), t('common.description', 'Descripción'), t('common.reference', 'Referencia'),
+      t('common.type', 'Tipo'), t('banks.currency', 'Moneda'), t('common.amount', 'Monto'), t('banks.balance', 'Saldo')],
+    filas: filteredMovs.map(m => [m.fecha, acctById[m.cuenta]?.alias || String(m.cuenta), m.descripcion, m.referencia,
+      tipoMovimiento(m.tipo, t).label, acctById[m.cuenta]?.moneda || '', m.monto, m.saldo]),
+  }];
+  const filtrosMovs = [filterCuenta && acctById[filterCuenta]?.alias, filterTipo && tipoMovimiento(filterTipo, t).label, search.trim() && `«${search.trim()}»`]
+    .filter(Boolean).join(' · ');
 
   const movsDeCuenta = drawerCuenta
     ? movements.filter(m => String(m.cuenta) === String(drawerCuenta.id))
@@ -255,8 +265,8 @@ export default function Banks({ pushToast }) {
                       </div>
                     </div>
                     {a.estado === 'inactiva'
-                      ? <span className="badge-m3">{t('banks.accountInactive', 'Inactiva')}</span>
-                      : <span className="badge-m3 success"><span className="dot" />{t('banks.accountActive', 'Activa')}</span>}
+                      ? <StatusBadge>{t('banks.accountInactive', 'Inactiva')}</StatusBadge>
+                      : <StatusBadge tone="success">{t('banks.accountActive', 'Activa')}</StatusBadge>}
                   </div>
                   <div className="code" style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
                     {a.numero}
@@ -297,10 +307,11 @@ export default function Banks({ pushToast }) {
               emptyText={t('banks.noAccounts', 'Sin cuentas')}
               aria-label={t('banks.account', 'Cuenta')} />
             <Autocomplete value={filterTipo} onChange={(id) => setFilterTipo(id == null ? '' : String(id))}
-              options={Object.entries(TIPO_LABEL).map(([k, v]) => ({ id: k, name: v }))}
+              options={opcionesMovimiento(t)}
               placeholder={t('banks.allTypes', 'Todos los tipos')}
               emptyText={t('common.noMatches', 'Sin coincidencias')} aria-label={t('common.type', 'Tipo')} />
-            <Button icon="download" variant="ghost" size="sm">{t('common.export', 'Exportar')}</Button>
+            <ExportMenu variant="ghost" size="sm" nombre={`movimientos-bancarios-${hoyISO()}`} titulo={t('exportar.movimientosBancarios', 'Movimientos bancarios')}
+              subtitulo={filtrosMovs} bloques={bloquesMovs} pushToast={pushToast} />
           </div>
           <table className="mtable tbl-stack">
             <thead>
@@ -323,7 +334,7 @@ export default function Banks({ pushToast }) {
                     <td>{cta?.alias || m.cuenta}</td>
                     <td style={{ fontWeight: 500 }}>{m.descripcion}</td>
                     <td className="code muted">{m.referencia}</td>
-                    <td><span className={`badge-m3 ${TIPO_PILL[m.tipo] || ''}`}>{TIPO_LABEL[m.tipo] || m.tipo}</span></td>
+                    <td><span className={`badge-m3 ${tipoMovimiento(m.tipo, t).tone}`}>{tipoMovimiento(m.tipo, t).label}</span></td>
                     <td className="num" style={{ fontWeight: 500, color: m.monto>= 0 ? 'var(--success)' : 'var(--danger)' }}>
                       {m.monto >= 0 ? '+' : ''}{Qf(Math.abs(m.monto))}
                     </td>
@@ -370,7 +381,7 @@ export default function Banks({ pushToast }) {
                   <td>{acctById[t_.destino]?.alias || t_.destino || '—'}</td>
                   <td>{t_.concepto}</td>
                   <td className="num mono">{Qf(t_.monto)}</td>
-                  <td><span className="badge-m3 success"><span className="dot"/>{t('banks.completed', 'Completada')}</span></td>
+                  <td><StatusBadge tone="success">{t('banks.completed', 'Completada')}</StatusBadge></td>
                 </tr>
               ))}
             </tbody>
@@ -410,7 +421,9 @@ export default function Banks({ pushToast }) {
                 <div className="muted">{t('banks.accountNumber', 'N.° de cuenta')}</div>  <div className="code">{drawerCuenta.numero}</div>
                 <div className="muted">{t('common.type', 'Tipo')}</div>            <div style={{ textTransform: 'capitalize' }}>{drawerCuenta.tipo}</div>
                 <div className="muted">{t('banks.currency', 'Moneda')}</div>          <div>{drawerCuenta.moneda}</div>
-                <div className="muted">{t('common.status', 'Estado')}</div>          <div style={{ textTransform: 'capitalize' }}>{drawerCuenta.estado}</div>
+                <div className="muted">{t('common.status', 'Estado')}</div>          <div>{drawerCuenta.estado === 'inactiva'
+                  ? <StatusBadge>{t('banks.accountInactive', 'Inactiva')}</StatusBadge>
+                  : <StatusBadge tone="success">{t('banks.accountActive', 'Activa')}</StatusBadge>}</div>
                 <div className="muted">{t('banks.openingDate', 'Apertura')}</div>        <div>{drawerCuenta.fechaApertura || '—'}</div>
                 <div className="muted">{t('banks.lastMov', 'Último mov.')}</div>     <div>{drawerCuenta.ultimoMov || '—'}</div>
               </div>

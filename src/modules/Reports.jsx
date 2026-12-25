@@ -4,18 +4,20 @@
 import { AreaChart } from './Dashboard.jsx';
 import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
-import Button from '../components/Button.jsx';
+import { SIN_DATO } from '../lib/exportar.js';
+import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { useReports } from '../hooks/useReports.js';
 import { usePurchaseOrders } from '../hooks/useOperations.js';
 import { useSuppliers } from '../hooks/useMasters.js';
 import ProjectProfitabilityPanel from '../components/ProjectProfitabilityPanel.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import React, { useState as useStateRpt } from 'react';
 import { useTranslation } from 'react-i18next';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
-import { descargaXlsx } from '../lib/xlsx.js';
 import { useTaxRate } from '../hooks/useOperations.js';
 import { hoyISO, fechaISO } from '../lib/fechas.js';
+import { estadoDe } from '../lib/estados.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const Qs = Q;
@@ -44,6 +46,11 @@ function ReportsModule({ pushToast }) {
   // valor de la celda sigue siendo el número crudo, para que las fórmulas que
   // alguien escriba encima sigan funcionando.
   const n = (v) => Number(v || 0);
+  // Margen por categoría: lo vendido como texto libre no tiene costo, así que cuenta en las ventas pero no en la utilidad.
+  const nombreCategoria = (c) => c.cat || (c.cost == null ? t('reports.sinCategoria', 'Sin categoría') : t('reports.productosSinCategoria', 'Productos sin categoría'));
+  const sumaMargen = (k) => rpt.byCategory.reduce((acc, c) => acc + n(c[k]), 0);
+  const sinCosto = rpt.byCategory.filter((c) => c.cost == null).reduce((acc, c) => acc + c.sales, 0);
+  const categorias = rpt.byCategory.filter((c) => c.cat).length;
 
   const bloquesExport = () => {
     if (section === 'ventas') return [
@@ -65,7 +72,7 @@ function ReportsModule({ pushToast }) {
         cabeceras: [t('reports.documento', 'Documento'), t('common.type', 'Tipo'), t('common.date', 'Fecha'), 'NIT', t('common.client', 'Cliente'), t('reports.metodoDePago', 'Método de pago'), t('common.status', 'Estado'), t('reports.subtotalQ', 'Subtotal (Q)'), t('reports.ivaQ', 'IVA (Q)'), t('reports.totalQ', 'Total (Q)')],
         moneda: [7, 8, 9],
         filas: rpt.salesDetail.map((v) => [v.doc, v.docType, fechaISO(v.date), v.nit || 'C/F',
-          v.client || t('reports.consumidorFinal', 'Consumidor final'), etiquetaMetodoPago(v.method, t), v.status,
+          v.client || t('reports.consumidorFinal', 'Consumidor final'), etiquetaMetodoPago(v.method, t), estadoDe('venta', v.status, t).label,
           n(v.subtotal), n(v.iva), n(v.total)]) },
     ];
 
@@ -79,7 +86,7 @@ function ReportsModule({ pushToast }) {
       ] },
       { titulo: t('reports.ordenesDeCompra', 'Órdenes de compra'), cabeceras: [t('reports.noOc', 'No. OC'), t('common.date', 'Fecha'), t('common.supplier', 'Proveedor'), t('reports.totalQ', 'Total (Q)'), t('common.status', 'Estado')], moneda: [3],
         filas: purchaseOrders.map((po) => [String(po.docNumber || po.id), (po.orderDate || po.date || '').toString().slice(0, 10),
-          po.supplierName || po.supplier || '', n(po.total), po.status]) },
+          po.supplierName || po.supplier || '', n(po.total), estadoDe('ordenCompra', po.status, t).label]) },
       { titulo: t('reports.proveedoresYSaldos', 'Proveedores y saldos'), cabeceras: ['#', t('common.supplier', 'Proveedor'), 'NIT', t('reports.saldoQ', 'Saldo (Q)')], moneda: [3],
         filas: suppliers.map((sp, i) => [i + 1, sp.name, sp.nit || '', n(sp.balance)]) },
     ];
@@ -87,26 +94,22 @@ function ReportsModule({ pushToast }) {
     if (section === 'rentabilidad') return [
       { titulo: t('reports.resumen', 'Resumen'), cabeceras: [t('reports.indicador', 'Indicador'), t('reports.valor', 'Valor')], filas: [
         [t('reports.ingresosBrutosQ', 'Ingresos brutos (Q)'), n(rpt.totalSales)],
-        [t('reports.costoDeVentasQ', 'Costo de ventas (Q)'), n(rpt.byCategory.reduce((acc, c) => acc + c.cost, 0))],
-        [t('reports.utilidadBrutaQ', 'Utilidad bruta (Q)'), n(rpt.byCategory.reduce((acc, c) => acc + c.profit, 0))],
-        [t('reports.categorias', 'Categorías'), rpt.byCategory.length],
+        [t('reports.costoDeVentasQ', 'Costo de ventas (Q)'), sumaMargen('cost')],
+        [t('reports.utilidadBrutaQ', 'Utilidad bruta (Q)'), sumaMargen('profit')],
+        ...(sinCosto ? [[t('reports.ventasSinCostoQ', 'Ventas sin costo registrado (Q)'), sinCosto]] : []),
+        [t('reports.categorias', 'Categorías'), categorias],
       ] },
       { titulo: t('reports.margenPorCategoria', 'Margen por categoría'), cabeceras: [t('common.category', 'Categoría'), t('reports.ventasQ', 'Ventas (Q)'), t('reports.costoQ', 'Costo (Q)'), t('reports.utilidadQ', 'Utilidad (Q)'), t('reports.margen', 'Margen %')], moneda: [1, 2, 3],
-        filas: rpt.byCategory.map((c) => [c.cat, n(c.sales), n(c.cost), n(c.profit), n(c.marginPct)]) },
+        filas: rpt.byCategory.map((c) => [nombreCategoria(c), c.sales, c.cost ?? SIN_DATO, c.profit ?? SIN_DATO, c.marginPct ?? SIN_DATO]),
+        totales: [t('common.total', 'Total'), sumaMargen('sales'), sumaMargen('cost'), sumaMargen('profit'), null] },
     ];
 
     if (section === 'fiscal') return [
       { titulo: t('reports.libroDeVentasSat', 'Libro de Ventas (SAT)'),
         cabeceras: [t('reports.dia', 'Día'), t('reports.facturas', 'Facturas'), t('reports.gravableQ', 'Gravable (Q)'), t('reports.ivaQ2', 'IVA {{taxRate}}% (Q)', { taxRate }), t('reports.totalQ', 'Total (Q)')],
         moneda: [2, 3, 4],
-        filas: [
-          ...rpt.salesBook.map((d) => [d.d, d.tickets, n(d.taxable), n(d.iva), n(d.total)]),
-          ['TOTAL',
-            rpt.salesBook.reduce((acc, d) => acc + d.tickets, 0),
-            rpt.salesBook.reduce((acc, d) => acc + n(d.taxable), 0),
-            rpt.salesBook.reduce((acc, d) => acc + n(d.iva), 0),
-            rpt.salesBook.reduce((acc, d) => acc + n(d.total), 0)],
-        ] },
+        filas: rpt.salesBook.map((d) => [d.d, d.tickets, n(d.taxable), n(d.iva), n(d.total)]),
+        totales: [t('common.total', 'TOTAL'), ...['tickets', 'taxable', 'iva', 'total'].map((k) => rpt.salesBook.reduce((acc, d) => acc + n(d[k]), 0))] },
     ];
 
     if (section === 'proyectos') {
@@ -130,14 +133,17 @@ function ReportsModule({ pushToast }) {
     return [];
   };
 
-  const exportar = () => {
-    const filas = descargaXlsx(`reporte-${section}-${range}-${hoyISO()}`, bloquesExport());
-    if (!filas) {
-      pushToast?.(t('reports.noHayDatosQueExportarEn', 'No hay datos que exportar en esta pestaña'));
-      return;
-    }
-    pushToast?.(t('reports.reporteExportadoFilas', 'Reporte exportado · {{filas}} filas', { filas }), 'success');
+  const titulos = {
+    ventas: t('reports.tabs.salesReports', 'Reportes de ventas'),
+    compras: t('reports.reportesDeCompras', 'Reportes de compras'),
+    rentabilidad: t('reports.rentabilidadMargenes', 'Rentabilidad & márgenes'),
+    proyectos: t('reports.rentabilidadDeProyectos', 'Rentabilidad de proyectos'),
+    fiscal: t('reports.reportesFiscalesSat', 'Reportes fiscales (SAT)'),
   };
+  // Compras y proyectos no dependen del rango de arriba: decirlo en el PDF sería falso.
+  const periodo = section === 'compras' || section === 'proyectos' ? ''
+    : range === 'hoy' ? t('common.today', 'Hoy') : t('dashboard.kpis.lastDays', 'Últimos {{days}} días', { days: daysFor[range] || 30 });
+  const exportacion = { nombre: `reporte-${section}-${range}-${hoyISO()}`, titulo: titulos[section], subtitulo: periodo, bloques: bloquesExport, pushToast };
 
   return (
     <div className="page">
@@ -155,7 +161,7 @@ function ReportsModule({ pushToast }) {
               <button key={r} className={`chip ${range === r.toLowerCase() ? 'active' : ''}`} onClick={() => setRange(r.toLowerCase())}>{r === 'Hoy' ? t('common.today', 'Hoy') : r}</button>
             ))}
           </div>
-          <Button icon="download" onClick={exportar}>{t('reports.export', 'Excel')}</Button>
+          <ExportMenu {...exportacion} />
         </div>
       </div>
 
@@ -357,7 +363,7 @@ function ReportsModule({ pushToast }) {
                       <td className="code">{(po.orderDate || po.date || '').toString().slice(0, 10)}</td>
                       <td>{po.supplierName || po.supplier || '—'}</td>
                       <td className="num" style={{ fontWeight: 500 }}>{Q(po.total)}</td>
-                      <td><span className="badge-m3">{po.status}</span></td>
+                      <td><StatusBadge tone={estadoDe('ordenCompra', po.status, t).tone}>{estadoDe('ordenCompra', po.status, t).label}</StatusBadge></td>
                     </tr>
                   ))}
                 </tbody>
@@ -400,18 +406,19 @@ function ReportsModule({ pushToast }) {
             <StatCard icon="box"
               tone="ter"
               label={t('reports.costoDeVentas', 'Costo de ventas')}
-              value={Qs(rpt.byCategory.reduce((s, c) => s + c.cost, 0))}
+              value={Qs(sumaMargen('cost'))}
             />
             <StatCard icon="chart"
               tone="sec"
               label={t('dashboard.kpis.gross', 'Utilidad bruta')}
               valueColor={'var(--success)'}
-              value={Qs(rpt.byCategory.reduce((s, c) => s + c.profit, 0))}
+              value={Qs(sumaMargen('profit'))}
+              foot={sinCosto ? t('reports.sinContarSinCosto', 'Sin contar {{monto}} vendidos sin costo registrado', { monto: Qs(sinCosto) }) : null}
             />
             <StatCard icon="folder"
               tone="err"
               label={t('reports.categorias', 'Categorías')}
-              value={rpt.byCategory.length}
+              value={categorias}
             />
           </div>
 
@@ -423,12 +430,14 @@ function ReportsModule({ pushToast }) {
                 <tbody>
                   {rpt.byCategory.length === 0 && <tr><td colSpan={5}><div className="empty" style={{ padding: 20 }}>{t('reports.sinVentasEnElPeriodo', 'Sin ventas en el período')}</div></td></tr>}
                   {rpt.byCategory.map((c) => (
-                    <tr key={c.cat}>
-                      <td style={{ fontWeight: 500 }}>{c.cat}</td>
+                    <tr key={nombreCategoria(c)}>
+                      <td style={{ fontWeight: 500 }}>{nombreCategoria(c)}</td>
                       <td className="num">{Qs(c.sales)}</td>
-                      <td className="num muted">{Qs(c.cost)}</td>
+                      <td className="num muted">{c.cost == null ? SIN_DATO : Qs(c.cost)}</td>
+                      {c.cost == null ? <><td className="num muted">{SIN_DATO}</td><td className="num muted">{SIN_DATO}</td></> : <>
                       <td className="num" style={{ fontWeight: 500, color: 'var(--success)' }}>{Qs(c.profit)}</td>
                       <td className="num" style={{ fontWeight: 500, color: c.marginPct> 35 ? 'var(--success)' : c.marginPct > 20 ? 'var(--text-2)' : 'var(--warning)' }}>{c.marginPct.toFixed(1)}%</td>
+                      </>}
                     </tr>
                   ))}
                 </tbody>
@@ -440,7 +449,7 @@ function ReportsModule({ pushToast }) {
 
       {section === 'fiscal' && (
         <div className="card">
-          <div className="card-head"><h3>{t('reports.libroDeVentasSat', 'Libro de Ventas (SAT)')}</h3><Button icon="download" size="sm" onClick={exportar}>Excel SAT</Button></div>
+          <div className="card-head"><h3>{t('reports.libroDeVentasSat', 'Libro de Ventas (SAT)')}</h3><ExportMenu size="sm" {...exportacion} /></div>
           <div className="card-body flush">
             <table className="mtable tbl-stack">
               <thead><tr><th>{t('reports.dia', 'Día')}</th><th className="num">{t('reports.facturas', 'Facturas')}</th><th className="num">{t('reports.gravable', 'Gravable')}</th><th className="num">{t('common.iva', 'IVA')} {taxRate}%</th><th className="num">{t('common.total', 'Total')}</th></tr></thead>

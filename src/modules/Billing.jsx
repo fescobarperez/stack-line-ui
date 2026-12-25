@@ -15,22 +15,28 @@ import { useTranslation } from 'react-i18next';
 import SlideIndicator from '../components/SlideIndicator.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
+import HistorialParcial from '../components/HistorialParcial.jsx';
 import FelFlag from '../components/FelFlag.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import {
   SaleTicketActions, SaleTicketPaper, TicketPlaceholder, printSaleTicketById, useSaleTicket,
 } from '../components/SaleTicket.jsx';
 import { deliverSale, listSales, voidSale } from '../api/pos.js';
 import { certifyFel, getFelSettings, listFelDocuments } from '../api/fel.js';
 import { listSettings } from '../api/wave2.js';
+import { primeras, todasLasPaginas } from '../api/pages.js';
+import { TRAMO } from '../hooks/useHistorial.js';
 import { sessionCompany } from '../api/auth.js';
 import { screenEnabled } from '../lib/modules.js';
-import { descargarBlob, nombreTipo } from '../lib/saleTicket.js';
+import { nombreTipo } from '../lib/saleTicket.js';
 import {
-  certificadosEl, diaDte, fechaCorta, filtrarVentas, indicadores, libroCsv, libroDeVentas, mesesConDte, unirVentasYFel,
+  certificadosEl, diaDte, fechaCorta, filtrarVentas, indicadores, bloqueLibro, libroDeVentas, mesesConDte, unirVentasYFel,
 } from '../lib/billing.js';
+import { estadoDe } from '../lib/estados.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const filas = (r) => (Array.isArray(r) ? r : r?.content || []);
@@ -38,20 +44,23 @@ const fechaLarga = (iso) => (iso ? new Date(iso).toLocaleString('es-GT') : '—'
 
 /** Ventas, sus DTE y la configuración FEL. Sin el módulo FEL no pide /api/fel (respondería 403). */
 function useBillingData(felEnabled) {
-  const [state, setState] = useState({ sales: [], felDocs: [], settings: {}, certificador: null, loading: true, error: null });
+  const [state, setState] = useState({ sales: [], totalSales: 0, felDocs: [], settings: {}, certificador: null, loading: true, error: null });
+  const [tope, setTope] = useState(TRAMO);
   const reload = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
       const [sales, felDocs, settings, certificador] = await Promise.all([
-        listSales({ size: 200 }),
-        felEnabled ? listFelDocuments({ size: 200 }) : Promise.resolve([]),
+        primeras(listSales, tope),
+        // Los DTE van completos: de ellos sale el libro de ventas, y una venta sin el suyo se vería «Sin FEL».
+        felEnabled ? todasLasPaginas(listFelDocuments) : Promise.resolve([]),
         listSettings().catch(() => []),
         // El certificador lo asigna la consola de Stackline: aquí solo se muestra.
         felEnabled ? getFelSettings().catch(() => null) : Promise.resolve(null),
       ]);
       setState({
-        sales: filas(sales),
-        felDocs: filas(felDocs),
+        sales: sales.items,
+        totalSales: sales.total,
+        felDocs,
         settings: Object.fromEntries(filas(settings).map((r) => [r.settingKey, r.settingValue])),
         certificador,
         loading: false,
@@ -60,18 +69,18 @@ function useBillingData(felEnabled) {
     } catch (err) {
       setState((s) => ({ ...s, loading: false, error: err.message }));
     }
-  }, [felEnabled]);
+  }, [felEnabled, tope]);
   useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+  return { ...state, reload, cargarMas: () => setTope((n) => n + TRAMO) };
 }
 
 /** Estado del documento: anulado, nota de crédito, o venta pagada o al crédito. */
 function EstadoVenta({ row }) {
   const { t } = useTranslation();
-  if (row.cancelled) return <span className="badge-m3 danger"><span className="dot" />{t('billing.status.void', 'Anulada')}</span>;
-  if (row.nota) return <span className="badge-m3 info" title={t('billing.status.creditNote', 'Nota de crédito')}><span className="dot" />{t('billing.status.creditNoteShort', 'N. crédito')}</span>;
-  if (row.credit) return <span className="badge-m3 warning"><span className="dot" />{t('billing.status.credit', 'Crédito')}</span>;
-  return <span className="badge-m3 success"><span className="dot" />{t('billing.status.paid', 'Pagada')}</span>;
+  if (row.cancelled) return <StatusBadge tone="danger">{t('billing.status.void', 'Anulada')}</StatusBadge>;
+  if (row.nota) return <StatusBadge tone="info" title={t('billing.status.creditNote', 'Nota de crédito')}>{t('billing.status.creditNoteShort', 'N. crédito')}</StatusBadge>;
+  if (row.credit) return <StatusBadge tone="warning">{t('billing.status.credit', 'Crédito')}</StatusBadge>;
+  return <StatusBadge tone="success">{t('billing.status.paid', 'Pagada')}</StatusBadge>;
 }
 
 /**
@@ -355,11 +364,6 @@ function BillingModule({ pushToast }) {
     { key: 'total', header: t('common.total', 'Total'), align: 'right', card: 'amount', render: (d) => Q(d.total) },
   ];
 
-  const exportarLibro = () => {
-    const blob = new Blob([libroCsv(libro)], { type: 'text/csv;charset=utf-8' });
-    descargarBlob(blob, `Libro-de-ventas-${mesLibro || 'todo'}.csv`);
-  };
-
   const ajustes = datos.settings;
   const certificadosHoy = certificadosEl(datos.felDocs);
   const plazo = ajustes['fel.annul_max_hours'];
@@ -398,6 +402,7 @@ function BillingModule({ pushToast }) {
       </div>
 
       {datos.error && <div className="cfg-note warn billing-error">{datos.error}</div>}
+      <HistorialParcial mostrados={datos.sales.length} total={datos.totalSales} loading={datos.loading} onMas={datos.cargarMas} />
 
       <div className="tabs" role="tablist">
         {tabs.map((x) => (
@@ -494,9 +499,9 @@ function BillingModule({ pushToast }) {
               aria-label={t('billing.book.month', 'Mes')} />
             <span className="muted">{t('billing.book.hint', 'DTE autorizados del mes. Las notas de crédito restan.')}</span>
             <div className="grow" />
-            <Button icon="download" disabled={libro.length === 0} onClick={exportarLibro}>
-              {t('billing.book.export', 'Exportar CSV')}
-            </Button>
+            <ExportMenu disabled={libro.length === 0} nombre={`Libro-de-ventas-${mesLibro || 'todo'}`} titulo={t('billing.tabs.book', 'Libro de ventas')}
+              subtitulo={`${t('billing.book.month', 'Mes')}: ${mesLibro || '—'} · ${t('billing.book.hint', 'DTE autorizados del mes. Las notas de crédito restan.')}`}
+              bloques={() => [bloqueLibro(libro, t)]} pushToast={pushToast} />
           </div>
           <DataTable
             columns={libroColumns}
@@ -559,7 +564,7 @@ function BillingModule({ pushToast }) {
               </div>
               {datos.felDocs.slice(0, 8).map((d) => (
                 <div key={d.id} className="fel-log-row">
-                  <span className={`badge-m3 ${d.status === 'autorizado' ? 'success' : 'danger'}`}>{d.status}</span>
+                  <StatusBadge tone={d.status === 'autorizado' ? 'success' : 'danger'}>{estadoDe('dte', d.status, t).label}</StatusBadge>
                   <div className="fel-log-main">
                     <div className="fel-log-ref">{d.series}-{d.number} · {d.dteType}</div>
                     <div className="fel-log-ts">{fechaCorta(d.certifiedAt || d.issuedAt)}</div>

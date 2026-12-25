@@ -77,6 +77,7 @@ export default defineConfig(({ mode }) => {
     '/api/notifications': 'admin',
     '/api/search': 'admin',
     '/api/reports': 'admin',
+    '/api/exports': 'admin',
   };
 
   // Espejo del registro de servicios para el proxy de dev.

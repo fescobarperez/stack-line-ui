@@ -92,6 +92,7 @@ export const ROUTES = [
   { prefix: '/api/notifications',    service: 'admin' },
   { prefix: '/api/search',           service: 'admin' },
   { prefix: '/api/reports',          service: 'admin' },
+  { prefix: '/api/exports',          service: 'admin' },
 ];
 
 // Resuelve la URL base para una ruta dada (p.ej. '/api/fel/certify').

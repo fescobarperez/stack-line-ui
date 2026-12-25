@@ -9,9 +9,12 @@ vi.mock('../api/wave3.js', () => ({
 }));
 vi.mock('../api/accounting.js', () => ({ listAccounts: vi.fn(), listPeriods: vi.fn() }));
 vi.mock('../api/auth.js', () => ({ sessionUser: vi.fn() }));
+vi.mock('../api/exports.js', () => ({ crearPdf: vi.fn(async () => new Blob(['%PDF'])) }));
+vi.mock('../lib/saleTicket.js', () => ({ descargarBlob: vi.fn() }));
 import { listBudgets, addBudgetLine, updateBudgetLine, deleteBudgetLine } from '../api/wave3.js';
 import { listAccounts } from '../api/accounting.js';
 import { sessionUser } from '../api/auth.js';
+import { crearPdf } from '../api/exports.js';
 import { ConfirmProvider } from '../components/ConfirmDialog.jsx';
 import Presupuestos from './Presupuestos.jsx';
 
@@ -68,6 +71,40 @@ describe('Presupuestos', () => {
     // Varias líneas sin cuenta: cada fila con su propia llave.
     expect(consola.mock.calls.filter(([m]) => /same key/.test(String(m)))).toEqual([]);
     consola.mockRestore();
+  });
+
+  it('exporta la pestaña abierta, con los meses que aún no llegan vacíos y no en cero', async () => {
+    const exportar = async () => {
+      crearPdf.mockClear();
+      pulsar('Exportar');
+      fireEvent.click(screen.getByRole('menuitem', { name: 'PDF (.pdf)' }));
+      await waitFor(() => expect(crearPdf).toHaveBeenCalled());
+      const pedido = crearPdf.mock.calls[0][0];
+      for (const b of pedido.blocks) for (const f of [...b.rows, b.totals ?? b.columns]) expect(f).toHaveLength(b.columns.length);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Exportar' })).toBeEnabled());
+      return pedido;
+    };
+    const mes = new Date().getMonth();
+    const q = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2 });
+    await abrir();
+    let p = await exportar();
+    expect(p.subtitle).toBe('Resumen ejecutivo');
+    expect(p.blocks[0].rows[0].slice(1, 3)).toEqual([`Q ${q(1500 * (mes + 1))}`, `Q ${q(900 * (mes + 1))}`]);
+    expect(p.blocks[0].totals[0]).toBe('Utilidad operativa');
+
+    fireEvent.click(screen.getByText('Detalle por departamento'));
+    pulsar('Real');
+    p = await exportar();
+    expect(p.blocks[0].title).toBe('Gastos Administrativos — Real ejecutado');
+    const renta = p.blocks[0].rows.find((f) => f[1] === 'Renta');
+    expect(renta).toEqual(['510101', 'Renta', ...Array.from({ length: 12 }, (_, m) => (m > mes ? '' : '900.00')), q(900 * (mes + 1))]);
+    expect(p.blocks[0].totals.at(-1)).toBe(q(900 * (mes + 1)));
+
+    for (const [pestana, filas] of [['Comparativo mensual', 12], ['Períodos', 1]]) {
+      fireEvent.click(screen.getByText(pestana));
+      p = await exportar();
+      expect(p.blocks[0].rows, pestana).toHaveLength(filas);
+    }
   });
 
   it('la línea nueva elige su cuenta del plan y toma su nombre', async () => {
@@ -158,7 +195,7 @@ describe('Presupuestos', () => {
     await abrirPanel();
     expect(within(fila('Renta')).queryAllByRole('button')).toEqual([]);
     expect(screen.getByRole('button', { name: 'Nueva línea' }).disabled).toBe(true);
-    expect(screen.getByText('✓ Cerrado')).toBeTruthy();
+    expect(screen.getByText('Cerrado')).toBeTruthy();
   });
 
   it('cada botón pide su propio permiso', async () => {

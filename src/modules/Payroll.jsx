@@ -5,11 +5,15 @@ import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useTranslation } from 'react-i18next';
 import { useEmployees, usePayrollPeriods } from '../hooks/usePayroll.js';
 import { generatePayroll, closePayroll, payrollIgssReport, payrollIsrReport, createEmployee } from '../api/wave3.js';
 import { hoyISO } from '../lib/fechas.js';
+import { pedidoPdf } from '../lib/exportar.js';
+import { sessionCompany } from '../api/auth.js';
 import { nombreMes } from '../i18n/meses.js';
 import i18n from 'i18next';
 
@@ -63,6 +67,17 @@ function calcPayroll(emp) {
 const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
                 'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
+const escapar = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Las tablas de una exportación (lib/exportar.js), en HTML para imprimirlas. */
+function tablasHTML(bloques) {
+  return pedidoPdf({ bloques }).blocks.map(({ title, columns, rows, totals }) => {
+    const fila = (celdas, tag = 'td') => `<tr>${celdas.map((v, i) => `<${tag}${columns[i].right ? ' class="num"' : ''}>${escapar(v)}</${tag}>`).join('')}</tr>`;
+    return `<h2>${escapar(title)}</h2><table><thead>${fila(columns.map((c) => c.title), 'th')}</thead>
+      <tbody>${rows.map((r) => fila(r)).join('')}</tbody>${totals ? `<tfoot>${fila(totals)}</tfoot>` : ''}</table>`;
+  }).join('');
+}
+
 // Abre una ventana nueva con SOLO el contenido indicado y dispara la impresión
 // (evita imprimir toda la app como un screenshot).
 function printHTML(title, innerHTML) {
@@ -71,7 +86,7 @@ function printHTML(title, innerHTML) {
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
     <style>
       *{box-sizing:border-box;} body{font-family:system-ui,-apple-system,Arial,sans-serif;color:#111;padding:26px;font-size:12px;margin:0;}
-      h1{font-size:16px;margin:0 0 2px;} .sub{color:#666;font-size:11px;margin-bottom:18px;}
+      h1{font-size:16px;margin:0 0 2px;} h2{font-size:13px;margin:16px 0 6px;} .sub{color:#666;font-size:11px;margin-bottom:18px;}
       table{width:100%;border-collapse:collapse;} caption{caption-side:top;text-align:left;}
       th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:11px;}
       th{background:#f2f2f2;font-size:10px;text-transform:uppercase;letter-spacing:.04em;}
@@ -215,27 +230,42 @@ export default function Payroll({ pushToast }) {
       <tbody>${body}</tbody><tfoot>${foot}</tfoot></table>`);
   };
 
-  // Exporta la planilla actual (preview) a CSV abrible en Excel.
-  const exportPlanillaCsv = () => {
-    const headers = ['Codigo', 'Empleado', 'Puesto', 'Departamento', 'Salario base', 'Bonificacion',
-      'IGSS empleado', 'ISR mensual', 'Total deducciones', 'Neto a pagar', 'IGSS patronal', 'Costo empresa'];
-    const lines = rows.map(r => [
-      r.id, r.name, r.pos, r.dept,
-      r.calc.base.toFixed(2), r.calc.bon.toFixed(2), r.calc.igssE.toFixed(2), r.calc.isrM.toFixed(2),
-      r.calc.deducc.toFixed(2), r.calc.neto.toFixed(2), r.calc.igssP.toFixed(2), r.calc.totalEmp.toFixed(2),
-    ]);
-    const csv = [headers, ...lines]
-      .map(row => row.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `planilla-${periodCode}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    pushToast && pushToast(t('payroll.planillaExportadaACsv', 'Planilla exportada a CSV'), 'success');
+  // La planilla en pantalla, con todas sus columnas y los totales.
+  const bloquesPlanilla = () => [{
+    titulo: t('payroll.payrollDetail', 'Detalle de planilla'), moneda: [4, 5, 6, 7, 8, 9, 10, 11], sinSimbolo: true,
+    cabeceras: [t('common.code', 'Código'), t('payroll.headers.employee', 'Empleado'), t('payroll.headers.position', 'Puesto'), t('payroll.headers.department', 'Departamento'),
+      t('payroll.headers.baseSalary', 'Salario base'), t('payroll.headers.bonIncentive', 'Bon. incentivo'), t('payroll.headers.igssEmployee', 'IGSS emp. (4.83%)'),
+      t('payroll.headers.monthlyIsr', 'ISR mensual'), t('payroll.headers.totalDeductions', 'Total deducc.'), t('payroll.headers.netPay', 'Neto a pagar'),
+      t('payroll.headers.igssEmployer', 'IGSS pat. (10.67%)'), t('payroll.headers.companyCost', 'Costo empresa')],
+    filas: rows.map(({ calc: c, ...r }) => [r.id, r.name, r.pos, r.dept, c.base, c.bon, c.igssE, c.isrM, c.deducc, c.neto, c.igssP, c.totalEmp]),
+    totales: ['', t('ledger.totals', 'TOTALES'), '', '', summary.totalBase, summary.totalBon, summary.totalIgssE, summary.totalIsr,
+      summary.totalIgssE + summary.totalIsr, summary.totalNeto, summary.totalIgssP, summary.totalEmpresa],
+  }];
+
+  // El recibo de un empleado: lo mismo que se ve en pantalla, para exportarlo o imprimirlo.
+  const bloquesRecibo = (emp) => {
+    const c = emp.calc || calcPayroll(emp);
+    const concepto = t('payroll.receipt.concept', 'Concepto');
+    return [
+      { titulo: t('payroll.headers.employee', 'Empleado'), cabeceras: [t('payroll.receipt.field', 'Dato'), t('reports.valor', 'Valor')],
+        filas: [[t('common.name', 'Nombre'), emp.name], [t('common.code', 'Código'), emp.id], [t('payroll.headers.position', 'Puesto'), emp.pos],
+          [t('payroll.headers.department', 'Departamento'), emp.dept], ['DPI', emp.dpi]] },
+      { titulo: t('payroll.receipt.detail', 'Devengado y deducciones'), moneda: [1, 2],
+        cabeceras: [concepto, t('payroll.receipt.earned', 'Devengado'), t('payroll.receipt.deducted', 'Deducciones')],
+        filas: [[t('payroll.headers.baseSalary', 'Salario base'), c.base, null], [t('payroll.incentiveBonus', 'Bonificación incentivo'), c.bon, null],
+          [t('payroll.igssEmployee483', 'IGSS empleado (4.83%)'), null, c.igssE], [t('payroll.headers.monthlyIsr', 'ISR mensual'), null, c.isrM]],
+        totales: [t('common.total', 'Total'), c.base + c.bon, c.deducc] },
+      { titulo: t('reports.resumen', 'Resumen'), moneda: [1], cabeceras: [concepto, t('common.amount', 'Monto')],
+        filas: [[t('payroll.igssEmployer1067', 'IGSS patronal (10.67%)'), c.igssP], [t('payroll.receipt.taxable', 'Renta gravable anual estimada'), c.rentaGraba],
+          [t('payroll.receipt.yearlyIsr', 'ISR anual estimado'), c.isrAnual]],
+        totales: [t('payroll.receipt.net', 'Líquido a pagar'), c.neto] },
+    ];
   };
+  const tituloRecibo = t('payroll.receipt.title', 'Recibo de sueldo');
+  const firmaRecibo = t('payroll.receipt.signature', 'Firma del empleado');
+  const imprimirRecibo = (emp) => printHTML(`${tituloRecibo} ${escapar(emp.name)}`, `
+    <h1>${tituloRecibo} — ${periodLabel}</h1><div class="sub">${escapar(sessionCompany()?.name)}</div>
+    ${tablasHTML(bloquesRecibo(emp))}<p style="margin-top:56px">${firmaRecibo}: _________________________</p>`);
 
   // Desde "Planilla actual" (preview): asegura que el período del mes exista
   // y esté procesado en el backend, y luego abre el reporte IGSS o SAT.
@@ -326,8 +356,8 @@ export default function Payroll({ pushToast }) {
                 <div className="meta">{t('payroll.calculationsNote', 'Todos los cálculos según Decreto 295 (IGSS) y Ley ISR Guatemala')}</div>
               </div>
               <div className="row gap-6">
-                <Button icon="download" size="sm" disabled={rows.length === 0} onClick={exportPlanillaCsv}>Excel
-                </Button>
+                <ExportMenu size="sm" disabled={rows.length === 0} nombre={`planilla-${periodCode}`} titulo={t('payroll.exportTitle', 'Planilla de sueldos')}
+                  subtitulo={periodLabel} bloques={bloquesPlanilla} pushToast={pushToast} />
                 <Button icon="print" size="sm" disabled={rows.length === 0} onClick={printPlanilla}>{t('common.print', 'Imprimir')}
                 </Button>
               </div>
@@ -494,10 +524,9 @@ export default function Payroll({ pushToast }) {
                       <td className="num" style={{ color:'var(--success)', fontWeight:500 }}>{Q(c.neto)}</td>
                       <td className="muted">{e.banco}</td>
                       <td>
-                        <span className={`badge-m3 ${e.status === 'active' ? 'success' : 'warning'}`}>
-                          <span className="dot"/>
+                        <StatusBadge tone={e.status === 'active' ? 'success' : 'warning'}>
                           {e.status === 'active' ? t('common.active', 'Activo') : t('common.inactive', 'Inactivo')}
-                        </span>
+                        </StatusBadge>
                       </td>
                       <td className="mono muted">{e.hired}</td>
                       <td>
@@ -536,7 +565,7 @@ export default function Payroll({ pushToast }) {
                   <td style={{fontWeight:500}}>{p.period}</td>
                   <td className="num">{p.employees}</td>
                   <td className="num" style={{ fontWeight:500 }}>{Q(p.total)}</td>
-                  <td><span className="badge-m3 success"><span className="dot"/>{t('payroll.closed', 'Cerrada')}</span></td>
+                  <td><StatusBadge tone="success">{t('payroll.closed', 'Cerrada')}</StatusBadge></td>
                   <td>
                     <div className="row gap-6">
                       <Button icon="shield" variant="ghost" size="sm" onClick={() => openReport(p.backendId, 'igss')}>IGSS
@@ -648,9 +677,9 @@ export default function Payroll({ pushToast }) {
             <div className="drawer-body">
               {/* Status */}
               <div className="row" style={{marginBottom:16, gap:8}}>
-                <span className={`badge-m3 ${selEmp.status === 'active' ? 'success' : 'warning'}`}>
-                  <span className="dot"/>{selEmp.status === 'active' ? t('common.active', 'Activo') : t('common.inactive', 'Inactivo')}
-                </span>
+                <StatusBadge tone={selEmp.status === 'active' ? 'success' : 'warning'}>
+                  {selEmp.status === 'active' ? t('common.active', 'Activo') : t('common.inactive', 'Inactivo')}
+                </StatusBadge>
                 <span className="badge-m3">{selEmp.dept}</span>
               </div>
 
@@ -808,8 +837,9 @@ export default function Payroll({ pushToast }) {
           <div style={{display:'flex', gap:20, alignItems:'flex-start'}} onClick={e => e.stopPropagation()}>
             <ReciboSueldo emp={showRecibo} period={periodName}/>
             <div style={{display:'flex', flexDirection:'column', gap:8, paddingTop:16}}>
-              <Button icon="print" variant="tonal">{t('common.print', 'Imprimir')}</Button>
-              <Button icon="download">PDF</Button>
+              <Button icon="print" variant="tonal" onClick={() => imprimirRecibo(showRecibo)}>{t('common.print', 'Imprimir')}</Button>
+              <ExportMenu nombre={`recibo-${showRecibo.id}-${periodCode}`} titulo={tituloRecibo} subtitulo={periodLabel} firma={firmaRecibo}
+                bloques={() => bloquesRecibo(showRecibo)} pushToast={pushToast} />
               <Button icon="x" variant="ghost" onClick={() => setShowRecibo(null)}>{t('common.close', 'Cerrar')}</Button>
             </div>
           </div>
@@ -1050,9 +1080,8 @@ function ReciboSueldo({ emp, period }) {
       boxShadow:'0 10px 40px rgba(0,0,0,0.18)',
     }}>
       <div style={{textAlign:'center', marginBottom:14}}>
-        <div style={{fontWeight: 500, fontSize:14, letterSpacing:'0.06em'}}>Stackline · TIENDA</div>
+        <div style={{fontWeight: 500, fontSize:14, letterSpacing:'0.06em'}}>{sessionCompany()?.name}</div>
         <div style={{fontSize: 11, color:'#555', marginTop:2, lineHeight:1.5}}>
-          NIT 8745619-2 · Guatemala<br/>
           RECIBO DE SUELDO
         </div>
       </div>

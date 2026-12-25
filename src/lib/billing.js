@@ -1,5 +1,6 @@
 // Facturación unificada (ventas + FEL): formas de los datos y cálculos, sin
 // React, para probarlos solos.
+import { estadoDe } from './estados.js';
 import { fechaISO, hoyISO } from './fechas.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -156,20 +157,26 @@ export function libroDeVentas(felDocs = [], mes = null) {
 export const mesesConDte = (felDocs = []) =>
   [...new Set(felDocs.map((d) => diaDte(d).slice(0, 7)).filter(Boolean))].sort().reverse();
 
-/** El libro en CSV (separado por comas, UTF-8 con BOM para que Excel respete las tildes). */
-export function libroCsv(docs) {
-  const cel = (v) => {
-    const s = String(v ?? '');
-    return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
+/** El estado FEL de una venta en texto, como lo dice su flag (FelFlag.jsx). */
+export function textoFel(row, t) {
+  if (row.felState === 'certified') return 'FEL';
+  if (row.felState === 'annulled') return t('billing.fel.annulled', 'FEL anulado');
+  if (row.felState === 'other') return estadoDe('dte', row.fel?.status, t).label;
+  return t('billing.fel.none', 'Sin FEL');
+}
+
+/** El libro como tabla para exportar (ver lib/exportar.js). */
+export function bloqueLibro(docs, t) {
   // Sin el «|| 0» final, un -0 saldría como «-0.00».
-  const num = (n) => (Number(n || 0) || 0).toFixed(2);
-  const filas = [['No.', 'Fecha', 'Tipo', 'Serie', 'Número', 'UUID', 'NIT receptor', 'Receptor', 'Afecto', 'Exento', 'IVA', 'Total']];
-  docs.forEach((d, i) => filas.push([
-    i + 1, diaDte(d), d.dteType || 'FACT', d.series || '', d.number || '', d.uuid || '',
-    d.receptorNit || 'CF', d.receptorName || '', num(d.taxableAmount), num(d.exemptAmount), num(d.tax), num(d.total),
-  ]));
-  const tot = (k) => num(docs.reduce((a, d) => a + Number(d[k] || 0), 0));
-  filas.push(['', '', '', '', '', '', '', 'TOTALES', tot('taxableAmount'), tot('exemptAmount'), tot('tax'), tot('total')]);
-  return '﻿' + filas.map((f) => f.map(cel).join(',')).join('\n');
+  const num = (v) => Number(v || 0) || 0;
+  const total = (k) => num(docs.reduce((a, d) => a + num(d[k]), 0));
+  return {
+    titulo: t('billing.tabs.book', 'Libro de ventas'), moneda: [8, 9, 10, 11], sinSimbolo: true,
+    cabeceras: ['No.', t('common.date', 'Fecha'), t('common.type', 'Tipo'), t('billing.book.series', 'Serie'), t('billing.book.number', 'Número'), 'UUID',
+      t('billing.book.nit', 'NIT receptor'), t('billing.receptor', 'Receptor'), t('billing.book.taxable', 'Afecto'), t('billing.book.exempt', 'Exento'),
+      t('common.iva', 'IVA'), t('common.total', 'Total')],
+    filas: docs.map((d, i) => [i + 1, diaDte(d), d.dteType || 'FACT', d.series || '', d.number || '', d.uuid || '',
+      d.receptorNit || 'CF', d.receptorName || '', num(d.taxableAmount), num(d.exemptAmount), num(d.tax), num(d.total)]),
+    totales: ['', '', '', '', '', '', '', t('ledger.totals', 'TOTALES'), total('taxableAmount'), total('exemptAmount'), total('tax'), total('total')],
+  };
 }

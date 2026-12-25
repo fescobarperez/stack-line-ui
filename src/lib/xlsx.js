@@ -92,7 +92,15 @@ function columna(i) {
   return s;
 }
 
-const NORMAL = 0, NEGRITA = 1, MONEDA = 2;
+const NORMAL = 0, NEGRITA = 1, MONEDA = 2, MONEDA_NEGRITA = 3;
+
+/** Ancho de cada columna según lo que lleva, entre 10 y 50 letras. Con las primeras 500 filas basta. */
+function anchosDe(bloque) {
+  const muestra = [bloque.cabeceras, bloque.totales, ...(bloque.filas || []).slice(0, 500)].filter(Boolean);
+  const largo = (v) => (typeof v === 'number' ? v.toFixed(2).length + 2 : String(v ?? '').length);
+  return (bloque.cabeceras || bloque.filas?.[0] || [])
+    .map((_, i) => Math.min(50, Math.max(10, ...muestra.map((f) => largo(f[i]))) + 2));
+}
 
 function celdaXml(valor, fila, col, estilo) {
   const ref = `${columna(col)}${fila}`;
@@ -104,9 +112,13 @@ function celdaXml(valor, fila, col, estilo) {
   return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${esc(valor)}</t></is></c>`;
 }
 
+/** En una tabla de «indicador / valor», la fila que se llama «Costo de ventas (Q)» es un importe aunque no traiga centavos. */
+export const esFilaDeImporte = (fila) => typeof fila[0] === 'string' && fila[0].endsWith('(Q)');
+
 /**
  * Una hoja a partir de un bloque.
- * @param {{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[]}} bloque
+ * @param {{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array}} bloque
+ *   `totales` es la última fila, en negrita
  */
 function hojaXml(bloque) {
   const moneda = new Set(bloque.moneda || []);
@@ -117,19 +129,22 @@ function hojaXml(bloque) {
     n += 1;
     filas.push(`<row r="${n}">${bloque.cabeceras.map((h, i) => celdaXml(h, n, i, NEGRITA)).join('')}</row>`);
   }
-  for (const fila of bloque.filas || []) {
+  const agregar = (fila, normal, importe) => {
     n += 1;
+    const deImporte = esFilaDeImporte(fila);
     filas.push(`<row r="${n}">${fila.map((v, i) => {
       // Formato de moneda en las columnas declaradas y, ademas, en cualquier
       // numero con decimales: en un bloque de "indicador / valor" conviven un
       // importe y un conteo, y solo el importe debe llevar los dos decimales.
-      const esMoneda = typeof v === 'number' && (moneda.has(i) || !Number.isInteger(v));
-      return celdaXml(v, n, i, esMoneda ? MONEDA : NORMAL);
+      const esMoneda = typeof v === 'number' && (deImporte || moneda.has(i) || !Number.isInteger(v));
+      return celdaXml(v, n, i, esMoneda ? importe : normal);
     }).join('')}</row>`);
-  }
+  };
+  for (const fila of bloque.filas || []) agregar(fila, NORMAL, MONEDA);
+  if (bloque.totales) agregar(bloque.totales, NEGRITA, MONEDA_NEGRITA);
 
-  const anchos = (bloque.cabeceras || bloque.filas?.[0] || [])
-    .map((_, i) => `<col min="${i + 1}" max="${i + 1}" width="18" customWidth="1"/>`).join('');
+  const anchos = anchosDe(bloque)
+    .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
 
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
@@ -145,10 +160,11 @@ const ESTILOS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<fill><patternFill patternType="gray125"/></fill></fills>'
   + '<borders count="1"><border/></borders>'
   + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-  + '<cellXfs count="3">'
+  + '<cellXfs count="4">'
   + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
   + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
   + '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+  + '<xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>'
   + '</cellXfs>'
   // Sin <cellStyles> Excel considera el libro incompleto y ofrece repararlo.
   + '<cellStyles count=\'1\'><cellStyle name=\'Normal\' xfId=\'0\' builtinId=\'0\'/></cellStyles>'
@@ -171,7 +187,7 @@ function nombreHoja(titulo, usados) {
  * Arma y descarga un .xlsx con una pestaña por bloque.
  *
  * @param {string} nombre  nombre del archivo, sin extensión
- * @param {Array<{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[]}>} bloques
+ * @param {Array<{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array}>} bloques
  * @returns {number} cuántas filas de datos se escribieron
  */
 export function descargaXlsx(nombre, bloques) {

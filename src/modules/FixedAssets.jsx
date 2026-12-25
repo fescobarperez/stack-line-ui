@@ -7,8 +7,10 @@ import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useAssets } from '../hooks/useOperations.js';
 import { useAccounts } from '../hooks/useAccounting.js';
 import { estaSuspendida } from '../lib/accountTree.js';
@@ -145,7 +147,7 @@ export default function FixedAssets({ pushToast }) {
         </div>
       );
     } },
-    { key: 'status', header: t('common.status', 'Estado'), sortable: true, card: 'badge', render: (a) => <span className={`badge-m3 ${a.status === 'active' ? 'success' : a.status === 'baja' ? 'error' : 'warning'}`}>{STATUS_LABELS[a.status]}</span> },
+    { key: 'status', header: t('common.status', 'Estado'), sortable: true, card: 'badge', render: (a) => <StatusBadge tone={a.status === 'active' ? 'success' : a.status === 'baja' ? 'error' : 'warning'}>{STATUS_LABELS[a.status]}</StatusBadge> },
   ];
 
   const summary = useMemo(() => ({
@@ -162,6 +164,17 @@ export default function FixedAssets({ pushToast }) {
       libros:activeAssets.filter(a => a.cat === c.id).reduce((s,a) => s + a.depr.valorLibros, 0),
     })).filter(c => c.count > 0),
   }), [assets]);
+
+  const periodoDepr = `${CUR_YEAR}-${String(CUR_MONTH).padStart(2, '0')}`;
+  const bloquesDepr = () => [{
+    titulo: t('fixedassets.tabs.depreciation', 'Depreciación del período'), moneda: [3, 5, 6, 7, 8],
+    cabeceras: [t('common.code', 'Código'), t('fixedassets.asset', 'Activo'), t('common.category', 'Categoría'), t('fixedassets.historicalCostShort', 'Costo histórico'),
+      `${t('fixedassets.annualRate', 'Tasa anual')} %`, t('fixedassets.annualDepr', 'Dep. anual'), t('fixedassets.monthlyDeprShort', 'Dep. mensual'),
+      t('fixedassets.accDeprShort', 'Dep. acumulada'), t('fixedassets.bookValue', 'Valor en libros')],
+    filas: activeAssets.map(a => [a.id, a.name, CAT_MAP[a.cat]?.name ?? a.cat, a.purchase, Math.round(a.depr.rate * 10000) / 100,
+      a.depr.deprAnual, a.depr.deprMensual, a.depr.deprAcum, a.depr.valorLibros]),
+    totales: ['', t('fixedassets.totals', 'TOTALES'), '', summary.totalCosto, null, summary.totalAnual, summary.totalMensual, summary.totalAcum, summary.totalLibros],
+  }];
 
   const setNew = (k, v) => setNewForm(f => ({ ...f, [k]: v }));
 
@@ -326,7 +339,9 @@ export default function FixedAssets({ pushToast }) {
               </div>
               <div className="row gap-6">
                 <Button icon="receipt" size="sm">{t('fixedassets.registerEntry', 'Registrar partida')}</Button>
-                <Button icon="download" size="sm">Excel</Button>
+                <ExportMenu size="sm" nombre={`depreciacion-${periodoDepr}`} titulo={t('exportar.depreciacion', 'Depreciación de activos fijos')}
+                  subtitulo={`${t('ledger.period', 'Período')}: ${periodoDepr} · ${t('fixedassets.straightLineMethod', 'Línea recta · Método aceptado SAT Decreto 26-92')}`}
+                  bloques={bloquesDepr} pushToast={pushToast} />
               </div>
             </div>
             <div className="tbl-wrap">
@@ -563,9 +578,9 @@ export default function FixedAssets({ pushToast }) {
             </div>
             <div className="drawer-body">
               <div className="row" style={{marginBottom:16, gap:8}}>
-                <span className={`badge-m3 ${STATUS_PILL[selAsset.status]}`}>
-                  <span className="dot"/>{STATUS_LABELS[selAsset.status]}
-                </span>
+                <StatusBadge tone={STATUS_PILL[selAsset.status]}>
+                  {STATUS_LABELS[selAsset.status]}
+                </StatusBadge>
                 <span className="badge-m3">{selAsset.branch}</span>
               </div>
 

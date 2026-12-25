@@ -6,15 +6,16 @@ import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Switch from '../components/Switch.jsx';
 import Icon from '../components/Icon.jsx';
-import Button from '../components/Button.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { usePeriods, useLedgerTrialBalance, useAccountLedger } from '../hooks/useAccounting.js';
 import { useTranslation } from 'react-i18next';
+import { hoyISO } from '../lib/fechas.js';
 
 const Q = (v) => `Q ${Math.abs(Number(v) || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const ZERO_TOTALS = { openingDebit: 0, openingCredit: 0, periodDebit: 0, periodCredit: 0, closingDebit: 0, closingCredit: 0 };
 
-export default function Ledger() {
+export default function Ledger({ pushToast }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState('trial');
   const [showZero, setShowZero] = useState(false);
@@ -45,6 +46,31 @@ export default function Ledger() {
   const accountsWithMovs = rows.filter((r) => r.periodDebit > 0 || r.periodCredit > 0).length;
   const diff = Math.abs((totals.closingDebit || 0) - (totals.closingCredit || 0));
 
+  const nombrePeriodo = period?.name || t('financials.allPeriodsShort', 'Todos');
+  // Lo de la pestaña abierta. Una celda en cero va vacía, como el guion de la pantalla.
+  const monto = (v) => (Math.abs(Number(v) || 0) > 0.005 ? Math.abs(Number(v)) : null);
+  const lado = (v) => (Number(v || 0) >= 0 ? t('ledger.db', 'Db') : 'Cr');
+  const balance = () => [{
+    titulo: t('ledger.tabs.trial', 'Balance de Comprobación'), moneda: [2, 3, 4, 5, 6, 7],
+    cabeceras: [t('common.code', 'Código'), t('ledger.account', 'Cuenta'), t('ledger.openDb', 'Saldo Ini. Db'), t('ledger.openCr', 'Saldo Ini. Cr'),
+      t('ledger.movDb', 'Movim. Db'), t('ledger.movCr', 'Movim. Cr'), t('ledger.finalDb', 'Saldo Final Db'), t('ledger.finalCr', 'Saldo Final Cr')],
+    filas: visibleRows.map((r) => [r.code, r.name, ...[r.openingDebit, r.openingCredit, r.periodDebit, r.periodCredit, r.closingDebit, r.closingCredit].map(monto)]),
+    totales: ['', t('ledger.totals', 'TOTALES'), ...[totals.openingDebit, totals.openingCredit, totals.periodDebit, totals.periodCredit, totals.closingDebit, totals.closingCredit].map(Number)],
+  }];
+  const mayor = () => (!acc ? [] : [{
+    titulo: `${acc.code} — ${acc.name}`, moneda: [3, 4, 5],
+    cabeceras: [t('common.date', 'Fecha'), t('common.reference', 'Referencia'), t('common.description', 'Descripción'),
+      t('ledger.debitCol', 'Débito'), t('ledger.creditCol', 'Crédito'), t('ledger.balance', 'Saldo'), `${t('ledger.db', 'Db')} / Cr`],
+    filas: [
+      ['', '', t('ledger.openingBalance', 'Saldo inicial'), null, null, Math.abs(Number(acc.openingBalance || 0)), lado(acc.openingBalance)],
+      ...(acc.movements ?? []).map((m) => [m.date, m.reference || '', m.description, monto(m.debit), monto(m.credit), Math.abs(Number(m.balance || 0)), lado(m.balance)]),
+    ],
+    totales: ['', '', t('ledger.closingBalance', 'Saldo final'),
+      (acc.movements ?? []).reduce((s, m) => s + Number(m.debit || 0), 0), (acc.movements ?? []).reduce((s, m) => s + Number(m.credit || 0), 0),
+      Math.abs(Number(acc.closingBalance || 0)), lado(acc.closingBalance)],
+  }]);
+  const enBalance = tab === 'trial';
+
   return (
     <div className="page">
       <div className="page-head">
@@ -61,7 +87,10 @@ export default function Ledger() {
             placeholder={t('financials.allPeriods', 'Todos los períodos')}
             emptyText={t('accounting.noPeriods', 'Sin períodos')}
             aria-label={t('accounting.period', 'Período')} />
-          <Button icon="download">{t('common.export', 'Exportar')}</Button>
+          <ExportMenu nombre={`${enBalance ? 'balance-de-comprobacion' : `mayor-${acc?.code ?? ''}`}-${nombrePeriodo}-${hoyISO()}`}
+            titulo={enBalance ? t('ledger.tabs.trial', 'Balance de Comprobación') : t('ledger.tabs.ledger', 'Mayor General')}
+            subtitulo={`${t('ledger.period', 'Período')}: ${nombrePeriodo}`}
+            bloques={enBalance ? balance : mayor} pushToast={pushToast} />
         </div>
       </div>
 

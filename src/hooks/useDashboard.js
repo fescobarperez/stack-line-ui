@@ -4,10 +4,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { getDashboard } from '../api/dashboard.js';
 import { felDeTicket } from '../lib/billing.js';
 import { porcentajes } from '../lib/indicadores.js';
+import { porMetodoDePago } from '../lib/pagos.js';
 
 const EMPTY = {
   kpis: { salesToday: 0, ticketsToday: 0, avgTicket: 0, lowStockCount: 0 },
-  salesTrend: [], salesByCat: [], topProducts: [], branchSales: [], lowStock: [], recentTickets: [],
+  salesTrend: [], salesByCat: [], topProducts: [], branchSales: [], paymentSales: [], lowStock: [], recentTickets: [],
 };
 
 // Normaliza la respuesta del backend a la forma de los componentes.
@@ -20,6 +21,7 @@ function fromApi(d) {
     salesByCat: cats.map((c, i) => ({ cat: c.category, total: Number(c.total || 0), pct: catPct[i] })),
     topProducts: (d.topProducts ?? []).map((p) => ({ sku: p.sku, name: p.name, qty: Number(p.quantity || 0), total: Number(p.total || 0), trend: '' })),
     branchSales: (d.branchSales ?? []).map((b) => ({ id: b.branchId, name: b.name, addr: '', sales: Number(b.total || 0), status: 'active' })),
+    paymentSales: porMetodoDePago(d.paymentSales),
     lowStock: (d.lowStock ?? []).map((p) => ({ sku: p.sku, name: p.name, stock: Number(p.stock || 0), min: Number(p.minStock || 0) })),
     recentTickets: (d.recentTickets ?? []).map((t) => ({ id: t.docNumber, date: t.saleDate, branch: t.branch, pay: t.paymentMethod, total: Number(t.total || 0), fel: felDeTicket(t.felStatus) })),
   };

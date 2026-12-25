@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  certificadosEl, diaDte, estadoFel, felDeTicket, filtrarVentas, indicadores, libroCsv, libroDeVentas, mesesConDte, unirVentasYFel,
+  certificadosEl, diaDte, estadoFel, felDeTicket, filtrarVentas, indicadores, bloqueLibro, libroDeVentas, mesesConDte, unirVentasYFel,
 } from './billing.js';
 
 const SALES = [
@@ -76,18 +76,18 @@ describe('facturación unificada', () => {
     expect(libroDeVentas(docs, '2026-11').map((d) => d.id)).toEqual([1]);
     expect(libroDeVentas(docs, '2026-12').map((d) => d.id)).toEqual([2]);
     expect(mesesConDte(docs)).toEqual(['2026-12', '2026-11']);
-    expect(libroCsv(libroDeVentas(docs, '2026-11'))).toContain('1,2026-11-30,FACT');
+    expect(bloqueLibro(libroDeVentas(docs, '2026-11'), (_k, d) => d).filas[0].slice(0, 3)).toEqual([1, '2026-11-30', 'FACT']);
     expect(certificadosEl(docs, '2026-11-30')).toBe(1);
     expect(certificadosEl(docs, '2026-12-01')).toBe(1);
     expect(diaDte(docs[2])).toBe('');
   });
 
-  it('el CSV del libro trae encabezado, filas y totales', () => {
-    const csv = libroCsv(libroDeVentas(FEL, '2026-11'));
-    const lineas = csv.replace('﻿', '').split('\n');
-    expect(lineas[0]).toContain('UUID');
-    expect(lineas).toHaveLength(4);
-    expect(lineas[3]).toContain('TOTALES');
+  it('el libro exportado trae encabezado, filas y totales', () => {
+    const { cabeceras, filas, totales } = bloqueLibro(libroDeVentas(FEL, '2026-11'), (_k, d) => d);
+    expect(cabeceras).toContain('UUID');
+    expect(filas).toHaveLength(2);
+    for (const f of [...filas, totales]) expect(f).toHaveLength(cabeceras.length);
+    expect(totales).toContain('TOTALES');
   });
 });
 
@@ -111,12 +111,12 @@ describe('felDeTicket', () => {
     expect(indicadores(conNota)).toMatchObject({ facturado: 112, iva: 12, vigentes: 2, notas: 1, documentos: 3, total: 4 });
   });
 
-  it('el libro de ventas resta las notas de crédito, también en el CSV', () => {
+  it('el libro de ventas resta las notas de crédito, también al exportarlo', () => {
     const nota = { id: 12, status: 'autorizado', dteType: 'NCRE', series: 'A', number: '112', taxableAmount: 50, exemptAmount: 0, tax: 6, total: 56, issuedAt: '2026-11-29T10:00:00Z' };
     const libro = libroDeVentas([FEL[0], nota], '2026-11');
     expect(libro.map((d) => d.total)).toEqual([112, -56]);
-    const csv = libroCsv(libro).split('\n');
-    expect(csv[2]).toContain('-50.00,0.00,-6.00,-56.00');
-    expect(csv[3]).toContain('TOTALES,50.00,0.00,6.00,56.00');
+    const { filas, totales } = bloqueLibro(libro, (_k, d) => d);
+    expect(filas[1].slice(8)).toEqual([-50, 0, -6, -56]);
+    expect(totales.slice(7)).toEqual(['TOTALES', 50, 0, 6, 56]);
   });
 });

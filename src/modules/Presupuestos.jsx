@@ -6,7 +6,9 @@ import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useBudget } from '../hooks/useBudget.js';
 import { useAccounts } from '../hooks/useAccounting.js';
 import { sessionUser } from '../api/auth.js';
@@ -14,6 +16,7 @@ import { createBudget, addBudgetLine, updateBudgetLine, deleteBudgetLine } from 
 import { pctTexto, sobre } from '../lib/margen.js';
 import { hasPerm } from '../lib/patients.js';
 import { nombreDept as departamento } from '../lib/presupuestos.js';
+import { hoyISO } from '../lib/fechas.js';
 import i18n from 'i18next';
 import { mesesCortos, nombreMesCorto } from '../i18n/meses.js';
 
@@ -159,28 +162,71 @@ export default function Presupuestos({ pushToast }) {
 
   const dptSelec = DPTOS.find(d => d.id === deptFiltro) ?? DPTOS[0] ?? { id: '', nombre: '', esIngreso: false, lineas: [] };
 
+  // ── Exportar: la pestaña abierta ─────────────────────────────────────────
+  const PESTANAS = [
+    { id:'resumen',     label: t('presupuestos.tabSummary', 'Resumen ejecutivo') },
+    { id:'detalle',     label: t('presupuestos.tabDetail', 'Detalle por departamento') },
+    { id:'comparativo', label: t('presupuestos.tabComparison', 'Comparativo mensual') },
+    { id:'periodos',    label: t('presupuestos.tabPeriods', 'Períodos') },
+  ];
+  const nombreVista = { ppto: t('presupuestos.viewBudget', 'Presupuesto'), real: t('presupuestos.realExecuted', 'Real ejecutado'),
+    var: t('presupuestos.variationFormula', 'Variación (real − ppto)') }[vista];
+  const porciento = (n) => Math.round(n * 10) / 10;
+  // El real y la variación de un mes que no ha llegado van vacíos, no en cero.
+  const mesesDe = (l) => l.ppto.map((ppto, m) => (vista === 'ppto' ? ppto : m > MES_ACT ? null : vista === 'real' ? l.real[m] : l.real[m] - ppto));
+  const conTotal = (meses) => [...meses, meses.reduce((s, v) => s + (v ?? 0), 0)];
+  const sumaMeses = (k) => monthly.reduce((s, r) => s + (r[k] ?? 0), 0);
+  const resta = (a, b) => (a == null ? null : a - b);
+  const bloques = () => ({
+    resumen: () => ({
+      titulo: `${t('presupuestos.byDeptYTD', 'Por departamento — YTD')} ${t('presupuestos.ene2', 'ene–')}${nombreMesCorto(MES_ACT)}`, moneda: [1, 2, 3],
+      cabeceras: [t('presupuestos.department', 'Departamento'), t('presupuestos.budgetYTD', 'Presupuesto YTD'), t('presupuestos.realYTD', 'Real YTD'),
+        t('presupuestos.variation', 'Variación'), t('presupuestos.execution', '% Ejec.')],
+      filas: DPTOS.map(d => [nombreDept(d.nombre), stats[d.id].pptoYTD, stats[d.id].realYTD, stats[d.id].varMonto, porciento(stats[d.id].pctEjec)]),
+      totales: [t('presupuestos.operatingProfit', 'Utilidad operativa'), utilPptoYTD, utilRealYTD, utilRealYTD - utilPptoYTD,
+        utilPptoYTD > 0 ? porciento((utilRealYTD / utilPptoYTD) * 100) : null],
+    }),
+    detalle: () => ({
+      titulo: `${nombreDept(dptSelec.nombre)} — ${nombreVista}`, moneda: Array.from({ length: 13 }, (_, i) => i + 2), sinSimbolo: true,
+      cabeceras: [t('ledger.account', 'Cuenta'), t('presupuestos.budgetLine', 'Línea presupuestaria'), ...mesesCortos(), t('common.total', 'Total')],
+      filas: dptSelec.lineas.map(l => [l.cuenta, l.nombre, ...conTotal(mesesDe(l))]),
+      totales: ['', `${t('presupuestos.total', 'Total')} ${nombreDept(dptSelec.nombre)}`, ...conTotal(mesesCortos().map((_, m) => (vista !== 'ppto' && m > MES_ACT ? null
+        : dptSelec.lineas.reduce((s, l) => s + mesesDe(l)[m], 0))))],
+    }),
+    comparativo: () => ({
+      titulo: t('presupuestos.comparisonTitle', 'Ingresos · Gastos · Utilidad — mes a mes'), moneda: [1, 2, 3, 4, 5, 6, 7, 8, 9], sinSimbolo: true,
+      cabeceras: [t('presupuestos.month', 'Mes'), t('presupuestos.revBudget', 'Ing. Ppto'), t('presupuestos.revReal', 'Ing. Real'), t('presupuestos.revVar', 'Var. ing.'),
+        t('presupuestos.expBudget', 'Gasto Ppto'), t('presupuestos.expReal', 'Gasto Real'), t('presupuestos.expVar', 'Var. gasto'),
+        t('presupuestos.profitBudget', 'Util. Ppto'), t('presupuestos.profitReal', 'Util. Real'), t('presupuestos.profitVar', 'Var. util.')],
+      filas: monthly.map(r => [r.mes, r.ingPpto, r.ingReal, resta(r.ingReal, r.ingPpto), r.gastPpto, r.gastReal, resta(r.gastReal, r.gastPpto),
+        r.utilPpto, r.utilReal, resta(r.utilReal, r.utilPpto)]),
+      totales: [t('common.total', 'Total'), sumaMeses('ingPpto'), sumaMeses('ingReal'), null, sumaMeses('gastPpto'), sumaMeses('gastReal'), null,
+        sumaMeses('utilPpto'), sumaMeses('utilReal'), null],
+    }),
+    periodos: () => ({
+      titulo: t('presupuestos.budgetPeriods', 'Períodos presupuestarios'), moneda: [2],
+      cabeceras: [t('presupuestos.fiscalYearCol', 'Año fiscal'), t('common.status', 'Estado'), t('presupuestos.totalBudgeted', 'Total presupuestado'), t('presupuestos.executionPct', '% Ejecución')],
+      filas: PERIODOS.map(p => [String(p.año), p.estado === 'vigente' ? t('presupuestos.active', 'Vigente') : t('presupuestos.closed', 'Cerrado'), p.pptoTotal, porciento(p.ejec)]),
+    }),
+  }[tab]());
+
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="page-title">{t('presupuestos.title', 'Presupuestos')} {AÑO_ACT} {cerrado && <span className="badge-m3">{t('presupuestos.closed', '✓ Cerrado')}</span>}</div>
+          <div className="page-title">{t('presupuestos.title', 'Presupuestos')} {AÑO_ACT} {cerrado && <StatusBadge>{t('presupuestos.closed', 'Cerrado')}</StatusBadge>}</div>
           <div className="muted" style={{fontSize:12}}>{t('presupuestos.fiscalYear', 'Año fiscal ene–dic · Ejecutado hasta')} {nombreMesCorto(MES_ACT)}</div>
         </div>
         <div className="row gap-8">
-          <Button icon="download" onClick={() => pushToast?.(t('presupuestos.exportandoAExcel', 'Exportando a Excel…'), '')}>{t('common.export', 'Exportar')}
-          </Button>
+          <ExportMenu nombre={`presupuesto-${budgetYear ?? AÑO_ACT}-${tab}-${hoyISO()}`} titulo={`${t('presupuestos.title', 'Presupuestos')} ${budgetYear ?? AÑO_ACT}`}
+            subtitulo={PESTANAS.find((p) => p.id === tab)?.label} bloques={() => [bloques()]} pushToast={pushToast} />
           <Button icon="plus" variant="accent" disabled={cerrado} onClick={() => setDialogo({ linea: null })}>{t('presupuestos.newLine', 'Nueva línea')}
           </Button>
         </div>
       </div>
 
       <div className="tabs" style={{marginBottom:20}}>
-        {[
-          { id:'resumen',     label: t('presupuestos.tabSummary', 'Resumen ejecutivo') },
-          { id:'detalle',     label: t('presupuestos.tabDetail', 'Detalle por departamento') },
-          { id:'comparativo', label: t('presupuestos.tabComparison', 'Comparativo mensual') },
-          { id:'periodos',    label: t('presupuestos.tabPeriods', 'Períodos') },
-        ].map(tab_ => (
+        {PESTANAS.map(tab_ => (
           <button key={tab_.id} className={`tab ${tab === tab_.id ? 'active' : ''}`} onClick={() => setTab(tab_.id)}>
             {tab_.label}
           </button>
@@ -284,26 +330,32 @@ export default function Presupuestos({ pushToast }) {
       {/* ── DETALLE ──────────────────────────────────────────────────────── */}
       {tab === 'detalle' && (
         <div>
-          <div style={{display:'flex', gap:8, marginBottom:16, flexWrap:'wrap', alignItems:'center'}}>
-            <div style={{display:'flex', gap:6, flex:1, flexWrap:'wrap'}}>
-              {DPTOS.map(d => (
-                <Button size="sm" variant={deptFiltro === d.id ? 'accent' : 'outlined'} key={d.id} onClick={() => setDeptFiltro(d.id)}>{nombreDept(d.nombre)}</Button>
-              ))}
-            </div>
-            <div style={{display:'flex', gap:4}}>
+          <div className="ppto-filtros">
+            {DPTOS.length > 0 && (
+              <div className="slide-seg" role="group" aria-label={t('presupuestos.department', 'Departamento')}>
+                {DPTOS.map((d) => (
+                  <button key={d.id} type="button" aria-pressed={dptSelec.id === d.id}
+                    className={`chip${dptSelec.id === d.id ? ' active' : ''}`} onClick={() => setDeptFiltro(d.id)}>{nombreDept(d.nombre)}</button>
+                ))}
+                <SlideIndicator />
+              </div>
+            )}
+            <div className="slide-seg" role="group" aria-label={t('presupuestos.view', 'Vista')}>
               {[
-                {v:'ppto', l: t('presupuestos.viewBudget', 'Presupuesto')},
-                {v:'real', l: t('presupuestos.viewReal', 'Real')},
-                {v:'var',  l: t('presupuestos.viewVariation', 'Variación')},
-              ].map(o => (
-                <Button size="sm" variant={vista===o.v ? 'accent':'outlined'} key={o.v} onClick={() => setVista(o.v)}>{o.l}</Button>
+                { v: 'ppto', l: t('presupuestos.viewBudget', 'Presupuesto') },
+                { v: 'real', l: t('presupuestos.viewReal', 'Real') },
+                { v: 'var', l: t('presupuestos.viewVariation', 'Variación') },
+              ].map((o) => (
+                <button key={o.v} type="button" aria-pressed={vista === o.v}
+                  className={`chip${vista === o.v ? ' active' : ''}`} onClick={() => setVista(o.v)}>{o.l}</button>
               ))}
+              <SlideIndicator />
             </div>
           </div>
 
           <div className="card" style={{padding:0, overflowX:'auto'}}>
             <div style={{padding:'12px 16px', borderBottom:'1px solid var(--border)', fontWeight: 500, fontSize: 14}}>
-              {nombreDept(dptSelec.nombre)} — {vista==='ppto' ? t('presupuestos.viewBudget', 'Presupuesto') : vista==='real' ? t('presupuestos.realExecuted', 'Real ejecutado') : t('presupuestos.variationFormula', 'Variación (real − ppto)')}
+              {nombreDept(dptSelec.nombre)} — {nombreVista}
             </div>
             <table className="mtable tbl-stack" style={{minWidth:900}}>
               <thead>
@@ -505,9 +557,9 @@ export default function Presupuestos({ pushToast }) {
                 <tr key={p.año}>
                   <td style={{ fontWeight:500 }}>{p.año}</td>
                   <td>
-                    <span className={`badge-m3 ${p.estado==='vigente'?'success':''}`}>
-                      {p.estado==='vigente' ? t('presupuestos.active', '● Vigente') : t('presupuestos.closed', '✓ Cerrado')}
-                    </span>
+                    <StatusBadge tone={p.estado==='vigente'?'success' : undefined}>
+                      {p.estado==='vigente' ? t('presupuestos.active', 'Vigente') : t('presupuestos.closed', 'Cerrado')}
+                    </StatusBadge>
                   </td>
                   <td className="num">{Qs(p.pptoTotal)}</td>
                   <td className="num" style={{ fontWeight:500, color: p.ejec>100?'var(--danger)':'var(--success)' }}>
