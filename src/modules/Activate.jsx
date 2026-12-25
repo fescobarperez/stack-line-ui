@@ -1,6 +1,6 @@
-// Activar cuenta: el administrador invitado abre el enlace de la consola de
-// Stackline, ve a qué empresa entra y define su contraseña. Después va al
-// login con el código y el correo ya escritos.
+// Definir la contraseña con un enlace: el de activación (el administrador
+// invitado desde la consola de Stackline) o el de recuperación. Muestra a qué
+// empresa entra y después va al login con el código y el correo ya escritos.
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -20,9 +20,11 @@ export default function Activate() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!token) { setFatal(t('activate.invalid', 'El enlace ya no es válido. Pide uno nuevo al administrador de Stackline.')); return; }
+    if (!token) { setFatal(t('activate.incomplete', 'El enlace está incompleto. Ábrelo tal como lo recibiste.')); return; }
     getActivation(token).then(setInfo).catch((e) => setFatal(e.message));
   }, [token, t]);
+
+  const reset = info?.kind === 'reset';
 
   const enviar = async (e) => {
     e.preventDefault();
@@ -34,7 +36,7 @@ export default function Activate() {
     setBusy(true);
     try {
       const r = await activateAccount(token, pass);
-      navigate('/login', { replace: true, state: { companyCode: r.companyCode, email: r.email, activated: true } });
+      navigate('/login', { replace: true, state: { companyCode: r.companyCode, email: r.email, [reset ? 'passwordChanged' : 'activated']: true } });
     } catch (err) {
       if (err.status === 410) setFatal(err.message);
       else setErrors({ form: err.message });
@@ -56,9 +58,11 @@ export default function Activate() {
           {fatal && (
             <>
               <div className="login-card-head">
-                <h1 className="login-title">{t('activate.title', 'Activa tu cuenta')}</h1>
+                <h1 className="login-title">{t('activate.fatalTitle', 'No se puede usar este enlace')}</h1>
               </div>
-              <div className="login-alert" role="alert">{fatal}</div>
+              <div className="login-result">
+                <div className="login-alert" role="alert">{fatal}</div>
+              </div>
               <button type="button" className="login-submit" onClick={() => navigate('/login', { replace: true })}>
                 {t('activate.toLogin', 'Ir al inicio de sesión')}
               </button>
@@ -68,7 +72,7 @@ export default function Activate() {
           {info && !fatal && (
             <>
               <div className="login-card-head">
-                <h1 className="login-title">{t('activate.title', 'Activa tu cuenta')}</h1>
+                <h1 className="login-title">{reset ? t('activate.resetTitle', 'Crea una contraseña nueva') : t('activate.title', 'Activa tu cuenta')}</h1>
                 <p className="login-desc">
                   {t('activate.desc', 'Hola, {{name}}. Define tu contraseña para entrar a {{company}}.', { name: info.name, company: info.companyName })}
                 </p>
@@ -101,7 +105,8 @@ export default function Activate() {
                 </div>
                 {errors.form && <div className="login-alert" role="alert">{errors.form}</div>}
                 <button type="submit" className="login-submit" disabled={busy}>
-                  {busy ? <><span className="login-spinner" />{t('activate.saving', 'Activando…')}</> : t('activate.submit', 'Activar y continuar')}
+                  {busy ? <><span className="login-spinner" />{reset ? t('activate.resetSaving', 'Guardando…') : t('activate.saving', 'Activando…')}</>
+                    : reset ? t('activate.resetSubmit', 'Guardar contraseña') : t('activate.submit', 'Activar y continuar')}
                 </button>
               </form>
             </>

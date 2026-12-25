@@ -315,10 +315,7 @@
     "descartarTodo": "Dismiss all",
     "verTodas": "View all",
     "metodosDePago": "Payment methods",
-    "verTodos": "View all",
-    "porCategoriaMesActual": "By category · current month",
-    "porIngresoHoy": "By revenue · today",
-    "distribucionDelDia": "Today's distribution"
+    "verTodos": "View all"
   },
   "pos": {
     "receiptActions": "Receipt actions",
@@ -546,8 +543,7 @@
       "empty": "No documents in the period",
       "series": "Series",
       "number": "Number",
-      "exempt": "Exempt",
-      "export": "Export CSV"
+      "exempt": "Exempt"
     },
     "tabs": {
       "sales": "Sales",
@@ -760,19 +756,7 @@
       "pendingBalance": "Pending balance",
       "method": "Payment method",
       "reference": "Reference / Check no.",
-      "button": "Payment",
-      "amount": "Payment amount (Q) *",
-      "methods": {
-        "cash": "Cash",
-        "transfer": "Transfer",
-        "check": "Check",
-        "card": "Card"
-      },
-      "notes": "Notes",
-      "submit": "Register payment",
-      "invalidAmount": "The amount must be greater than zero",
-      "done": "Payment of {{amount}} recorded",
-      "failed": "Could not record the payment: "
+      "button": "Payment"
     },
     "drawer": {
       "tabs": {
@@ -832,11 +816,7 @@
     "activePlural": "Active",
     "inactivePlural": "Inactive",
     "noReceivables": "No outstanding receivables",
-    "noLimit": "No limit",
-    "efectivo": "Cash",
-    "transferencia": "Transfer",
-    "cheque": "Check",
-    "tarjeta": "Card"
+    "noLimit": "No limit"
   },
   "purchases": {
     "title": "Purchases & Purchase Orders",
@@ -1025,10 +1005,7 @@
     "sinCategoria": "No category",
     "productosSinCategoria": "Products without category",
     "ventasSinCostoQ": "Sales with no recorded cost (Q)",
-    "sinContarSinCosto": "Excludes {{monto}} sold with no recorded cost",
-    "export": "Export",
-    "noHayDatosQueExportarEn": "There is no data to export in this tab",
-    "reporteExportadoFilas": "Report exported · {{filas}} rows"
+    "sinContarSinCosto": "Excludes {{monto}} sold with no recorded cost"
   },
   "cash": {
     "title": "Cash & Cuts",
@@ -1881,8 +1858,7 @@
   "loyalty": {
     "title": "Loyalty Program",
     "tabs": {
-      "members": "Members",
-      "rewards": "Rewards"
+      "members": "Members"
     },
     "configSaved": "Settings saved",
     "configFailed": "Could not save: ",
@@ -1972,30 +1948,7 @@
     "manualAdjustment": "Manual adjustment",
     "adjusted": "Adjustment of {{n}} points applied to {{name}}",
     "belowZero": "cannot go below zero",
-    "applyAdjustment": "Apply adjustment",
-    "basico": "Basic",
-    "plata": "Silver",
-    "oro": "Gold",
-    "platino": "Platinum",
-    "ptsPara": "pts to",
-    "ultimoMovimiento": "Last activity",
-    "programaDePuntos": "· Points Program",
-    "puntoPorCadaQ10ValorDe": "point per Q10 · Redemption value Q",
-    "exportando": "Exporting…",
-    "redirigiendoAClientes": "Redirecting to Clients…",
-    "expiracionPorInactividadMeses": "Expiry after inactivity (months)",
-    "cambios": "changes",
-    "desde": "From",
-    "hasta": "To",
-    "elMultiplicadorSeAplicaSobreLos": "The multiplier is applied to the base points at the time of purchase. Example: Gold buys Q200 → 20 base pts × 1.5 =",
-    "n30Pts": "30 pts",
-    "doblePuntosFinDeSemana": "Double points on weekends",
-    "sabYDom2SobreBase": "Sat and Sun — 2× on base",
-    "n3ElDiaDelCumpleanos": "3× on the birthday",
-    "n15EnLaPrimeraCompra": "1.5× on the first purchase of the month",
-    "desde2": "· Since",
-    "ultimosMovimientos": "Recent transactions",
-    "ajusteDePtsAplicadoA": "Adjustment of {{ajustePts}} pts applied to {{nombre}}"
+    "applyAdjustment": "Apply adjustment"
   },
   "cxc": {
     "title": "Accounts Receivable",
@@ -2408,8 +2361,7 @@
     "lineaEliminada": "Line deleted",
     "noSePudoEliminarLaLinea": "Could not delete the line:",
     "eliminarTitulo": "Delete this line?",
-    "eliminarMensaje": "“{{nombre}}” will be removed from all 12 months of {{year}}. This cannot be undone.",
-    "exportandoAExcel": "Exporting to Excel…"
+    "eliminarMensaje": "“{{nombre}}” will be removed from all 12 months of {{year}}. This cannot be undone."
   },
   "ledger": {
     "title": "General Ledger",
@@ -2999,8 +2951,7 @@
       "once": "Copy it now: it will not be shown again. Give it only to that person, because anyone who opens it can change the password.",
       "copy": "Copy link",
       "generate": "Generate link"
-    },
-    "resetPasswordPending": "Reset password — not implemented yet"
+    }
   },
   "payroll": {
     "title": "Payroll",
@@ -3159,8 +3110,7 @@
       "taxable": "Estimated annual taxable income",
       "yearlyIsr": "Estimated annual ISR",
       "net": "Net pay"
-    },
-    "planillaExportadaACsv": "Payroll exported to CSV"
+    }
   },
   "fixedassets": {
     "title": "Fixed Assets",
@@ -4088,8 +4038,7 @@
     "resetTitle": "Create a new password",
     "resetSaving": "Saving…",
     "resetSubmit": "Save password",
-    "resetDone": "Password changed. Sign in with the new one.",
-    "invalid": "This link is no longer valid. Ask the Stackline administrator for a new one."
+    "resetDone": "Password changed. Sign in with the new one."
   },
   "productReview": {
     "tab": "To review",

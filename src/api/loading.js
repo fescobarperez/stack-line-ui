@@ -20,8 +20,11 @@
  *   · la petición se dispara sola, sin que el usuario la haya pedido
  */
 export const RUTAS_EXENTAS = [
-  // El botón de entrar ya muestra su giro; el velo encima lo esconde.
+  // Estos botones ya muestran su giro; el velo encima lo esconde.
   '/api/auth/login',
+  '/api/auth/password-reset',
+  // Confirma la empresa mientras se escribe su código en el login.
+  '/api/auth/company',
   // Se dispara con cada tecla: bloquear la pantalla al escribir es peor que
   // no avisar nada.
   '/api/search',

@@ -1,26 +1,18 @@
 // Stackline — Login screen (ES module)
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { login } from '../api/auth.js';
+import { CompanyCodeField, EmailField } from '../components/LoginFields.jsx';
+import { emailError } from '../lib/loginRules.js';
 import Logo from '../components/Logo.jsx';
-
-// Empresas conocidas: al escribir el código aparece una tarjeta de vista
-// previa, que confirma que se tecleó bien antes de mandar la contraseña.
-// Solo empresas reales — las inventadas se fueron con los accesos demo.
-const KNOWN_COMPANIES = {
-  'TIENDA-DEMO': { name: 'Tienda Demo Stackline', type: 'Demo', tier: 'DEMO' },
-  'STACKLINE':   { name: 'Stackline',             type: 'ERP',  tier: 'DEV' },
-};
 
 function validate(form, t) {
   const errors = {};
   if (!form.companyCode.trim())
     errors.companyCode = t('login.errors.companyRequired');
-  if (!form.email.trim())
-    errors.email = t('login.errors.emailRequired');
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email))
-    errors.email = t('login.errors.emailInvalid');
+  const email = emailError(form.email, t);
+  if (email) errors.email = email;
   if (!form.password)
     errors.password = t('login.errors.passwordRequired');
   else if (form.password.length < 6)
@@ -30,25 +22,14 @@ function validate(form, t) {
 
 export default function Login({ onLogin }) {
   const { t } = useTranslation();
-  // Al volver de /activar llegan el código y el correo: solo falta la contraseña.
+  const navigate = useNavigate();
+  // Al volver de /activar o /recuperar llegan el código y el correo: solo falta la contraseña.
   const { state } = useLocation();
   const [form, setForm] = useState({ companyCode: state?.companyCode || '', email: state?.email || '', password: '' });
-  const [activated] = useState(Boolean(state?.activated));
   const [errors, setErrors] = useState({});
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
-  const [companyPreview, setCompanyPreview] = useState(null);
-  const companyRef = useRef(null);
-
-  useEffect(() => {
-    companyRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const code = form.companyCode.trim().toUpperCase();
-    setCompanyPreview(KNOWN_COMPANIES[code] || null);
-  }, [form.companyCode]);
 
   const set = (field, value) => {
     setForm(f => ({ ...f, [field]: value }));
@@ -136,69 +117,15 @@ export default function Login({ onLogin }) {
           </div>
 
           <form className="login-form" onSubmit={handleSubmit} noValidate>
-            {/* Código de empresa */}
-            <div className={`login-field ${errors.companyCode ? 'has-error' : ''}`}>
-              <label htmlFor="companyCode" className="login-label">
-                {t('login.companyCode')}
-              </label>
-              <div className="login-input-wrap">
-                <span className="login-input-icon">
-                  <BuildingIcon />
-                </span>
-                <input
-                  ref={companyRef}
-                  id="companyCode"
-                  type="text"
-                  className="login-input mono-input"
-                  placeholder={t('login.companyCodePlaceholder')}
-                  value={form.companyCode}
-                  onChange={e => set('companyCode', e.target.value)}
-                  autoComplete="organization"
-                  spellCheck={false}
-                />
-              </div>
-              {errors.companyCode && (
-                <span className="login-error">{errors.companyCode}</span>
-              )}
-              {companyPreview && !errors.companyCode && (
-                <div className="login-company-preview">
-                  <span className="login-company-dot" />
-                  <span className="login-company-name">{companyPreview.name}</span>
-                  <span className="login-company-type">{companyPreview.type}</span>
-                  <span className="login-tier-badge">{companyPreview.tier}</span>
-                </div>
-              )}
-            </div>
-
-            {/* Correo */}
-            <div className={`login-field ${errors.email ? 'has-error' : ''}`}>
-              <label htmlFor="email" className="login-label">
-                {t('login.email')}
-              </label>
-              <div className="login-input-wrap">
-                <span className="login-input-icon">
-                  <MailIcon />
-                </span>
-                <input
-                  id="email"
-                  type="email"
-                  className="login-input"
-                  placeholder={t('login.emailPlaceholder')}
-                  value={form.email}
-                  onChange={e => set('email', e.target.value)}
-                  autoComplete="email"
-                />
-              </div>
-              {errors.email && (
-                <span className="login-error">{errors.email}</span>
-              )}
-            </div>
+            <CompanyCodeField value={form.companyCode} onChange={(v) => set('companyCode', v)} error={errors.companyCode} autoFocus />
+            <EmailField value={form.email} onChange={(v) => set('email', v)} error={errors.email} />
 
             {/* Contraseña */}
             <div className={`login-field ${errors.password ? 'has-error' : ''}`}>
               <div className="login-label-row">
                 <label htmlFor="password" className="login-label">{t('login.password')}</label>
-                <button type="button" className="login-forgot">
+                <button type="button" className="login-forgot"
+                  onClick={() => navigate('/recuperar', { state: { companyCode: form.companyCode, email: form.email } })}>
                   {t('login.forgotPassword')}
                 </button>
               </div>
@@ -230,8 +157,11 @@ export default function Login({ onLogin }) {
               )}
             </div>
 
-            {activated && !loginError && (
+            {state?.activated && !loginError && (
               <div className="login-notice" role="status">{t('activate.done', 'Cuenta activada. Ingresa con tu nueva contraseña.')}</div>
+            )}
+            {state?.passwordChanged && !loginError && (
+              <div className="login-notice" role="status">{t('activate.resetDone', 'Contraseña cambiada. Ingresa con la nueva.')}</div>
             )}
 
             {loginError && (
@@ -265,25 +195,6 @@ export default function Login({ onLogin }) {
 }
 
 // ── Inline SVG icons ────────────────────────────────────────────────────────
-
-function BuildingIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-      <rect x="2" y="3" width="12" height="12" rx="1"/>
-      <path d="M6 15V9h4v6M1 7h14"/>
-      <path d="M5 3V2M8 3V2M11 3V2"/>
-    </svg>
-  );
-}
-
-function MailIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-      <rect x="1" y="3" width="14" height="10" rx="1.5"/>
-      <path d="M1 4l7 5 7-5"/>
-    </svg>
-  );
-}
 
 function LockIcon() {
   return (

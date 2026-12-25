@@ -45,6 +45,16 @@ function toSession({ token, user, enabledModules }, companyCode) {
 /** El catálogo de permisos del ERP: acciones y opciones del menú por sección. */
 export const getPermissionCatalog = () => api.get('/api/auth/permission-catalog');
 
+/**
+ * La empresa de un código, antes de entrar: `{ name, environment }`. El ambiente
+ * lo dice el servidor y viene vacío en producción. 404 si el código no existe.
+ */
+export const lookupCompany = (code, opts) => api.get(`/api/auth/company?code=${encodeURIComponent(code)}`, opts);
+
+/** Pide el enlace para recuperar la contraseña. `{ byEmail }`: si la empresa puede mandarlo por correo. */
+export const requestPasswordReset = ({ companyCode, email }) =>
+  api.post('/api/auth/password-reset', { companyCode: companyCode.trim().toUpperCase(), email: email.trim() });
+
 export async function login({ companyCode, email, password }) {
   const code = companyCode.trim().toUpperCase();
   const res = await api.post('/api/auth/login', { companyCode: code, email: email.trim(), password });

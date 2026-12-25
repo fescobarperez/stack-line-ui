@@ -5,16 +5,20 @@ import Autocomplete from '../components/Autocomplete.jsx';
 import Switch from '../components/Switch.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
 import DataTable from '../components/DataTable.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { userInitials } from '../lib/userInitials.js';
 import { initPerms, permsToMatrix, matrixToPerms, normalizarMatriz } from '../lib/permissions.js';
 import PermissionMatrix from '../components/PermissionMatrix.jsx';
+import PasswordLinkDialog from '../components/PasswordLinkDialog.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { usePermissionCatalog } from '../hooks/usePermissionCatalog.js';
 import { useUsers, useRoles, useBranches } from '../hooks/useMasters.js';
 import { createUser, updateUser, createRole, updateRole } from '../api/security.js';
 import { statusPayload } from '../lib/users.js';
 import { useTranslation } from 'react-i18next';
+import { hoyISO } from '../lib/fechas.js';
 import { useAuthLevels } from '../hooks/useOperations.js';
 
 // managerId/authLevelId/branchIds son el árbol de autorizaciones: jefe directo,
@@ -43,6 +47,7 @@ export default function Users({ pushToast }) {
   const [userForm, setUserForm] = useState(initUserForm());
   const [userErrors, setUserErrors] = useState({});
   const [selected, setSelected] = useState([]);
+  const [passwordFor, setPasswordFor] = useState(null);
 
   // ── Roles state ──────────────────────────────────────────────────────────
   const [roles, setRoles] = useState([]);
@@ -202,6 +207,16 @@ export default function Users({ pushToast }) {
     }
   };
 
+  // Los usuarios que dejan los filtros.
+  const estadoUsuario = (s) => (s === 'active' ? t('common.active', 'Activo') : t('common.inactive', 'Inactivo'));
+  const bloques = () => [{
+    titulo: t('users.tabs.users', 'Usuarios'),
+    cabeceras: [t('common.name', 'Nombre'), t('common.email', 'Correo electrónico'), t('common.phone', 'Teléfono'), t('users.role', 'Rol'),
+      t('common.branch', 'Sucursal'), t('users.lastAccess', 'Último acceso'), t('common.status', 'Estado')],
+    filas: filteredUsers.map((u) => [u.name, u.email, u.phone, u.role, u.branch, u.online ? t('users.enLinea', 'En línea') : u.last, estadoUsuario(u.status)]),
+  }];
+  const filtrosUsuarios = [filterRole, filterBranch, filterStatus && estadoUsuario(filterStatus), search.trim() && `«${search.trim()}»`].filter(Boolean).join(' · ');
+
   const matrixForRole = selectedRole ? permsToMatrix(selectedRole.perms, permCatalog.ids) : initPerms(permCatalog.ids);
 
   return (
@@ -215,7 +230,8 @@ export default function Users({ pushToast }) {
         <div className="page-head-actions">
           {tab === 'usuarios' && (
             <>
-              <Button icon="download">{t('common.export', 'Exportar')}</Button>
+              <ExportMenu nombre={`usuarios-${hoyISO()}`} titulo={t('users.tabs.users', 'Usuarios')} subtitulo={filtrosUsuarios}
+                bloques={bloques} pushToast={pushToast} />
               <Button icon="plus" variant="accent" onClick={openCreateUser}>{t('users.newUser', 'Nuevo usuario')}
               </Button>
             </>
@@ -328,15 +344,15 @@ export default function Users({ pushToast }) {
                 </div>
               ) },
               { key: 'status', header: t('common.status', 'Estado'), sortable: true, card: 'badge', render: (u) => u.status === 'active'
-                ? <span className="badge-m3 success">{t('common.active', 'Activo')}</span>
-                : <span className="badge-m3">{t('common.inactive', 'Inactivo')}</span> },
+                ? <StatusBadge tone="success">{t('common.active', 'Activo')}</StatusBadge>
+                : <StatusBadge>{t('common.inactive', 'Inactivo')}</StatusBadge> },
             ]}
             actions={(u) => (
               <>
-                <button className="icon-btn" disabled
-                  title={t('users.resetPasswordPending', 'Restablecer contraseña — pendiente de implementar')}
+                <button className="icon-btn" style={{ width: 32, height: 32 }} disabled={u.status !== 'active'}
+                  title={t('users.resetPassword', 'Restablecer contraseña')}
                   aria-label={t('users.resetPassword', 'Restablecer contraseña')}
-                ><Icon name="shield" size={16} /></button>
+                  onClick={() => setPasswordFor(u)}><Icon name="lock" size={18} /></button>
                 <button className="icon-btn" style={{ width: 32, height: 32 }} title={t('users.editUser', 'Editar usuario')} onClick={() => openEditUser(u)}><Icon name="edit" size={18} /></button>
                 <button className="icon-btn" style={{ width: 32, height: 32 }} title={u.status === 'active' ? t('users.deactivateUser', 'Desactivar usuario') : t('users.activateUser', 'Activar usuario')} onClick={() => toggleUserStatus(u)}><Icon name={u.status === 'active' ? 'x' : 'check'} size={18} /></button>
               </>
@@ -344,6 +360,8 @@ export default function Users({ pushToast }) {
           />
         </>
       )}
+
+      {passwordFor && <PasswordLinkDialog user={passwordFor} onClose={() => setPasswordFor(null)} pushToast={pushToast} />}
 
       {/* ── TAB: ROLES & PERMISOS ─────────────────────────────────────────── */}
       {tab === 'roles' && (
@@ -430,8 +448,8 @@ export default function Users({ pushToast }) {
                             <td className="muted">{u.branch}</td>
                             <td>
                               {u.status === 'active'
-                                ? <span className="badge-m3 success"><span className="dot" />{t('common.active', 'Activo')}</span>
-                                : <span className="badge-m3"><span className="dot" style={{ background: 'var(--muted)' }} />{t('common.inactive', 'Inactivo')}</span>
+                                ? <StatusBadge tone="success">{t('common.active', 'Activo')}</StatusBadge>
+                                : <StatusBadge>{t('common.inactive', 'Inactivo')}</StatusBadge>
                               }
                             </td>
                           </tr>

@@ -54,6 +54,20 @@ describe('Activar cuenta', () => {
     expect(await screen.findByText(/login MADERAVIVA ana@mv.gt/)).toBeInTheDocument();
   });
 
+  it('con un enlace de recuperación habla de la contraseña nueva, no de activar', async () => {
+    const info = { kind: 'reset', name: 'Ana', email: 'ana@mv.gt', companyName: 'Madera Viva', companyCode: 'MADERAVIVA' };
+    getActivation.mockResolvedValue(info);
+    activateAccount.mockResolvedValue(info);
+    montar();
+    expect(await screen.findByText('Crea una contraseña nueva')).toBeInTheDocument();
+    expect(screen.queryByText('Activa tu cuenta')).toBeNull();
+    for (const campo of ['Contraseña', 'Repite la contraseña']) {
+      fireEvent.change(screen.getByLabelText(campo), { target: { value: 'madera2026' } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+    expect(await screen.findByText(/login MADERAVIVA ana@mv.gt/)).toBeInTheDocument();
+  });
+
   it('un enlace vencido o usado solo ofrece volver al login', async () => {
     getActivation.mockRejectedValue(Object.assign(new Error('El enlace ya no es válido.'), { status: 410 }));
     montar();

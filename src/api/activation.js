@@ -1,5 +1,6 @@
-// Activación de cuenta con el enlace de invitación que genera la consola de
-// Stackline. Sin sesión: el token del enlace es la credencial, y sirve una vez.
+// Definir la contraseña con un enlace: el de activación que genera la consola de
+// Stackline o el de recuperación. Sin sesión: el token del enlace es la
+// credencial, y sirve una vez.
 import { api } from './client.js';
 
 const P = '/api/auth/activation';

@@ -315,10 +315,7 @@
     "descartarTodo": "Descartar todo",
     "verTodas": "Ver todas",
     "metodosDePago": "Métodos de pago",
-    "verTodos": "Ver todos",
-    "porCategoriaMesActual": "Por categoría · mes actual",
-    "porIngresoHoy": "Por ingreso · hoy",
-    "distribucionDelDia": "Distribución del día"
+    "verTodos": "Ver todos"
   },
   "pos": {
     "receiptActions": "Acciones del ticket",
@@ -546,8 +543,7 @@
       "empty": "Sin documentos en el período",
       "series": "Serie",
       "number": "Número",
-      "exempt": "Exento",
-      "export": "Exportar CSV"
+      "exempt": "Exento"
     },
     "tabs": {
       "sales": "Ventas",
@@ -760,19 +756,7 @@
       "pendingBalance": "Saldo pendiente",
       "method": "Forma de pago",
       "reference": "Referencia / No. cheque",
-      "button": "Pago",
-      "amount": "Monto del pago (Q) *",
-      "methods": {
-        "cash": "Efectivo",
-        "transfer": "Transferencia",
-        "check": "Cheque",
-        "card": "Tarjeta"
-      },
-      "notes": "Notas",
-      "submit": "Registrar pago",
-      "invalidAmount": "El monto debe ser mayor a cero",
-      "done": "Pago de {{amount}} registrado",
-      "failed": "No se pudo registrar el pago: "
+      "button": "Pago"
     },
     "drawer": {
       "tabs": {
@@ -832,11 +816,7 @@
     "activePlural": "Activos",
     "inactivePlural": "Inactivos",
     "noReceivables": "No hay cuentas por cobrar pendientes",
-    "noLimit": "Sin límite",
-    "efectivo": "Efectivo",
-    "transferencia": "Transferencia",
-    "cheque": "Cheque",
-    "tarjeta": "Tarjeta"
+    "noLimit": "Sin límite"
   },
   "purchases": {
     "title": "Compras y Órdenes de compra",
@@ -1025,10 +1005,7 @@
     "sinCategoria": "Sin categoría",
     "productosSinCategoria": "Productos sin categoría",
     "ventasSinCostoQ": "Ventas sin costo registrado (Q)",
-    "sinContarSinCosto": "Sin contar {{monto}} vendidos sin costo registrado",
-    "export": "Exportar",
-    "noHayDatosQueExportarEn": "No hay datos que exportar en esta pestaña",
-    "reporteExportadoFilas": "Reporte exportado · {{filas}} filas"
+    "sinContarSinCosto": "Sin contar {{monto}} vendidos sin costo registrado"
   },
   "cash": {
     "title": "Caja & Cortes",
@@ -1881,8 +1858,7 @@
   "loyalty": {
     "title": "Programa de Fidelización",
     "tabs": {
-      "members": "Miembros",
-      "rewards": "Recompensas"
+      "members": "Miembros"
     },
     "configSaved": "Configuración guardada",
     "configFailed": "No se pudo guardar: ",
@@ -1972,30 +1948,7 @@
     "manualAdjustment": "Ajuste manual",
     "adjusted": "Ajuste de {{n}} puntos aplicado a {{name}}",
     "belowZero": "no puede quedar bajo cero",
-    "applyAdjustment": "Aplicar ajuste",
-    "basico": "Básico",
-    "plata": "Plata",
-    "oro": "Oro",
-    "platino": "Platino",
-    "ptsPara": "pts para",
-    "ultimoMovimiento": "Último movimiento",
-    "programaDePuntos": "· Programa de Puntos",
-    "puntoPorCadaQ10ValorDe": "punto por cada Q10 · Valor de canje Q",
-    "exportando": "Exportando…",
-    "redirigiendoAClientes": "Redirigiendo a Clientes…",
-    "expiracionPorInactividadMeses": "Expiración por inactividad (meses)",
-    "cambios": "cambios",
-    "desde": "Desde",
-    "hasta": "Hasta",
-    "elMultiplicadorSeAplicaSobreLos": "El multiplicador se aplica sobre los puntos base al momento de la compra. Ejemplo: Oro compra Q200 → 20 pts base × 1.5 =",
-    "n30Pts": "30 pts",
-    "doblePuntosFinDeSemana": "Doble puntos fin de semana",
-    "sabYDom2SobreBase": "Sáb y Dom — 2× sobre base",
-    "n3ElDiaDelCumpleanos": "3× el día del cumpleaños",
-    "n15EnLaPrimeraCompra": "1.5× en la primera compra mensual",
-    "desde2": "· Desde",
-    "ultimosMovimientos": "Últimos movimientos",
-    "ajusteDePtsAplicadoA": "Ajuste de {{ajustePts}} pts aplicado a {{nombre}}"
+    "applyAdjustment": "Aplicar ajuste"
   },
   "cxc": {
     "title": "Cuentas por Cobrar",
@@ -2408,8 +2361,7 @@
     "lineaEliminada": "Línea eliminada",
     "noSePudoEliminarLaLinea": "No se pudo eliminar la línea:",
     "eliminarTitulo": "¿Eliminar la línea?",
-    "eliminarMensaje": "Se elimina «{{nombre}}» de los 12 meses de {{year}}. No se puede deshacer.",
-    "exportandoAExcel": "Exportando a Excel…"
+    "eliminarMensaje": "Se elimina «{{nombre}}» de los 12 meses de {{year}}. No se puede deshacer."
   },
   "ledger": {
     "title": "Mayor General",
@@ -2999,8 +2951,7 @@
       "once": "Cópialo ahora: no se vuelve a mostrar. Entrégalo solo a esa persona, porque quien lo abra podrá cambiar la contraseña.",
       "copy": "Copiar enlace",
       "generate": "Generar enlace"
-    },
-    "resetPasswordPending": "Restablecer contraseña — pendiente de implementar"
+    }
   },
   "payroll": {
     "title": "Planilla",
@@ -3159,8 +3110,7 @@
       "taxable": "Renta gravable anual estimada",
       "yearlyIsr": "ISR anual estimado",
       "net": "Líquido a pagar"
-    },
-    "planillaExportadaACsv": "Planilla exportada a CSV"
+    }
   },
   "fixedassets": {
     "title": "Activos Fijos",
@@ -4088,8 +4038,7 @@
     "resetTitle": "Crea una contraseña nueva",
     "resetSaving": "Guardando…",
     "resetSubmit": "Guardar contraseña",
-    "resetDone": "Contraseña cambiada. Ingresa con la nueva.",
-    "invalid": "El enlace ya no es válido. Pide uno nuevo al administrador de Stackline."
+    "resetDone": "Contraseña cambiada. Ingresa con la nueva."
   },
   "productReview": {
     "tab": "Por revisar",
