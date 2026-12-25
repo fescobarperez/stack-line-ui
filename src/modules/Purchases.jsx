@@ -15,11 +15,11 @@ import { useProducts } from '../hooks/useCatalog.js';
 import { hoyISO } from '../lib/fechas.js';
 import DatePicker from '../components/DatePicker.jsx';
 import PurchaseOrderModal from '../components/PurchaseOrderModal.jsx';
+import SupplierInvoiceDialog from '../components/SupplierInvoiceDialog.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { payloadOrden } from '../lib/ordenCompra.js';
 import i18n from 'i18next';
-
-const STATUS_LABEL = { get pending() { return i18n.t('common.pending', 'Pendiente'); }, get partial() { return i18n.t('purchases.partial', 'Parcial'); }, get received() { return i18n.t('purchases.receivedStatus', 'Recibida'); }, get cancelled() { return i18n.t('purchases.cancelada', 'Cancelada'); }, get draft() { return i18n.t('common.draft', 'Borrador'); } };
-const STATUS_CLASS  = { pending: 'warning', partial: 'info', received: 'success', cancelled: 'neutral', draft: 'neutral' };
+import { estadoDe } from '../lib/estados.js';
 
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 
@@ -187,8 +187,9 @@ function ReceiveModal({ po, onSave, onClose }) {
 }
 
 // ── Panel de detalle de OC ───────────────────────────────────────────────────
-function PODetail({ po, onClose, onReceive, onCancel }) {
+function PODetail({ po, onClose, onReceive, onCancel, onInvoice }) {
   const { t } = useTranslation();
+  const estado = estadoDe('ordenCompra', po.status, t);
   const totalOrdered  = po.items.reduce((s, i) => s + i.qtyOrdered, 0);
   const totalReceived = po.items.reduce((s, i) => s + i.qtyReceived, 0);
   const pct = totalOrdered > 0 ? Math.round((totalReceived / totalOrdered) * 100) : 0;
@@ -196,25 +197,26 @@ function PODetail({ po, onClose, onReceive, onCancel }) {
 
   return (
     <div className="drawer drawer--md">
-      <div className="drawer-head">
-        <div>
+      <div className="drawer-head po-head">
+        <div className="po-head-info">
           <div className="drawer-title">{po.id}</div>
-          <div className="muted" style={{ fontSize: 12 }}>
+          <div className="muted body-small">
             {po.supplier} · {po.branch} · {po.date}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {canReceive && (
-            <Button icon="truck" variant="accent" onClick={onReceive}>{t('purchases.receive', 'Recibir')}
-            </Button>
-          )}
-          {canReceive && (
-            <Button style={{ color: 'var(--danger)' }} onClick={onCancel}>
-              {t('purchases.cancelPO', 'Cancelar OC')}
-            </Button>
-          )}
-          <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
-        </div>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close', 'Cerrar')}><Icon name="x" /></button>
+        {/* En su propia fila: con una orden pendiente son tres y en teléfono no caben junto al título. */}
+        {po.status !== 'cancelled' && (
+          <div className="po-head-actions">
+            {canReceive && (
+              <Button icon="truck" variant="accent" onClick={onReceive}>{t('purchases.receive', 'Recibir')}</Button>
+            )}
+            <Button icon="receipt" onClick={onInvoice}>{t('supplierInvoice.save', 'Registrar factura')}</Button>
+            {canReceive && (
+              <Button style={{ color: 'var(--danger)' }} onClick={onCancel}>{t('purchases.cancelPO', 'Cancelar OC')}</Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="drawer-body" style={{ overflowY: 'auto' }}>
@@ -222,7 +224,7 @@ function PODetail({ po, onClose, onReceive, onCancel }) {
         <div className="stat-card" style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
             <span className="label">{t('purchases.reception', 'Recepción')}</span>
-            <span className={`badge-m3 ${STATUS_CLASS[po.status]}`}>{STATUS_LABEL[po.status]}</span>
+            <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
             <span className="mono" style={{ fontSize: 22, fontWeight: 400 }}>{totalReceived}<span className="muted" style={{ fontSize: 14, fontWeight: 400 }}>/{totalOrdered} {t('purchases.units', 'unid.')}</span></span>
@@ -293,6 +295,7 @@ export default function Purchases({ pushToast }) {
   const [selected, setSelected]   = useState(null);
   const [showNew, setShowNew]     = useState(false);
   const [showReceive, setReceive] = useState(false);
+  const [facturando, setFacturando] = useState(false);
   const [saving, setSaving]       = useState(false);
   // La lista es siempre la del backend: no se mantiene copia local editable.
   const orders = useMemo(() => apiOrders.map(mapOrder), [apiOrders]);
@@ -331,8 +334,8 @@ export default function Purchases({ pushToast }) {
   const colTotal = { key: 'total', header: t('purchases.headers.total', 'Total'), align: 'right', sortable: true, card: 'amount',
     render: (oc) => fmt(oc.total) };
   const colStatus = { key: 'status', header: t('purchases.headers.status', 'Estado'), sortable: true, card: 'badge',
-    sortValue: (oc) => STATUS_LABEL[oc.status],
-    render: (oc) => <span className={`badge-m3 ${STATUS_CLASS[oc.status]}`}>{STATUS_LABEL[oc.status]}</span> };
+    sortValue: (oc) => estadoDe('ordenCompra', oc.status, t).label,
+    render: (oc) => { const s = estadoDe('ordenCompra', oc.status, t); return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>; } };
 
   const pctOf = (oc) => {
     const ord = oc.items.reduce((a, i) => a + i.qtyOrdered, 0);
@@ -547,6 +550,7 @@ export default function Purchases({ pushToast }) {
             onClose={() => setSelected(null)}
             onReceive={() => setReceive(true)}
             onCancel={handleCancel}
+            onInvoice={() => setFacturando(true)}
           />
         </div>
       )}
@@ -554,6 +558,16 @@ export default function Purchases({ pushToast }) {
       {/* Modal recibir */}
       {showReceive && selectedOrder && (
         <ReceiveModal po={selectedOrder} onSave={handleReceive} onClose={() => setReceive(false)} />
+      )}
+
+      {/* La factura que mandó el proveedor por esta orden */}
+      {facturando && selectedOrder && (
+        <SupplierInvoiceDialog
+          orden={{ id: selectedOrder.poId, docNumber: selectedOrder.id, supplierId: selectedOrder.supplierId }}
+          pushToast={pushToast}
+          onClose={() => setFacturando(false)}
+          onDone={() => setFacturando(false)}
+        />
       )}
 
       {/* Modal nueva OC */}

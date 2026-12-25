@@ -85,6 +85,8 @@ export default function StockAdjustmentForm({ products = [], branches = [], loca
         expiry: usesLots && f.direction === 'in' && f.expiry ? f.expiry : null,
         lotId: usesLots && f.direction === 'out' && f.lotId ? Number(f.lotId) : null,
         note: f.note.trim() ? `${motivo}: ${f.note.trim()}` : motivo,
+        // El ERP decide la partida con esto: la existencia inicial no es un sobrante.
+        reason: f.reason,
       });
       pushToast?.(t('lots.adjust.done', 'Ajuste registrado'), 'success');
       setF(vacio(f.branchId));

@@ -8,10 +8,11 @@ import Button from '../components/Button.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { usePurchaseInvoices, useSupplierPayments } from '../hooks/useOperations.js';
 import { useSuppliers } from '../hooks/useMasters.js';
-import { createSupplierPayment } from '../api/wave2.js';
+import SupplierInvoiceDialog from '../components/SupplierInvoiceDialog.jsx';
+import SupplierPaymentDialog from '../components/SupplierPaymentDialog.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
 import { useTranslation } from 'react-i18next';
-import { hoyISO } from '../lib/fechas.js';
 import i18n from 'i18next';
 
 const Q = v => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -64,7 +65,6 @@ const BUCKET_CLASS = { current: 'success', '1-30': 'warning', '31-60': 'warning'
 const BUCKET_ICON = { current: 'check', '1-30': 'clock', '31-60': 'clock', '61-90': 'alert', '90+': 'alert' };
 const STATUS_LABEL = { get open() { return i18n.t('cxp.abierta', 'Abierta'); }, get partial() { return i18n.t('cxp.parcial', 'Parcial'); }, get paid() { return i18n.t('cxp.pagada', 'Pagada'); } };
 const STATUS_CLASS = { open: 'info', partial: 'warning', paid: 'success' };
-const PAY_METHODS  = ['efectivo', 'transferencia', 'cheque', 'tarjeta'];
 
 export default function CxP({ pushToast }) {
   const { t } = useTranslation();
@@ -76,6 +76,7 @@ export default function CxP({ pushToast }) {
   const { items: suppliersList } = useSuppliers();
   const [payModal, setPayModal]     = useState(null);
   const [selectedBill, setSelectedBill] = useState(null);
+  const [nuevaFactura, setNuevaFactura] = useState(false);
 
   const bills = useMemo(() => invoicesRaw.map(mapInvoice), [invoicesRaw]);
   const payments = useMemo(() => paymentsRaw.map(mapPayment), [paymentsRaw]);
@@ -134,32 +135,15 @@ export default function CxP({ pushToast }) {
     return Object.values(map).sort((a, b) => b.total - a.total);
   }, [enriched, suppliers]);
 
-  async function handlePayment({ amount, method, reference }) {
-    const amt = parseFloat(amount);
-    try {
-      await createSupplierPayment({
-        supplierId: payModal.supplierId,
-        purchaseInvoiceId: payModal.apiId,
-        amount: amt,
-        paymentDate: hoyISO(),
-        method,
-        reference: reference || null,
-        notes: `Pago a ${payModal.id}`,
-      });
-      await Promise.all([reloadBills(), reloadPays()]);
-      setPayModal(null);
-      pushToast(t('cxp.pagoDeRegistrado', 'Pago de {{amt}} registrado — {{id}}', { amt: Q(amt), id: payModal.id }), 'success');
-    } catch (err) {
-      pushToast(t('cxp.noSePudoRegistrarElPago', 'No se pudo registrar el pago:') + ' ' + err.message, 'danger');
-    }
-  }
-
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1 className="page-title">{t('cxp.title', 'Cuentas por Pagar')}</h1>
           <div className="page-subtitle">{t('cxp.obligacionesConProveedoresAntiguedadPagos', 'Obligaciones con proveedores · antigüedad · pagos')}</div>
+        </div>
+        <div className="page-head-actions">
+          <Button icon="plus" variant="accent" onClick={() => setNuevaFactura(true)}>{t('supplierInvoice.save', 'Registrar factura')}</Button>
         </div>
       </div>
 
@@ -253,7 +237,7 @@ export default function CxP({ pushToast }) {
                       </td>
                       <td className="hide-tablet">
                         <span className={`badge-m3 ${hasOverdue ? 'danger' : 'success'}`}>
-                          {s?.terms || '—'}
+                          {/^\d+$/.test(s?.paymentTerms || '') ? t('cxp.dias', '{{bucket}} días', { bucket: s.paymentTerms }) : s?.paymentTerms || '—'}
                         </span>
                       </td>
                     </tr>
@@ -315,7 +299,7 @@ export default function CxP({ pushToast }) {
                         </span>
                       )}
                     </td>
-                    <td><span className={`badge-m3 ${STATUS_CLASS[b.status]}`}>{STATUS_LABEL[b.status]}</span></td>
+                    <td><StatusBadge tone={STATUS_CLASS[b.status]}>{STATUS_LABEL[b.status]}</StatusBadge></td>
                     <td onClick={e => e.stopPropagation()}>
                       {b.balance > 0 && (
                         <Button size="sm" onClick={() => setPayModal(b)}>
@@ -387,7 +371,7 @@ export default function CxP({ pushToast }) {
                   : t('cxp.dueIn', 'Vence en {{n}} días', { n: Math.abs(selectedBill.daysOverdue) })}
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 }}>
-                <span className={`badge-m3 ${STATUS_CLASS[selectedBill.status]}`}>{STATUS_LABEL[selectedBill.status]}</span>
+                <StatusBadge tone={STATUS_CLASS[selectedBill.status]}>{STATUS_LABEL[selectedBill.status]}</StatusBadge>
                 {selectedBill.balance > 0 && (
                   <Button icon="cash" onClick={() => { setSelectedBill(null); setPayModal(selectedBill); }}>{t('cxp.registrarPago', 'Registrar pago')}
                   </Button>
@@ -400,10 +384,19 @@ export default function CxP({ pushToast }) {
 
       {/* Modal de pago */}
       {payModal && (
-        <PayModal
-          bill={payModal}
+        <SupplierPaymentDialog
+          factura={payModal}
+          pushToast={pushToast}
           onClose={() => setPayModal(null)}
-          onSave={handlePayment}
+          onDone={() => { setPayModal(null); reloadBills(); reloadPays(); }}
+        />
+      )}
+
+      {nuevaFactura && (
+        <SupplierInvoiceDialog
+          pushToast={pushToast}
+          onClose={() => setNuevaFactura(false)}
+          onDone={() => { setNuevaFactura(false); reloadBills(); }}
         />
       )}
     </div>
@@ -415,59 +408,6 @@ function Row({ label, value, mono, bold }) {
     <div className="detail-row">
       <span className="detail-label">{label}</span>
       <span className={mono ? 'mono' : ''} style={{ fontSize: 14, fontWeight: bold ? 700 : 400, textAlign: 'right' }}>{value}</span>
-    </div>
-  );
-}
-
-function PayModal({ bill, onClose, onSave }) {
-  const { t } = useTranslation();
-  const [amount, setAmount]       = useState(bill.balance.toString());
-  const [method, setMethod]       = useState('efectivo');
-  const [reference, setReference] = useState('');
-
-  const valid = parseFloat(amount) > 0 && parseFloat(amount) <= bill.balance;
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>{t('cxp.registrarPago', 'Registrar pago')}</h3>
-          <button className="icon-btn" onClick={onClose}><Icon name="close" /></button>
-        </div>
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="field">
-            <label className="field-label">{t('cxp.documento', 'Documento')}</label>
-            <div className="mono" style={{ fontSize: 14, padding: '6px 0' }}>{bill.id} — {bill.supplierName}</div>
-          </div>
-          <div className="field">
-            <label className="field-label">{t('clients.payment.pendingBalance', 'Saldo pendiente')}</label>
-            <div style={{ fontWeight: 500, color: 'var(--danger)', padding: '6px 0' }}>{Q(bill.balance)}</div>
-          </div>
-          <div className="field">
-            <label className="field-label">{t('cxp.montoAPagarQ', 'Monto a pagar (Q)')}</label>
-            <input type="number" className="field-input mono" value={amount}
-              min="0.01" max={bill.balance} step="0.01"
-              onChange={e => setAmount(e.target.value)} />
-          </div>
-          <div className="field">
-            <label className="field-label">{t('clients.payment.method', 'Método de pago')}</label>
-            <Autocomplete value={method} onChange={(id) => setMethod(id == null ? '' : String(id))}
-              options={PAY_METHODS.map((m) => ({ id: m, name: m.charAt(0).toUpperCase() + m.slice(1) }))}
-              allowClear={false} emptyText={t('cxp.sinMetodos', 'Sin métodos')} aria-label={t('cxp.metodoDePago', 'Método de pago')} />
-          </div>
-          {method !== 'efectivo' && (
-            <div className="field">
-              <label className="field-label">{t('clients.payment.reference', 'Referencia / No. cheque / transferencia')}</label>
-              <input className="field-input" value={reference} onChange={e => setReference(e.target.value)} placeholder={t('cxp.ejTrf49102', 'Ej. TRF-49102')} />
-            </div>
-          )}
-        </div>
-        <div className="modal-foot">
-          <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" disabled={!valid} onClick={() => onSave({ billId: bill.id, amount, method, reference })}>{t('cxp.registrarPago', 'Registrar pago')}
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }

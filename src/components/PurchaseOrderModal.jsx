@@ -213,6 +213,9 @@ export default function PurchaseOrderModal({ suppliers, branches, products, inic
             </table>
             <Button size="sm" icon="plus" type="button" onClick={addItem}>{t('purchases.addLine', 'Agregar línea')}
             </Button>
+            <div className="cfg-hint">
+              {t('purchases.costWithoutTax', 'Escribe el costo sin el IVA que recuperas: así entra al inventario y a contabilidad. El IVA se anota al registrar la factura.')}
+            </div>
             {incompletas > 0 && (
               <div className="cfg-hint" role="status">
                 {t('purchases.incompleteLines', 'Faltan datos en {{n}} línea(s): elige el producto y su costo, o quítalas.', { n: incompletas })}

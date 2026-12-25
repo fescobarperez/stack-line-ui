@@ -10,8 +10,12 @@ function paged({ page = 0, size = 50 } = {}) {
 // ── CxP: facturas de proveedor y pagos ────────────────────────────────
 export const listPurchaseInvoices = (opts) => api.get(`/api/purchase-invoices?${paged(opts)}`);
 export const createPurchaseInvoice = (data) => api.post('/api/purchase-invoices', data);
+/** Órdenes por facturar, cuentas de gasto y tasa de IVA para capturar una factura. */
+export const getSupplierInvoiceForm = () => api.get('/api/purchase-invoices/form');
 export const listSupplierPayments = (opts) => api.get(`/api/supplier-payments?${paged(opts)}`);
 export const createSupplierPayment = (data) => api.post('/api/supplier-payments', data);
+/** De qué cuentas puede salir un pago → { banks, cash }. */
+export const listSupplierPaymentAccounts = () => api.get('/api/supplier-payments/accounts');
 
 // ── Devoluciones: notas de crédito ────────────────────────────────────
 export const listCreditNotes = (opts) => api.get(`/api/credit-notes?${paged(opts)}`);

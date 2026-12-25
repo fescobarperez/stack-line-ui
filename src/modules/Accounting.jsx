@@ -10,7 +10,10 @@ import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
 import AccountingPeriods from '../components/AccountingPeriods.jsx';
 import AccountStatusDialog from '../components/AccountStatusDialog.jsx';
+import InventoryCheck from '../components/InventoryCheck.jsx';
 import StatCard from '../components/StatCard.jsx';
+import HistorialParcial from '../components/HistorialParcial.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { useAccounts, useJournalEntries, usePeriodList } from '../hooks/useAccounting.js';
 import { createAccount, createJournalEntry, enableAccount, getAccountUsage, updateAccount } from '../api/accounting.js';
 import { textoUso, usosDe, usosQueExigenDetalle } from '../lib/accountUsage.js';
@@ -18,6 +21,7 @@ import { aceptaPartidas, admiteSubcuentas, cuentasFueraDelArbol, estaSuspendida,
 import { hoyISO } from '../lib/fechas.js';
 import { periodoDe, problemaDeFecha } from '../lib/periods.js';
 import i18n from 'i18next';
+import { estadoDe } from '../lib/estados.js';
 
 // El árbol admite hasta 9 niveles: cada uno entra 16 px más que el anterior.
 const sangria = (level) => (Math.max(1, Number(level) || 1) - 1) * 16;
@@ -32,7 +36,6 @@ const LEVEL_STYLE  = {
   5: { fontWeight: 400, fontSize: 12, color: 'var(--muted)' },
 };
 const estiloNivel = (level) => LEVEL_STYLE[Math.min(Number(level) || 0, 5)];
-const ENTRY_STATUS  = { posted: 'success', draft: 'warning', reversed: 'neutral' };
 const TYPE_LABEL    = { get auto() { return i18n.t('accounting.automatica', 'Automática'); }, get manual() { return i18n.t('accounting.manual2', 'Manual'); }, get closing() { return i18n.t('accounting.closingEntry', 'Cierre'); } };
 
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
@@ -407,6 +410,7 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
 // ── Panel detalle de comprobante ──────────────────────────────────────────────
 function EntryDetail({ entry, onClose, onReverse }) {
   const { t } = useTranslation();
+  const estado = estadoDe('partida', entry.status, t);
   return (
     <div className="drawer">
       <div className="drawer-head">
@@ -436,7 +440,7 @@ function EntryDetail({ entry, onClose, onReverse }) {
           )}
           <div className="detail-row">
             <span className="detail-label">{t('common.status', 'Estado')}</span>
-            <span className={`badge-m3 ${ENTRY_STATUS[entry.status]}`}>{entry.status}</span>
+            <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>
           </div>
           <div className="detail-row">
             <span className="detail-label">{t('accounting.totalDebit', 'Total débito')}</span>
@@ -485,7 +489,7 @@ export default function Accounting({ pushToast }) {
   const { t } = useTranslation();
   // Plan de cuentas, pólizas y períodos desde el backend (con fallback al mock).
   const { items: apiAccounts, reload: reloadAccounts } = useAccounts();
-  const { items: apiEntries, reload: reloadEntries } = useJournalEntries();
+  const { items: apiEntries, reload: reloadEntries, ...historial } = useJournalEntries();
   const { items: periods, reload: reloadPeriods } = usePeriodList();
   const [creatingPeriod, setCreatingPeriod] = useState(false);
   const [tab, setTab]         = useState('plan');
@@ -664,6 +668,8 @@ export default function Accounting({ pushToast }) {
         />
       </div>
 
+      <HistorialParcial mostrados={apiEntries.length} total={historial.total} loading={historial.loading} onMas={historial.cargarMas} />
+
       {/* Tabs */}
       <div className="tabs">
         <div className={`tab ${tab === 'plan' ? 'active' : ''}`} onClick={() => setTab('plan')}>
@@ -674,6 +680,9 @@ export default function Accounting({ pushToast }) {
         </div>
         <div className={`tab ${tab === 'periodos' ? 'active' : ''}`} onClick={() => setTab('periodos')}>
           {t('accounting.periodsTab', 'Períodos contables')} <span className="count">{periods.length}</span>
+        </div>
+        <div className={`tab ${tab === 'cuadre' ? 'active' : ''}`} onClick={() => setTab('cuadre')}>
+          {t('inventoryCheck.tab', 'Cuadre de inventario')}
         </div>
         <SlideIndicator />
       </div>
@@ -830,7 +839,7 @@ export default function Accounting({ pushToast }) {
               { key: 'totalDebit', header: t('common.total', 'Total'), align: 'right', sortable: true,
                 render: (e) => <span className="num">{fmt(e.totalDebit)}</span> },
               { key: 'status', header: t('common.status', 'Estado'), sortable: true,
-                render: (e) => <span className={`badge-m3 ${ENTRY_STATUS[e.status]}`}>{e.status}</span> },
+                render: (e) => { const s = estadoDe('partida', e.status, t); return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>; } },
             ]}
             rows={filteredEntries}
             rowKey={(e) => e.id}
@@ -849,6 +858,12 @@ export default function Accounting({ pushToast }) {
         <AccountingPeriods periods={periods} accounts={accounts} pushToast={pushToast}
           creating={creatingPeriod} onCreateEnd={() => setCreatingPeriod(false)}
           onChanged={() => Promise.all([reloadPeriods(), reloadEntries(), reloadAccounts()])} />
+      )}
+
+      {/* ── Cuadre de inventario ── */}
+      {tab === 'cuadre' && (
+        <InventoryCheck accounts={accounts} pushToast={pushToast}
+          onPosted={() => Promise.all([reloadEntries(), reloadPeriods()])} />
       )}
 
       {/* Panel detalle comprobante */}

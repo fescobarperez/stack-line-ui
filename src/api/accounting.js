@@ -40,6 +40,12 @@ export const getIncomeStatement = (periodId) => api.get(withPeriod('/api/account
 export const getLedgerTrialBalance = (periodId) => api.get(withPeriod('/api/accounting/ledger/trial-balance', periodId));
 export const getAccountLedger = (accountId, periodId) => api.get(withPeriod(`/api/accounting/ledger/account/${accountId}`, periodId));
 
+// Cuadre de inventario: el del libro contra el de la bodega, y la partida que los
+// iguala. Silenciosa: se vuelve a pedir al elegir la contrapartida.
+export const getInventoryCheck = (counterpartId = null) =>
+  api.get(`/api/accounting/inventory-check${counterpartId ? `?counterpartId=${counterpartId}` : ''}`, { silent: true });
+export const postInventoryCheck = (data) => api.post('/api/accounting/inventory-check', data);
+
 // Partidas automáticas (Contabilidad → Partidas automáticas): casos de uso del
 // sistema, plantillas de partida y qué plantilla se ejecuta en cada caso.
 export const listPostingUseCases = () => api.get('/api/accounting/use-cases');
