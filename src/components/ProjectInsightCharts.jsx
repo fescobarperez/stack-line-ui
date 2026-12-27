@@ -11,12 +11,10 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
+import { useAncho } from '../hooks/useAncho.js';
+import { marcasEje } from '../lib/indicadores.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const Qk = (v) => {
-  const n = Number(v || 0);
-  return Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1)}k` : n.toFixed(0);
-};
 
 /** Estados de cotización que cuentan como firmes. Igual que en el backend. */
 const APROBADAS = new Set(['aprobada', 'convertida']);
@@ -37,6 +35,20 @@ const PALETA = [
   'var(--md-sys-color-outline)',
 ];
 
+/**
+ * Lo que suma el ejecutado: los gastos del proyecto y los cargos de sus
+ * cotizaciones aprobadas. Es la lista de la tabla de gastos y de la gráfica.
+ */
+export function gastosDe(project) {
+  const cargos = (project.quotes || [])
+    .filter((q) => APROBADAS.has(String(q.status || '').toLowerCase()))
+    .flatMap((q) => (q.charges || []).map((c, i) => ({
+      id: `cot-${q.quoteId}-${i}`, source: 'quote', category: c.category, amount: c.computedAmount,
+      description: [c.description, q.docNumber].filter(Boolean).join(' · '),
+    })));
+  return [...(project.costs || []), ...cargos];
+}
+
 /** Agrupa el ejecutado por concepto, en el mismo orden que lo suma el backend. */
 function composicion(project) {
   const partes = new Map();
@@ -46,14 +58,10 @@ function composicion(project) {
     partes.set(etiqueta, (partes.get(etiqueta) || 0) + v);
   };
 
-  for (const costo of project.costs || []) {
-    suma(ETIQUETA_ORIGEN[costo.source] || i18n.t('insights.other', 'Otros'), costo.amount);
-  }
-  for (const cot of project.quotes || []) {
-    if (!APROBADAS.has(String(cot.status || '').toLowerCase())) continue;
-    for (const cargo of cot.charges || []) {
-      suma(cargo.category || i18n.t('insights.quoteCharges', 'Cargos de cotización'), cargo.computedAmount);
-    }
+  for (const gasto of gastosDe(project)) {
+    suma(gasto.source === 'quote'
+      ? gasto.category || i18n.t('insights.quoteCharges', 'Cargos de cotización')
+      : ETIQUETA_ORIGEN[gasto.source] || i18n.t('insights.other', 'Otros'), gasto.amount);
   }
   return [...partes.entries()]
     .map(([label, value]) => ({ label, value }))
@@ -201,7 +209,9 @@ export function CashflowChart({ project, height = 200 }) {
 /** Dibujo compartido: dos líneas acumuladas, cobros en verde y gastos en rojo. */
 function LineasFlujo({ serie, height }) {
   const { t } = useTranslation();
-  const w = 800, pad = { l: 44, r: 12, t: 12, b: 26 };
+  // Al ancho que tiene en pantalla: con una medida fija, en el teléfono las letras no se leían.
+  const [ref, w] = useAncho(800);
+  const pad = { l: 40, r: 12, t: 12, b: 26 };
   const innerW = w - pad.l - pad.r;
   const innerH = height - pad.t - pad.b;
 
@@ -215,36 +225,28 @@ function LineasFlujo({ serie, height }) {
     );
   }
 
-  const max = Math.max(...serie.map((p) => Math.max(p.gasto, p.cobro))) * 1.1 || 1;
+  const marcas = marcasEje(serie.flatMap((p) => [p.gasto, p.cobro]));
+  const max = marcas[0][0];
+  const min = marcas.at(-1)[0];
+  const yDe = (v) => pad.t + innerH - ((v - min) / (max - min)) * innerH;
   const paso = innerW / (serie.length - 1);
-  const puntos = (campo) => serie.map((p, i) => [
-    pad.l + i * paso,
-    pad.t + innerH - (p[campo] / max) * innerH,
-  ]);
+  const puntos = (campo) => serie.map((p, i) => [pad.l + i * paso, yDe(p[campo])]);
   const linea = (pts) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' ');
   const gastos = puntos('gasto');
   const cobros = puntos('cobro');
-  const ticks = 4;
 
   return (
     <>
-      <svg viewBox={`0 0 ${w} ${height}`} style={{ width: '100%', height, display: 'block' }}>
-        {Array.from({ length: ticks + 1 }).map((_, i) => {
-          const y = pad.t + (innerH / ticks) * i;
-          return (
-            <g key={i}>
-              <line x1={pad.l} x2={w - pad.r} y1={y} y2={y} stroke="var(--border)" strokeWidth="1"
-                strokeDasharray={i === ticks ? '' : '2,3'} />
-              <text x={pad.l - 6} y={y + 3} textAnchor="end" fontFamily="var(--font-mono)" fontSize="9.5" fill="var(--muted)">
-                {Qk(max - (max / ticks) * i)}
-              </text>
-            </g>
-          );
-        })}
+      <svg className="chart-area" ref={ref} viewBox={`0 0 ${w} ${height}`} style={{ height }}>
+        {marcas.map(([valor, texto]) => (
+          <g key={valor}>
+            <line x1={pad.l} x2={w - pad.r} y1={yDe(valor)} y2={yDe(valor)} stroke="var(--border)" strokeWidth="1"
+              strokeDasharray={valor ? '2,3' : ''} />
+            <text x={pad.l - 6} y={yDe(valor) + 4} textAnchor="end">{texto}</text>
+          </g>
+        ))}
         {serie.map((p, i) => (i === 0 || i === serie.length - 1) && (
-          <text key={i} x={pad.l + i * paso} y={height - 8}
-            textAnchor={i === 0 ? 'start' : 'end'}
-            fontFamily="var(--font-mono)" fontSize="9.5" fill="var(--muted)">
+          <text key={i} x={pad.l + i * paso} y={height - 8} textAnchor={i === 0 ? 'start' : 'end'}>
             {String(p.fecha).slice(5)}
           </text>
         ))}

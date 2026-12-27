@@ -24,8 +24,9 @@ import { consumeMaterial } from '../api/projects.js';
 import ProjectMaterialsPanel from '../components/ProjectMaterialsPanel.jsx';
 import VariationCard from '../components/VariationCard.jsx';
 import ProjectInvoiceModal from '../components/ProjectInvoiceModal.jsx';
+import ReturnMaterialModal from '../components/ReturnMaterialModal.jsx';
 import DatePicker from '../components/DatePicker.jsx';
-import { CostCompositionChart, CashflowChart } from '../components/ProjectInsightCharts.jsx';
+import { CostCompositionChart, CashflowChart, gastosDe } from '../components/ProjectInsightCharts.jsx';
 import QuoteBuilderModal from '../components/QuoteBuilderModal.jsx';
 import { useProducts } from '../hooks/useCatalog.js';
 import Autocomplete from '../components/Autocomplete.jsx';
@@ -34,6 +35,7 @@ import { useBranches, useClients } from '../hooks/useMasters.js';
 import { createClient } from '../api/partners.js';
 import useAuthorization from '../hooks/useAuthorization.js';
 import AuthorizationDialog from '../components/AuthorizationDialog.jsx';
+import { useConfirm } from '../components/ConfirmDialog.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +43,7 @@ import { hoyISO } from '../lib/fechas.js';
 import i18n from 'i18next';
 
 const Q = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const num = (v) => Number(v || 0).toLocaleString('es-GT', { maximumFractionDigits: 3 });
 // El margen lo calcula el backend y aquí solo se lee. Antes se recalculaba
 // sumando materialsCost al ejecutado, y eso contaba dos veces el material que
 // ya estaba dentro del ejecutado: la lista mostraba −200 donde el backend
@@ -68,7 +71,7 @@ const SOURCES = {
   other:    { get label() { return i18n.t('projects.otro', 'Otro'); },          icon: 'receipt'  },
 };
 
-// ── Modal: cargo manual al proyecto ─────────────────────────────────────────
+// ── Modal: gasto registrado a mano ──────────────────────────────────────────
 function CostModal({ project, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
   const { require: requireAuth, prompt: authPrompt, conservar } = useAuthorization();
@@ -86,8 +89,8 @@ function CostModal({ project, onDone, onClose, pushToast }) {
         form.description.trim() || SOURCES[form.source]?.label);
       if (!auth.granted) {
         pushToast?.(auth.pending
-          ? t('projects.authPending', 'Cargo enviado a autorización')
-          : t('projects.authDenied', 'Cargo no autorizado'), 'danger');
+          ? t('projects.authPending', 'Gasto enviado a autorización')
+          : t('projects.authDenied', 'Gasto no autorizado'), 'danger');
         return;
       }
       conservar(auth);   // si falla, reintentar no vuelve a pedir la contraseña
@@ -97,7 +100,7 @@ function CostModal({ project, onDone, onClose, pushToast }) {
         costDate: form.costDate || null,
         authorizationId: auth.id,
       });
-      pushToast?.(t('projects.costAdded', 'Cargo registrado'), 'success');
+      pushToast?.(t('projects.costAdded', 'Gasto registrado'), 'success');
       onDone();
     } catch (err) {
       pushToast?.(err.message, 'danger');
@@ -108,7 +111,7 @@ function CostModal({ project, onDone, onClose, pushToast }) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>{t('projects.addCost', 'Registrar cargo')}</h3>
+          <h3>{t('projects.addCost', 'Registrar gasto')}</h3>
           <Button variant="ghost" iconOnly icon="x" onClick={onClose} />
         </div>
         <form onSubmit={submit}>
@@ -118,7 +121,7 @@ function CostModal({ project, onDone, onClose, pushToast }) {
                 <label className="field-label">{t('projects.source', 'Origen')}</label>
                 <Autocomplete value={form.source} onChange={(id) => set('source', id == null ? '' : String(id))}
                   options={Object.entries(SOURCES).map(([k, v]) => ({ id: k, name: v.label }))}
-                  allowClear={false} emptyText={t('projects.sinOrigenes', 'Sin orígenes')} aria-label={t('projects.origenDelCargo', 'Origen del cargo')} />
+                  allowClear={false} emptyText={t('projects.sinOrigenes', 'Sin orígenes')} aria-label={t('projects.origenDelCargo', 'Origen del gasto')} />
               </div>
               <div className="field">
                 <label className="field-label">{t('projects.amount', 'Monto')} *</label>
@@ -182,7 +185,9 @@ async function authorizeIfNeeded(requireAuth, project, amount, concepto) {
 function ConsumeModal({ project, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
   const { require: requireAuth, prompt: authPrompt, conservar } = useAuthorization();
-  const { items: materials } = useProducts({ itemType: 'raw_material' });
+  const { items: rawMaterials, loading } = useProducts({ itemType: 'raw_material' });
+  // Lo que se fabrica bajo pedido no está en bodega: el ERP rechaza consumirlo.
+  const materials = rawMaterials.filter((m) => m.tracksStock !== false);
   const { items: branches } = useBranches();
   const [form, setForm] = useState({ productId: '', branchId: '', quantity: '', notes: '' });
   const [busy, setBusy] = useState(false);
@@ -232,10 +237,10 @@ function ConsumeModal({ project, onDone, onClose, pushToast }) {
         </div>
         <form onSubmit={submit}>
           <div className="modal-body">
-            {materials.length === 0 && (
+            {!loading && materials.length === 0 && (
               <div className="alert" style={{ marginBottom: 12 }}>
                 <Icon name="alert" size={16} />
-                {t('projects.noMaterials', 'No hay artículos marcados como materia prima en Inventario.')}
+                {t('projects.noMaterials', 'No hay materia prima que controle existencias en Inventario.')}
               </div>
             )}
             <div className="field" style={{ marginBottom: 12 }}>
@@ -676,7 +681,7 @@ function DuplicateProjectModal({ project, clients, onDone, onClose, pushToast })
                 ? `${t('projects.dup.folders', '{{count}} carpetas', { count: resumen.carpetas })} ${t('projects.dup.and', 'y')} ${t('projects.dup.materials', '{{count}} materiales', { count: resumen.materiales })}`
                 : t('projects.lasCarpetasYMateriales', 'las carpetas y materiales')}
               {cotizaciones > 0 && t('projects.dup.quotes', ', y {{count}} cotizaciones con número nuevo', { count: cotizaciones })}.
-              {' '}{t('projects.noSeCopianLosCargosConsumos', 'No se copian los cargos, consumos, facturas ni pagos del original.')}
+              {' '}{t('projects.noSeCopianLosCargosConsumos', 'No se copian los gastos, consumos, facturas ni pagos del original.')}
               {clienteCambia && ` ${t('projects.lasCotizacionesCopiadasQuedaranANombre', 'Las cotizaciones copiadas quedarán a nombre del cliente nuevo.')}`}
             </div>
           </div>
@@ -693,15 +698,16 @@ function DuplicateProjectModal({ project, clients, onDone, onClose, pushToast })
 }
 
 // ── Drawer: detalle y costos ────────────────────────────────────────────────
-function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pushToast }) {
+export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pushToast }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const [costModal, setCostModal] = useState(false);
   const [payModal, setPayModal] = useState(false);
   const [consumeModal, setConsumeModal] = useState(false);
+  const [porDevolver, setPorDevolver] = useState(null);
   const [quoteBuilder, setQuoteBuilder] = useState(false);
   const [duplicateModal, setDuplicateModal] = useState(false);
-  const [materialsCost, setMaterialsCost] = useState(0);
   const [materialsLoading, setMaterialsLoading] = useState(true);
   const st = STATUS[project.status] || { label: project.status, variant: 'neutral' };
   // Mismo criterio que la lista: el ejecutado y el margen vienen del backend.
@@ -719,9 +725,17 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
   const totalSpinner = <span className="material-total-spinner" role="status" aria-label={t('projects.calculandoMateriales', 'Calculando materiales')} />;
   const overrun = !materialsLoading && marginTotal < 0;
 
-  const removeCost = async (costId) => {
+  const removeCost = async (gasto) => {
+    const ok = await confirm({
+      title: t('projects.deleteCost', 'Eliminar gasto'),
+      message: t('projects.deleteCostMsg', 'Se elimina «{{nombre}}» por {{monto}}. No se puede deshacer.',
+        { nombre: gasto.description || (SOURCES[gasto.source] || SOURCES.other).label, monto: Q(gasto.amount) }),
+      confirmLabel: t('common.delete', 'Eliminar'), danger: true, icon: 'trash',
+    });
+    if (!ok) return;
     try {
-      await deleteProjectCost(project.id, costId);
+      await deleteProjectCost(project.id, gasto.id);
+      pushToast?.(t('projects.costDeleted', 'Gasto eliminado'), 'success');
       onChanged();
     } catch (err) { pushToast?.(err.message, 'danger'); }
   };
@@ -737,21 +751,6 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
   //
   // Un proyecto sin monto contratado no tiene techo contra el cual medir, así
   // que ahí se deja disponible; el backend tampoco le aplica umbral.
-  const materialsCostRowId = 'project-materials-total';
-  const costRows = useMemo(() => {
-    const actualCosts = (project.costs || []).filter((cost) => cost.id !== materialsCostRowId);
-    if (!(materialsCost > 0)) return actualCosts;
-    return [{
-      id: materialsCostRowId,
-      source: 'material',
-      description: 'Materiales planificados',
-      costDate: '—',
-      amount: materialsCost,
-      isMaterialsTotal: true,
-    }, ...actualCosts];
-  }, [materialsCost, project.costs]);
-  const costTotal = costRows.reduce((sum, cost) => sum + Number(cost.amount || 0), 0);
-
   const contracted = Number(project.contracted) || 0;
   const canInvoice = contracted <= 0 || (Number(project.pendingToInvoice) || 0) > 0;
 
@@ -857,7 +856,7 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
             </div>
           </div>
 
-          <ProjectMaterialsPanel project={project} pushToast={pushToast} onMaterialsTotalChange={setMaterialsCost} onMaterialsLoadingChange={setMaterialsLoading} />
+          <ProjectMaterialsPanel project={project} pushToast={pushToast} onMaterialsLoadingChange={setMaterialsLoading} />
 
           <DataTable
             title={t('projects.quotes', 'Cotizaciones asociadas')}
@@ -925,6 +924,59 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
             empty={t('projects.noOperatingCosts', 'Sin costos operativos. Se derivan de los materiales y cargos de las cotizaciones del proyecto.')}
             emptyIcon="cash"
             totals={{ amount: <span className="num">{Q((project.quotes || []).reduce((s, q) => s + Number(q.expenseTotal || 0), 0))}</span> }}
+          />
+
+          {/* Suma lo mismo que la tarjeta «Ejecutado». */}
+          <DataTable
+            title={t('projects.costs', 'Gastos')}
+            columns={[
+              { key: 'source', header: t('projects.source', 'Origen'), sortable: true, card: 'badge',
+                render: (c) => {
+                  const src = c.source === 'quote' ? { label: t('projects.quote', 'Cotización'), icon: 'receipt' }
+                    : SOURCES[c.source] || SOURCES.other;
+                  return <span className="badge-m3"><Icon name={src.icon} size={14} />{src.label}</span>;
+                } },
+              { key: 'description', header: t('common.description', 'Descripción'), card: 'title', className: 'wrap',
+                render: (c) => (
+                  <>
+                    {c.description || '—'}
+                    {c.returned > 0 && (
+                      <div className="body-small muted">
+                        {t('projects.returnedNote', 'Devuelto a bodega: {{n}} de {{total}}', { n: num(c.returned), total: num(c.returned + c.quantity) })}
+                      </div>
+                    )}
+                  </>
+                ) },
+              { key: 'costDate', header: t('common.date', 'Fecha'), sortable: true,
+                render: (c) => c.costDate || '—' },
+              { key: 'amount', header: t('projects.amount', 'Monto'), align: 'right', sortable: true, card: 'amount',
+                render: (c) => <span className="num">{Q(c.amount)}</span> },
+            ]}
+            // Lo registrado a mano se borra y lo que salió de bodega se devuelve.
+            // Las facturas y los cargos de cotización se corrigen donde nacieron.
+            actions={project.status === 'open' ? (c) => (c.quantity != null ? (
+              <Button variant="icon" icon="return" title={t('projects.returnMaterial', 'Devolver a bodega')}
+                onClick={() => setPorDevolver(c)} />
+            ) : c.source !== 'quote' && c.refId == null && (
+              <Button variant="icon" icon="trash" title={t('projects.deleteCost', 'Eliminar gasto')}
+                onClick={() => removeCost(c)} />
+            )) : null}
+            rows={gastosDe(project)}
+            rowKey={(c) => c.id}
+            density="compact"
+            empty={t('projects.noCosts', 'Sin gastos registrados')}
+            emptyIcon="receipt"
+            totals={{ amount: <span className="num">{Q(executedTotal)}</span> }}
+            toolbar={project.status === 'open' && (
+              <>
+                <Button size="sm" icon="box" onClick={() => setConsumeModal(true)}>
+                  {t('projects.consumeMaterial', 'Consumir materia prima')}
+                </Button>
+                <Button size="sm" icon="plus" variant="accent" onClick={() => setCostModal(true)}>
+                  {t('projects.addCost', 'Registrar gasto')}
+                </Button>
+              </>
+            )}
           />
 
           <DataTable
@@ -1041,6 +1093,11 @@ function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicated, pus
           <ConsumeModal project={project} pushToast={pushToast}
             onDone={() => { setConsumeModal(false); onChanged(); }}
             onClose={() => setConsumeModal(false)} />
+        )}
+        {porDevolver && (
+          <ReturnMaterialModal project={project} cost={porDevolver} pushToast={pushToast}
+            onDone={() => { setPorDevolver(null); onChanged(); }}
+            onClose={() => setPorDevolver(null)} />
         )}
         {quoteBuilder && (
           <QuoteBuilderModal project={project} pushToast={pushToast}

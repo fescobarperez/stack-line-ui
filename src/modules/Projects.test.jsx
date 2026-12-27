@@ -1,7 +1,9 @@
-// El cobro de un proyecto usa las mismas cuentas que Cuentas por Cobrar.
+// El cobro de un proyecto usa las mismas cuentas que Cuentas por Cobrar, y su
+// tabla de gastos suma lo mismo que su ejecutado.
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import '../i18n/index.js';
 import i18n from 'i18next';
 
@@ -9,7 +11,8 @@ vi.mock('../api/client.js', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi
 vi.mock('../api/auth.js', () => ({ sessionUser: () => ({ id: 5, name: 'Ana', perms: ['*'] }), sessionCompany: () => null }));
 
 import { api } from '../api/client.js';
-import { PaymentModal } from './Projects.jsx';
+import { ConfirmProvider } from '../components/ConfirmDialog.jsx';
+import { PaymentModal, ProjectDrawer } from './Projects.jsx';
 
 const PROYECTO = { id: 3, clientId: 7, pendingToCollect: 500 };
 const CUENTAS = { banks: [{ id: 4, name: 'GyT · 9 (GTQ)' }], cash: [{ id: 8, code: '110101', name: 'Caja' }, { id: 9, code: '110105', name: 'Caja chica' }] };
@@ -64,5 +67,159 @@ describe('Cobro de un proyecto', () => {
     cuentas = { banks: [], cash: [] };
     montar();
     expect(await screen.findByText(/No hay cuentas de caja habilitadas/)).toBeTruthy();
+  });
+});
+
+describe('Gastos de un proyecto', () => {
+  const GASTOS = [
+    { id: 11, source: 'material', refId: 159, description: 'Tabla de pino × 6', amount: 333, costDate: '2026-12-23',
+      quantity: 6, returned: 0, unit: 'Unidad', branchName: 'Bodega Central' },
+    { id: 12, source: 'purchase', refId: 31, description: 'Maderas del Sur · FAC-9', amount: 400, costDate: '2026-12-21' },
+    { id: 13, source: 'labor', description: 'Instalación', amount: 750, costDate: '2026-12-20' },
+  ];
+  const COTIZACIONES = [
+    { quoteId: 7, docNumber: 'COT-000007', status: 'aprobada', charges: [{ description: 'Flete', category: 'Transporte', computedAmount: 200 }] },
+    { quoteId: 8, docNumber: 'COT-000008', status: 'borrador', charges: [{ description: 'Grúa', category: 'Transporte', computedAmount: 900 }] },
+  ];
+  const abrir = (cambios = {}) => {
+    const p = { pushToast: vi.fn(), onChanged: vi.fn(), onClose: vi.fn() };
+    render(
+      <MemoryRouter><ConfirmProvider>
+        <ProjectDrawer clients={[]} {...p}
+          project={{ id: 3, code: 'PRY-3', name: 'Cocina', status: 'open', contracted: 0, executed: 1683, costs: GASTOS, quotes: COTIZACIONES, ...cambios }} />
+      </ConfirmProvider></MemoryRouter>,
+    );
+    return p;
+  };
+  const tabla = () => screen.getByText('Gastos', { selector: '.tbl-title' }).closest('.datatable');
+  const fila = (texto) => within(tabla()).getByText(texto).closest('tr');
+  const boton = (donde, name) => within(donde).queryByRole('button', { name });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    await i18n.changeLanguage('es');
+    api.get.mockResolvedValue([]);
+    api.post.mockResolvedValue({});
+    api.del.mockResolvedValue(null);
+  });
+
+  it('lista lo mismo que suma el ejecutado: sus gastos y los cargos de lo aprobado', () => {
+    abrir();
+    const filas = [...tabla().querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].slice(0, 4).map((td) => td.textContent));
+    expect(filas.map((f) => f.slice(1))).toEqual([
+      ['Tabla de pino × 6', '2026-12-23', 'Q 333.00'],
+      ['Maderas del Sur · FAC-9', '2026-12-21', 'Q 400.00'],
+      ['Instalación', '2026-12-20', 'Q 750.00'],
+      ['Flete · COT-000007', '—', 'Q 200.00'],
+    ]);
+    expect(['Materia prima', 'Compra', 'Mano de obra', 'Cotización'].every((o, i) => filas[i][0].endsWith(o))).toBe(true);
+    expect(tabla().querySelector('tfoot').textContent).toBe('Q 1,683.00');
+  });
+
+  it('elimina lo registrado a mano y devuelve lo que salió de bodega; lo demás no se toca', () => {
+    abrir();
+    const conBoton = (name) => [...tabla().querySelectorAll('tbody tr')].filter((tr) => boton(tr, name)).map((tr) => tr.querySelectorAll('td')[1].textContent);
+    expect(conBoton('Eliminar gasto')).toEqual(['Instalación']);
+    expect(conBoton('Devolver a bodega')).toEqual(['Tabla de pino × 6']);
+  });
+
+  it('confirma antes de eliminar', async () => {
+    const { pushToast, onChanged } = abrir();
+
+    fireEvent.click(boton(fila('Instalación'), 'Eliminar gasto'));
+    expect(await screen.findByText('Se elimina «Instalación» por Q 750.00. No se puede deshacer.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByText(/Se elimina «Instalación»/)).toBeNull());
+    expect(api.del).not.toHaveBeenCalled();
+
+    fireEvent.click(boton(fila('Instalación'), 'Eliminar gasto'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    expect(api.del.mock.calls).toEqual([['/api/projects/3/costs/13']]);
+    expect(pushToast).toHaveBeenCalledWith('Gasto eliminado', 'success');
+  });
+
+  it('si el ERP no lo deja eliminar, dice por qué y no refresca', async () => {
+    api.del.mockRejectedValue(new Error('El proyecto ya no está abierto'));
+    const { pushToast, onChanged } = abrir();
+    fireEvent.click(boton(fila('Instalación'), 'Eliminar gasto'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    await waitFor(() => expect(pushToast).toHaveBeenCalledWith('El proyecto ya no está abierto', 'danger'));
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  describe('devolver a bodega', () => {
+    const ventana = () => screen.queryByRole('dialog', { name: 'Devolver a bodega' });
+    const dato = (nombre) => within(ventana()).getByText(nombre).closest('.detail-row').lastChild.textContent;
+    const cantidad = (value) => fireEvent.change(within(ventana()).getByRole('spinbutton'), { target: { value } });
+    const abrirVentana = () => {
+      const p = abrir();
+      fireEvent.click(boton(fila('Tabla de pino × 6'), 'Devolver a bodega'));
+      return p;
+    };
+
+    it('propone todo, anticipa lo que se descuenta y devuelve la cantidad pedida', async () => {
+      const { pushToast, onChanged } = abrirVentana();
+      expect([dato('Queda en el proyecto'), dato('Regresa a'), dato('Se descuenta del proyecto')]).toEqual(['6 Unidad', 'Bodega Central', 'Q 333.00']);
+      cantidad('2.5');
+      expect(dato('Se descuenta del proyecto')).toBe('Q 138.75');
+
+      fireEvent.click(boton(ventana(), /^Devolver$/));
+      await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+      expect(api.post.mock.calls).toEqual([['/api/projects/3/costs/11/return', { quantity: 2.5 }]]);
+      expect(pushToast).toHaveBeenCalledWith('Material devuelto a bodega', 'success');
+      expect(ventana()).toBeNull();
+    });
+
+    it('no manda más de lo que queda, ni cero', () => {
+      abrirVentana();
+      for (const mal of ['6.001', '0', '']) {
+        cantidad(mal);
+        expect(dato('Se descuenta del proyecto')).toBe('—');
+        fireEvent.click(boton(ventana(), /^Devolver$/));
+      }
+      expect(api.post).not.toHaveBeenCalled();
+    });
+
+    it('si el ERP no lo acepta, dice por qué y deja la ventana abierta', async () => {
+      api.post.mockRejectedValue(new Error('De este gasto quedan 2 por devolver y se piden 6'));
+      const { pushToast, onChanged } = abrirVentana();
+      fireEvent.click(boton(ventana(), /^Devolver$/));
+      await waitFor(() => expect(pushToast).toHaveBeenCalledWith('De este gasto quedan 2 por devolver y se piden 6', 'danger'));
+      expect(onChanged).not.toHaveBeenCalled();
+      expect(boton(ventana(), /^Devolver$/).disabled).toBe(false);
+    });
+
+    it('la fila dice cuánto se devolvió', () => {
+      abrir({ costs: [{ ...GASTOS[0], quantity: 1, returned: 5, amount: 55.5 }] });
+      expect(within(tabla()).getByText('Devuelto a bodega: 5 de 6')).toBeTruthy();
+    });
+  });
+
+  it('con el proyecto cerrado solo se consulta', () => {
+    abrir({ status: 'closed' });
+    expect(fila('Instalación')).toBeTruthy();
+    expect(within(tabla()).queryAllByRole('button')).toEqual([]);
+  });
+
+  it('«Registrar gasto» lo guarda y refresca el proyecto', async () => {
+    const { pushToast, onChanged } = abrir();
+    fireEvent.click(boton(tabla(), /Registrar gasto/));
+    const ventana = screen.getByRole('heading', { name: 'Registrar gasto' }).closest('.modal');
+    fireEvent.change(within(ventana).getByRole('spinbutton'), { target: { value: '125.50' } });
+    fireEvent.submit(ventana.querySelector('form'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    expect(api.post.mock.calls).toEqual([['/api/projects/3/costs', { source: 'labor', amount: 125.5, description: null, costDate: null, authorizationId: null }]]);
+    expect(pushToast).toHaveBeenCalledWith('Gasto registrado', 'success');
+  });
+
+  it('«Consumir materia prima» ofrece solo la que está en bodega', async () => {
+    const materia = (id, name, tracksStock) => ({ id, sku: `M-${id}`, name, unit: 'Unidad', itemType: 'raw_material', tracksStock, avgCost: 55.5 });
+    api.get.mockImplementation(async (url) => (url.startsWith('/api/products') ? [materia(98, 'Tabla de pino', true), materia(2, 'Pérgola', false)] : []));
+    abrir();
+    fireEvent.click(boton(tabla(), /Consumir materia prima/));
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Producto' }));
+    expect(await screen.findByRole('option', { name: /Tabla de pino/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Pérgola/ })).toBeNull();
   });
 });

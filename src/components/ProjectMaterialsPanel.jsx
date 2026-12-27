@@ -526,7 +526,7 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
   </div>;
 }
 
-export default function ProjectMaterialsPanel({ project, pushToast, onMaterialsTotalChange, onMaterialsLoadingChange }) {
+export default function ProjectMaterialsPanel({ project, pushToast, onMaterialsLoadingChange }) {
   const { t } = useTranslation();
   const [plan, setPlan] = useState({ groups: [], ungrouped: [], estimatedCost: 0, materialCount: 0 });
   const [loading, setLoading] = useState(true);
@@ -549,7 +549,6 @@ export default function ProjectMaterialsPanel({ project, pushToast, onMaterialsT
   }, [project.id]);
   useEffect(() => { reload(); }, [reload]);
   useEffect(() => { onMaterialsLoadingChange?.(loading); }, [loading, onMaterialsLoadingChange]);
-  useEffect(() => { onMaterialsTotalChange?.(Number(plan.estimatedCost || 0)); }, [onMaterialsTotalChange, plan.estimatedCost]);
 
   const groups = useMemo(() => plan.groups || [], [plan.groups]);
   const openMaterialModal = async () => {

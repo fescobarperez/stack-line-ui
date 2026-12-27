@@ -19,3 +19,6 @@ export const setProjectStatus = (id, status, note) =>
 
 /** Consume materia prima de bodega y la carga al proyecto al costo promedio. */
 export const consumeMaterial = (id, data) => api.post(`/api/projects/${id}/consume`, data);
+
+/** Devuelve a bodega el material de un gasto que el proyecto no usó, todo o una parte. */
+export const returnMaterial = (id, costId, quantity) => api.post(`/api/projects/${id}/costs/${costId}/return`, { quantity });

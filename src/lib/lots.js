@@ -67,6 +67,7 @@ export const MOVEMENT_TYPES = {
   return:              { label: 'Devolución',         icon: 'return',   variant: 'info' },
   return_void:         { label: 'Anulación de devolución', icon: 'receipt', variant: '' },
   project_consumption: { label: 'Consumo de proyecto', icon: 'box',     variant: 'neutral' },
+  project_return:      { label: 'Devolución de proyecto', icon: 'return', variant: 'info' },
   expiry_writeoff:     { label: 'Baja por vencimiento', icon: 'trash',  variant: 'danger' },
   relocation:          { label: 'Reabastecimiento',   icon: 'transfer', variant: 'tertiary' },
   clinical_consumption: { label: 'Consumo en cita',    icon: 'health',   variant: 'neutral' },
