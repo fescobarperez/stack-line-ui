@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  porcentajes,
-  montoCorto, ticketPromedio, ultimoConteo, usosDelMes, variacion, variacionTicketSemanal,
+  marcasEje, porcentajes,
+  montoCorto, porMes, ticketPromedio, ultimoConteo, usosDelMes, variacion, variacionTicketSemanal,
 } from './indicadores.js';
 
 const semana = (total, tickets) => Array.from({ length: 7 }, () => ({ total, tickets }));
@@ -17,6 +17,14 @@ describe('indicadores', () => {
     expect(ticketPromedio([{ total: 100, tickets: 1 }, { total: 100, tickets: 3 }])).toBe(50);
     expect(ticketPromedio([{ total: 0, tickets: 0 }])).toBeNull();
     expect(ticketPromedio([])).toBeNull();
+  });
+
+  it('suma la serie por mes, sin perder los meses sin ventas ni dejar residuos', () => {
+    expect(porMes([
+      { d: '2026-10-31', total: 0.1, tickets: 1 }, { d: '2026-11-01', total: 0, tickets: 0 }, { d: '2026-11-30', total: 0, tickets: 0 },
+      { d: '2026-12-01', total: 0.1, tickets: 1 }, { d: '2026-12-02', total: 0.2, tickets: 2 }, { d: '2026-12-03', total: -50, tickets: 0 },
+    ])).toEqual([{ d: '2026-10', total: 0.1, tickets: 1 }, { d: '2026-11', total: 0, tickets: 0 }, { d: '2026-12', total: -49.7, tickets: 3 }]);
+    expect(porMes([])).toEqual([]);
   });
 
   it('compara los últimos 7 días con los 7 anteriores aunque la serie sea más larga', () => {
@@ -47,6 +55,23 @@ describe('indicadores', () => {
     expect(ultimoConteo(s).backendId).toBe(4);
     expect(s.map((x) => x.backendId)).toEqual([1, 4, 3, 5, 6]);
     expect(ultimoConteo(s.slice(3))).toBeNull();
+  });
+
+  it('el eje dice justo lo que vale cada línea, cubre todos los montos y pasa por cero', () => {
+    const vale = (texto) => parseFloat(texto) * ({ k: 1000, M: 1e6 }[texto.at(-1)] ?? 1);
+    expect(marcasEje([5000]).map(([, texto]) => texto)).toEqual(['6k', '4.5k', '3k', '1.5k', '0']);
+    for (const montos of [[0], [0.35], [4.99], [97], [999], [1083, 1000], [14409.99], [98765], [1e6], [47e6], [5000, -300], [-80], [0, -12500]]) {
+      const marcas = marcasEje(montos);
+      const valores = marcas.map(([valor]) => valor);
+      expect(marcas.map(([, texto]) => vale(texto)), `${montos}`).toEqual(valores);
+      expect(new Set(valores).size).toBe(valores.length);
+      expect(valores).toContain(0);
+      expect(valores[0]).toBeGreaterThanOrEqual(Math.max(...montos));
+      expect(valores.at(-1)).toBeLessThanOrEqual(Math.min(...montos));
+      expect(valores.length).toBeLessThanOrEqual(7);
+      // Lo que cabe a la izquierda de la gráfica.
+      expect(Math.max(...marcas.map(([, texto]) => texto.length))).toBeLessThanOrEqual(5);
+    }
   });
 
   it('abrevia montos', () => {

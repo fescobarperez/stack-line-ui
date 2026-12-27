@@ -1,10 +1,11 @@
 // Hook del Dashboard general. 100% datos reales del backend (sin fallback a mock):
 // si no responde → estructura vacía + error.
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
 import { getDashboard } from '../api/dashboard.js';
 import { felDeTicket } from '../lib/billing.js';
 import { porcentajes } from '../lib/indicadores.js';
 import { porMetodoDePago } from '../lib/pagos.js';
+import { useConsulta } from './useConsulta.js';
 
 const EMPTY = {
   kpis: { salesToday: 0, ticketsToday: 0, avgTicket: 0, lowStockCount: 0 },
@@ -28,17 +29,5 @@ function fromApi(d) {
 }
 
 export function useDashboard(days = 14) {
-  const [state, setState] = useState({ data: EMPTY, loading: true, error: null });
-
-  const reload = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true }));
-    try {
-      setState({ data: fromApi(await getDashboard(days)), loading: false, error: null });
-    } catch (err) {
-      setState({ data: EMPTY, loading: false, error: err });
-    }
-  }, [days]);
-
-  useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+  return useConsulta(useCallback(async () => fromApi(await getDashboard(days)), [days]), EMPTY);
 }

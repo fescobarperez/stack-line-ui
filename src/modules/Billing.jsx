@@ -37,6 +37,7 @@ import {
   certificadosEl, diaDte, fechaCorta, filtrarVentas, indicadores, bloqueLibro, libroDeVentas, mesesConDte, unirVentasYFel,
 } from '../lib/billing.js';
 import { estadoDe } from '../lib/estados.js';
+import { mesEscrito } from '../lib/encabezado.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const filas = (r) => (Array.isArray(r) ? r : r?.content || []);
@@ -500,7 +501,7 @@ function BillingModule({ pushToast }) {
             <span className="muted">{t('billing.book.hint', 'DTE autorizados del mes. Las notas de crédito restan.')}</span>
             <div className="grow" />
             <ExportMenu disabled={libro.length === 0} nombre={`Libro-de-ventas-${mesLibro || 'todo'}`} titulo={t('billing.tabs.book', 'Libro de ventas')}
-              subtitulo={`${t('billing.book.month', 'Mes')}: ${mesLibro || '—'} · ${t('billing.book.hint', 'DTE autorizados del mes. Las notas de crédito restan.')}`}
+              filtros={[[t('billing.book.month', 'Mes'), mesEscrito(mesLibro)]]} nota={t('billing.book.hint', 'DTE autorizados del mes. Las notas de crédito restan.')}
               bloques={() => [bloqueLibro(libro, t)]} pushToast={pushToast} />
           </div>
           <DataTable

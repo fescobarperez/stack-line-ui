@@ -1124,12 +1124,9 @@ select.input option {
    (~166 px) y textos como «Todas las sucursales» se cortaban contra la flecha. */
 .filterbar .autocomplete { width: 200px; max-width: 100%; }
 
-/* ===== Chart placeholder ===== */
-.chart-area {
-  width: 100%;
-  height: 220px;
-  position: relative;
-}
+/* ===== Gráficas de línea y de área (AreaChart, cobros contra gastos) ===== */
+.chart-area { display: block; width: 100%; height: 220px; }
+.chart-area text { font: 400 11px/16px var(--font-mono); fill: var(--muted); }
 
 /* ===== Utility ===== */
 .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
@@ -3543,6 +3540,11 @@ table.tbl tfoot td {
   background: var(--md-sys-color-surface-container);
   position: sticky; bottom: 0; z-index: 1;
 }
+/* Un monto no se parte en dos líneas, tampoco en el total. */
+table.tbl tfoot td.num { white-space: nowrap; }
+
+/* Columna de texto largo: se parte en vez de ensanchar la tabla. */
+table.tbl td.wrap { white-space: normal; overflow-wrap: anywhere; }
 
 /* Contenedor con borde + estados + paginación (para <DataTable>) */
 /* Dos DataTable seguidas necesitan aire: el className del componente va a la
@@ -3562,6 +3564,12 @@ table.tbl tfoot td {
 }
 .tbl-title { font: 500 16px/24px var(--font-sans); letter-spacing: .15px; color: var(--md-sys-color-on-surface); }
 .tbl-toolbar-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+/* En el teléfono, los botones que no caben junto al título bajan a otra línea. */
+@media (max-width: 599px) {
+  .datatable > .tbl-toolbar { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .tbl-title { margin-right: auto; }
+  .tbl-toolbar-actions { display: contents; }
+}
 .tbl-empty, .tbl-loading {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 8px; padding: 48px 16px; text-align: center;

@@ -11,6 +11,8 @@
 // de moneda es presentación (numFmt), no contenido: la celda sigue valiendo
 // 1234.5 aunque se lea "1,234.50".
 
+import { MARCA_PNG } from './marcaReportes.js';
+
 const ENC = new TextEncoder();
 
 // ── ZIP ──────────────────────────────────────────────────────────────────────
@@ -31,7 +33,7 @@ function crc32(bytes) {
   return (c ^ 0xFFFFFFFF) >>> 0;
 }
 
-/** Empaqueta [{nombre, texto}] en un ZIP sin comprimir. */
+/** Empaqueta [{nombre, texto}] (o `bytes`, para una imagen) en un ZIP sin comprimir. */
 function zip(entradas) {
   const partes = [];
   const central = [];
@@ -40,8 +42,8 @@ function zip(entradas) {
   const u16 = (v) => [v & 0xFF, (v >>> 8) & 0xFF];
   const u32 = (v) => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
 
-  for (const { nombre, texto } of entradas) {
-    const datos = ENC.encode(texto);
+  for (const { nombre, texto, bytes } of entradas) {
+    const datos = bytes ?? ENC.encode(texto);
     const nom = ENC.encode(nombre);
     const crc = crc32(datos);
 
@@ -92,7 +94,7 @@ function columna(i) {
   return s;
 }
 
-const NORMAL = 0, NEGRITA = 1, MONEDA = 2, MONEDA_NEGRITA = 3;
+const NORMAL = 0, NEGRITA = 1, MONEDA = 2, MONEDA_NEGRITA = 3, EMPRESA = 4, TITULO = 5, GRIS = 6;
 
 /** Ancho de cada columna según lo que lleva, entre 10 y 50 letras. Con las primeras 500 filas basta. */
 function anchosDe(bloque) {
@@ -116,21 +118,47 @@ function celdaXml(valor, fila, col, estilo) {
 export const esFilaDeImporte = (fila) => typeof fila[0] === 'string' && fila[0].endsWith('(Q)');
 
 /**
- * Una hoja a partir de un bloque.
- * @param {{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array}} bloque
- *   `totales` es la última fila, en negrita
+ * El encabezado del reporte (lib/encabezado.js), arriba de la tabla. Cada dato va
+ * en una sola celda y se extiende sobre las vacías de su derecha: así no estira
+ * las columnas. La marca tiene su propia fila: hay visores (la vista previa del
+ * Mac) que pintan las imágenes siempre en la esquina, y taparía un texto.
  */
-function hojaXml(bloque) {
-  const moneda = new Set(bloque.moneda || []);
+function encabezadoXml(e, bloque) {
   const filas = [];
-  let n = 0;
+  const agregar = (celda, alto = '') => { filas.push(`<row r="${filas.length + 1}"${alto}>${celda(filas.length + 1)}</row>`); };
+  const texto = (valor, estilo) => (n) => celdaXml(valor, n, 0, estilo);
+  agregar(texto(' ', NORMAL), ' ht="30" customHeight="1"');
+  agregar(texto(e.empresa, EMPRESA), ' ht="24" customHeight="1"');
+  if (e.contacto) agregar(texto(e.contacto, GRIS));
+  agregar(texto(e.titulo, TITULO), ' ht="22" customHeight="1"');
+  if (e.nota) agregar(texto(e.nota, GRIS));
+  for (const [nombre, valor] of e.filtros) {
+    agregar((n) => `<c r="A${n}" t="inlineStr"><is><r><rPr><b/><sz val="11"/><rFont val="Calibri"/></rPr><t xml:space="preserve">${esc(nombre)}: </t></r>`
+      + `<r><rPr><sz val="11"/><rFont val="Calibri"/></rPr><t xml:space="preserve">${esc(valor)}</t></r></is></c>`);
+  }
+  agregar(texto(e.emitido, GRIS));
+  agregar(() => '');
+  // El nombre de la tabla, si no es el mismo del reporte: la pestaña lo corta a 31 letras.
+  if (bloque.titulo && bloque.titulo !== e.titulo) agregar(texto(bloque.titulo, NEGRITA));
+  return filas;
+}
+
+/**
+ * Una hoja a partir de un bloque.
+ * @param {{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array, fuertes?:number[]}} bloque
+ *   `totales` es la última fila, en negrita; `fuertes`, las filas de datos que también van así
+ */
+function hojaXml(bloque, encabezado) {
+  const moneda = new Set(bloque.moneda || []);
+  const fuertes = new Set(bloque.fuertes || []);
+  const filas = encabezado ? encabezadoXml(encabezado, bloque) : [];
 
   if (bloque.cabeceras) {
-    n += 1;
+    const n = filas.length + 1;
     filas.push(`<row r="${n}">${bloque.cabeceras.map((h, i) => celdaXml(h, n, i, NEGRITA)).join('')}</row>`);
   }
   const agregar = (fila, normal, importe) => {
-    n += 1;
+    const n = filas.length + 1;
     const deImporte = esFilaDeImporte(fila);
     filas.push(`<row r="${n}">${fila.map((v, i) => {
       // Formato de moneda en las columnas declaradas y, ademas, en cualquier
@@ -140,31 +168,53 @@ function hojaXml(bloque) {
       return celdaXml(v, n, i, esMoneda ? importe : normal);
     }).join('')}</row>`);
   };
-  for (const fila of bloque.filas || []) agregar(fila, NORMAL, MONEDA);
+  (bloque.filas || []).forEach((fila, i) => (fuertes.has(i) ? agregar(fila, NEGRITA, MONEDA_NEGRITA) : agregar(fila, NORMAL, MONEDA)));
   if (bloque.totales) agregar(bloque.totales, NEGRITA, MONEDA_NEGRITA);
 
   const anchos = anchosDe(bloque)
     .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
 
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-    + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
     + (anchos ? `<cols>${anchos}</cols>` : '')
-    + `<sheetData>${filas.join('')}</sheetData></worksheet>`;
+    + `<sheetData>${filas.join('')}</sheetData>${encabezado ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
 }
+
+// ── La marca en la hoja ──────────────────────────────────────────────────────
+
+const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+const RELACION = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const EMU = 9525;   // un pixel, en la unidad de los dibujos de Office
+
+const unaRelacion = (tipo, destino) => `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
+  + `<Relationship Id="rId1" Type="${RELACION}/${tipo}" Target="${destino}"/></Relationships>`;
+
+const DIBUJO = `${XML}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">`
+  + `<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>${5 * EMU}</xdr:rowOff></xdr:from>`
+  + `<xdr:ext cx="${104 * EMU}" cy="${24 * EMU}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Stackline" descr="Stackline"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`
+  + `<xdr:blipFill><a:blip xmlns:r="${RELACION}" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`
+  + `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${104 * EMU}" cy="${24 * EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
 
 const ESTILOS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-  + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
-  + '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+  + '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font>'
+  + '<font><b/><sz val="11"/><name val="Calibri"/></font>'
+  + '<font><b/><sz val="16"/><name val="Calibri"/></font>'
+  + '<font><b/><sz val="13"/><name val="Calibri"/></font>'
+  + '<font><sz val="10"/><color rgb="FF726A72"/><name val="Calibri"/></font></fonts>'
   + '<fills count="2"><fill><patternFill patternType="none"/></fill>'
   + '<fill><patternFill patternType="gray125"/></fill></fills>'
   + '<borders count="1"><border/></borders>'
   + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-  + '<cellXfs count="4">'
+  + '<cellXfs count="7">'
   + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
   + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
   + '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
   + '<xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>'
+  + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+  + '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+  + '<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
   + '</cellXfs>'
   // Sin <cellStyles> Excel considera el libro incompleto y ofrece repararlo.
   + '<cellStyles count=\'1\'><cellStyle name=\'Normal\' xfId=\'0\' builtinId=\'0\'/></cellStyles>'
@@ -187,10 +237,11 @@ function nombreHoja(titulo, usados) {
  * Arma y descarga un .xlsx con una pestaña por bloque.
  *
  * @param {string} nombre  nombre del archivo, sin extensión
- * @param {Array<{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array}>} bloques
+ * @param {Array<{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array, fuertes?:number[]}>} bloques
+ * @param {object} [encabezado]  lo que devuelve `encabezadoDe` (lib/encabezado.js); va arriba en cada pestaña
  * @returns {number} cuántas filas de datos se escribieron
  */
-export function descargaXlsx(nombre, bloques) {
+export function descargaXlsx(nombre, bloques, encabezado = null) {
   const utiles = (bloques || []).filter((b) => b && (b.filas || []).length);
   if (!utiles.length) return 0;
 
@@ -198,16 +249,18 @@ export function descargaXlsx(nombre, bloques) {
   const hojas = utiles.map((b, i) => ({
     nombre: nombreHoja(b.titulo, usados),
     archivo: `xl/worksheets/sheet${i + 1}.xml`,
-    xml: hojaXml(b),
+    xml: hojaXml(b, encabezado),
   }));
 
   const tipos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     + '<Default Extension="xml" ContentType="application/xml"/>'
+    + (encabezado ? '<Default Extension="png" ContentType="image/png"/>' : '')
     + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
     + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
     + hojas.map((h) => `<Override PartName="/${h.archivo}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
+    + (encabezado ? hojas.map((_, i) => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('') : '')
     + '</Types>';
 
   const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -227,6 +280,16 @@ export function descargaXlsx(nombre, bloques) {
     + `<Relationship Id="rId${hojas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
     + '</Relationships>';
 
+  // Cada pestaña lleva su dibujo; la imagen es una sola para todas.
+  const marca = !encabezado ? [] : [
+    { nombre: 'xl/media/stackline.png', bytes: Uint8Array.from(atob(MARCA_PNG), (c) => c.charCodeAt(0)) },
+    ...hojas.flatMap((_, i) => [
+      { nombre: `xl/worksheets/_rels/sheet${i + 1}.xml.rels`, texto: unaRelacion('drawing', `../drawings/drawing${i + 1}.xml`) },
+      { nombre: `xl/drawings/drawing${i + 1}.xml`, texto: DIBUJO },
+      { nombre: `xl/drawings/_rels/drawing${i + 1}.xml.rels`, texto: unaRelacion('image', '../media/stackline.png') },
+    ]),
+  ];
+
   const blob = zip([
     { nombre: '[Content_Types].xml', texto: tipos },
     { nombre: '_rels/.rels', texto: rels },
@@ -234,6 +297,7 @@ export function descargaXlsx(nombre, bloques) {
     { nombre: 'xl/_rels/workbook.xml.rels', texto: libroRels },
     { nombre: 'xl/styles.xml', texto: ESTILOS },
     ...hojas.map((h) => ({ nombre: h.archivo, texto: h.xml })),
+    ...marca,
   ]);
 
   const url = URL.createObjectURL(blob);

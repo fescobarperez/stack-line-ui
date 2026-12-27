@@ -248,7 +248,7 @@ export default function Promotions({ pushToast }) {
         </div>
         <div className="page-head-actions">
           <ExportMenu nombre={`promociones-${tab}-${hoyISO()}`} titulo={t('promotions.title', 'Promociones')}
-            subtitulo={PESTANAS.find((p) => p.id === tab)?.label}
+            filtros={[[t('exportar.vista', 'Vista'), PESTANAS.find((p) => p.id === tab)?.label]]}
             bloques={tab === 'efectividad' ? bloquesEfectividad : bloquesLista} pushToast={pushToast} />
           <Button icon="plus" variant="accent" onClick={() => { setShowNew(true); setStep(1); }}>{t('promotions.newPromo', 'Nueva promoción')}
           </Button>

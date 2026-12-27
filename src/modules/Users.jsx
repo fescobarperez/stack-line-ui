@@ -20,6 +20,7 @@ import { statusPayload } from '../lib/users.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import { useAuthLevels } from '../hooks/useOperations.js';
+import { filtroBusqueda } from '../lib/encabezado.js';
 
 // managerId/authLevelId/branchIds son el árbol de autorizaciones: jefe directo,
 // nivel de autoridad y qué sucursales cubre como aprobador.
@@ -215,7 +216,12 @@ export default function Users({ pushToast }) {
       t('common.branch', 'Sucursal'), t('users.lastAccess', 'Último acceso'), t('common.status', 'Estado')],
     filas: filteredUsers.map((u) => [u.name, u.email, u.phone, u.role, u.branch, u.online ? t('users.enLinea', 'En línea') : u.last, estadoUsuario(u.status)]),
   }];
-  const filtrosUsuarios = [filterRole, filterBranch, filterStatus && estadoUsuario(filterStatus), search.trim() && `«${search.trim()}»`].filter(Boolean).join(' · ');
+  const filtrosUsuarios = [
+    [t('users.role', 'Rol'), filterRole || t('common.all', 'Todos')],
+    [t('common.branch', 'Sucursal'), filterBranch || t('common.allFem', 'Todas')],
+    [t('common.status', 'Estado'), filterStatus ? estadoUsuario(filterStatus) : t('common.all', 'Todos')],
+    filtroBusqueda(search),
+  ];
 
   const matrixForRole = selectedRole ? permsToMatrix(selectedRole.perms, permCatalog.ids) : initPerms(permCatalog.ids);
 
@@ -230,7 +236,7 @@ export default function Users({ pushToast }) {
         <div className="page-head-actions">
           {tab === 'usuarios' && (
             <>
-              <ExportMenu nombre={`usuarios-${hoyISO()}`} titulo={t('users.tabs.users', 'Usuarios')} subtitulo={filtrosUsuarios}
+              <ExportMenu nombre={`usuarios-${hoyISO()}`} titulo={t('users.tabs.users', 'Usuarios')} filtros={filtrosUsuarios}
                 bloques={bloques} pushToast={pushToast} />
               <Button icon="plus" variant="accent" onClick={openCreateUser}>{t('users.newUser', 'Nuevo usuario')}
               </Button>

@@ -29,6 +29,7 @@ export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
   const [datos, setDatos] = useState(null);
   const [cargando, setCargando] = useState(true);
   const set = (k, v) => setFiltros((f) => ({ ...f, [k]: v }));
+  const ORDENES = [{ id: 'amount', name: t('profitability.gananciaEnQuetzales', 'Ganancia en quetzales') }, { id: 'percent', name: t('profitability.margenPorcentual', 'Margen porcentual') }];
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -38,7 +39,11 @@ export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
       // El boton de exportar vive en la cabecera de /reports, fuera de este
       // panel; se le pasa lo cargado para que pueda volcarlo sin repetir la
       // llamada ni duplicar los filtros.
-      onDatos?.(d);
+      onDatos?.({ ...d, filtros: [
+        [t('profitability.proyectos', 'Proyectos'), ESTADOS.find((e) => e.value === filtros.status)?.label],
+        [t('profitability.ordenarPor', 'Ordenar por'), ORDENES.find((o) => o.id === filtros.orderBy)?.name],
+        [t('profitability.cuantos', 'Cuántos'), `Top ${filtros.limit}`],
+      ] });
     }
     catch (error) { pushToast?.(t('profitability.noSePudoCargarLaRentabilidad', 'No se pudo cargar la rentabilidad: {{message}}', { message: error.message }), 'danger'); }
     finally { setCargando(false); }
@@ -98,7 +103,7 @@ export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
           <label className="field-label">{t('profitability.ordenarPor', 'Ordenar por')}</label>
           <Autocomplete value={filtros.orderBy}
             onChange={(id) => set('orderBy', id == null ? '' : String(id))}
-            options={[{ id: 'amount', name: t('profitability.gananciaEnQuetzales', 'Ganancia en quetzales') }, { id: 'percent', name: t('profitability.margenPorcentual', 'Margen porcentual') }]}
+            options={ORDENES}
             allowClear={false}
             emptyText={t('common.noMatches', 'Sin coincidencias')}
             aria-label={t('profitability.ordenarPor', 'Ordenar por')} />

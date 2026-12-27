@@ -16,6 +16,7 @@ import { useLoyalty } from '../hooks/useLoyalty.js';
 import { hoyISO, mesActual } from '../lib/fechas.js';
 import { colorDeNivel, nivelDe, siguienteNivel, tiposDeMovimiento, valorDePuntos } from '../lib/loyalty.js';
 import { addLoyaltyMovement, loyaltyMovements } from '../api/wave3.js';
+import { filtroBusqueda } from '../lib/encabezado.js';
 
 const Q = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const entero = (n) => Number(n || 0).toLocaleString('es-GT');
@@ -82,8 +83,9 @@ export default function Loyalty({ pushToast }) {
   // Los movimientos llegan por tramos: si faltan, el documento lo dice.
   const faltan = deMovimientos && movimientos.length < totalMovimientos
     && t('common.showing', 'Mostrando {{count}} de {{total}}', { count: movimientos.length, total: totalMovimientos });
-  const filtros = [deMovimientos ? tipoFiltro !== 'todos' && TIPOS[tipoFiltro]?.label : nivelFiltro !== 'todos' && programa?.tiers.find((n) => n.code === nivelFiltro)?.name,
-    !deMovimientos && search.trim() && `«${search.trim()}»`, faltan].filter(Boolean).join(' · ');
+  const filtros = deMovimientos
+    ? [[t('common.type', 'Tipo'), TIPOS[tipoFiltro]?.label ?? t('common.all', 'Todos')]]
+    : [[t('loyalty.nivel', 'Nivel'), programa?.tiers.find((n) => n.code === nivelFiltro)?.name ?? t('common.all', 'Todos')], filtroBusqueda(search)];
 
   const columnasMiembro = [
     { key: 'name', header: t('common.client', 'Cliente'), sortable: true, card: 'title', render: (m) => (
@@ -127,7 +129,7 @@ export default function Loyalty({ pushToast }) {
         <div className="page-head-actions">
           <ExportMenu disabled={!programa} nombre={`fidelizacion-${deMovimientos ? 'movimientos' : 'miembros'}-${hoyISO()}`}
             titulo={`${t('loyalty.title', 'Programa de Fidelización')} · ${deMovimientos ? t('loyalty.movimientos', 'Movimientos') : t('loyalty.tabs.members', 'Miembros')}`}
-            subtitulo={filtros} bloques={bloques} pushToast={pushToast} />
+            filtros={filtros} nota={faltan || ''} bloques={bloques} pushToast={pushToast} />
           <Button icon="plus" variant="accent" onClick={() => setInscribiendo(true)}>{t('loyalty.newMember', 'Nuevo miembro')}</Button>
         </div>
       </div>

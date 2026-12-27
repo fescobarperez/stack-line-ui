@@ -1,7 +1,7 @@
 // Cada pantalla con «Exportar»: qué manda al PDF (y por lo tanto al Excel, que
 // sale de las mismas tablas). Se pulsa el botón de verdad, con datos de prueba.
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '../i18n/index.js';
 
@@ -9,13 +9,15 @@ const D = vi.hoisted(() => {
   const lista = (...items) => ({ items, loading: false, error: null, reload: () => {} });
   return {
     lista,
+    cargando: false,
+    tendencia: [],
     dashboard: {
       salesTrend: [{ d: '2026-12-23', total: 100, tickets: 1 }, { d: '2026-12-24', total: 50.5, tickets: 2 }],
       salesByCat: [{ cat: null, total: 100, pct: 66 }, { cat: 'Pisos', total: 50.5, pct: 34 }], topProducts: [{ sku: 'P-1', name: 'Tabla', qty: 3, total: 150.5, trend: '' }],
       branchSales: [{ id: 1, name: 'Central', sales: 150.5 }], paymentSales: [{ method: 'credito', total: 100, pct: 66 }, { method: 'efectivo', total: 50.5, pct: 34 }], lowStock: [{ sku: 'P-2', name: 'Clavo', stock: 1, min: 5 }],
       recentTickets: [{ id: 'FAC-1', date: '2026-12-24T16:00:00Z', branch: 'Central', pay: 'efectivo', total: 50.5, fel: { felState: 'certified' } }],
     },
-    periodos: [{ id: 7, name: 'Diciembre 2026' }],
+    periodos: [{ id: 7, name: 'Diciembre 2026', startDate: '2026-12-01', endDate: '2026-12-31' }],
     balance: { data: { balanced: true, rows: [
       { accountId: 1, code: '110101', name: 'Caja', openingDebit: 10, openingCredit: 0, periodDebit: 5, periodCredit: 0, closingDebit: 15, closingCredit: 0 },
       { accountId: 2, code: '110102', name: 'Bancos', openingDebit: 0, openingCredit: 0, periodDebit: 0, periodCredit: 0, closingDebit: 0, closingCredit: 0 },
@@ -37,22 +39,24 @@ const D = vi.hoisted(() => {
 });
 vi.mock('../api/client.js', () => ({ api: { get: vi.fn(async () => []), post: vi.fn(async () => new Blob(['%PDF'])), put: vi.fn(), del: vi.fn() }, currentCompanyId: () => '1' }));
 vi.mock('../lib/saleTicket.js', async (original) => ({ ...(await original()), descargarBlob: vi.fn() }));
-vi.mock('../hooks/useDashboard.js', () => ({ useDashboard: () => ({ data: D.dashboard, loading: false }) }));
-vi.mock('../hooks/useAccounting.js', () => ({ usePeriods: () => D.periodos, useLedgerTrialBalance: () => D.balance, useAccountLedger: () => D.mayor, useAccounts: () => D.vacia }));
+vi.mock('../hooks/useDashboard.js', () => ({ useDashboard: () => ({ data: D.dashboard, loading: D.cargando }) }));
+vi.mock('../hooks/useAccounting.js', () => ({ usePeriods: () => D.periodos, useLedgerTrialBalance: () => ({ ...D.balance, loading: D.cargando }), useAccountLedger: () => D.mayor, useAccounts: () => D.vacia }));
 vi.mock('../hooks/useMasters.js', () => ({ useUsers: () => D.usuarios, useRoles: () => D.vacia, useBranches: () => D.vacia, useSuppliers: () => D.vacia }));
 vi.mock('../hooks/useCatalog.js', () => ({ useCategories: () => [] }));
 vi.mock('../hooks/useMarketing.js', () => ({ usePromotions: () => D.promos }));
 vi.mock('../hooks/useOperations.js', () => ({ useAuthLevels: () => D.vacia, useBankAccounts: () => D.bancos, useAssets: () => D.activos, usePurchaseOrders: () => D.vacia, useTaxRate: () => 12 }));
 vi.mock('../hooks/usePayroll.js', () => ({ useEmployees: () => D.empleados, usePayrollPeriods: () => D.vacia }));
-vi.mock('../hooks/useReports.js', () => ({ useReports: () => ({ source: 'api', data: { totalSales: 112, totalTickets: 1, avgTicket: 112, byBranch: [], byPayment: [], topProducts: [], trend: [],
+vi.mock('../hooks/useReports.js', () => ({ useReports: vi.fn(() => ({ source: 'api', loading: D.cargando, data: { totalSales: 112, totalTickets: 1, avgTicket: 112, byBranch: [], byPayment: [], topProducts: [], trend: D.tendencia,
   byCategory: [{ cat: undefined, sales: 62, cost: null, profit: null, marginPct: null }, { cat: 'Hogar', sales: 40, cost: 30, profit: 10, marginPct: 25 },
     { cat: undefined, sales: 10, cost: 4, profit: 6, marginPct: 60 }],
-  salesDetail: [], salesBook: [{ d: '2026-12-24', tickets: 1, taxable: 100, iva: 12, total: 112 }] } }) }));
+  salesDetail: [], salesBook: [{ d: '2026-12-24', tickets: 1, taxable: 100, iva: 12, total: 112 }] } })) }));
 vi.mock('../api/wave3.js', () => ({ bankMovements: vi.fn(async () => [
   { id: 1, bankAccountId: 1, movementDate: '2026-12-20', description: 'Cobro', reference: 'REC-1', movementType: 'deposito', amount: 65.5, runningBalance: 65.5 },
   { id: 2, bankAccountId: 1, movementDate: '2026-12-21', description: 'Pago', reference: 'CHQ-7', movementType: 'retiro', amount: -5.5, runningBalance: 60 }]) }));
 
 import { api } from '../api/client.js';
+import { useReports } from '../hooks/useReports.js';
+import { fechaISO } from '../lib/fechas.js';
 import { descargarBlob } from '../lib/saleTicket.js';
 import Banks from './Banks.jsx';
 import Dashboard from './Dashboard.jsx';
@@ -83,16 +87,19 @@ async function exportarPdf(cual = 0) {
   }
   return { ...pedido, archivo: descargarBlob.mock.calls.at(-1)[1] };
 }
+/** Los filtros del encabezado como se leen: «Rol: Todos». */
+const filtros = (p) => p.filters.map((f) => `${f.label}: ${f.value}`);
 const tabla = (p, titulo) => p.blocks.find((b) => b.title === titulo);
 
 describe('lo que exporta cada pantalla', () => {
   beforeEach(() => { vi.clearAllMocks(); sessionStorage.clear(); });
+  afterEach(() => { D.cargando = false; D.tendencia = []; vi.useRealTimers(); });
 
   it('Dashboard: todas las tarjetas del rango', async () => {
     render(<Dashboard pushToast={pushToast} />);
     const p = await exportarPdf();
     expect(p.title).toBe('Resumen operativo');
-    expect(p.subtitle).toBe('14 días');
+    expect(filtros(p)).toEqual([expect.stringMatching(/^Período: Últimos 14 días \(\d\d\/\d\d\/\d{4} – \d\d\/\d\d\/\d{4}\)$/)]);
     expect(p.blocks).toHaveLength(8);
     expect(tabla(p, 'Tendencia de ventas').totals).toEqual(['Total', '150.50', '3']);
     // Lo vendido sin producto del catálogo también sale, con nombre, y las categorías suman lo mismo que las ventas.
@@ -107,7 +114,7 @@ describe('lo que exporta cada pantalla', () => {
   it('Mayor: el balance con sus totales, y la cuenta con saldo inicial y final', async () => {
     render(<Ledger pushToast={pushToast} />);
     let p = await exportarPdf();
-    expect(p.subtitle).toBe('Período: Diciembre 2026');
+    expect(filtros(p)).toEqual(['Período: Diciembre 2026 (01/12/2026 – 31/12/2026)', 'Cuentas: Con saldo o movimiento']);
     // «Bancos» no tuvo movimiento: la pantalla la esconde y el documento también.
     expect(p.blocks[0].rows).toEqual([['110101', 'Caja', 'Q 10.00', '', 'Q 5.00', '', 'Q 15.00', '']]);
     expect(p.blocks[0].totals.slice(1)).toEqual(['TOTALES', 'Q 10.00', 'Q 10.00', 'Q 5.00', 'Q 5.00', 'Q 15.00', 'Q 15.00']);
@@ -115,6 +122,7 @@ describe('lo que exporta cada pantalla', () => {
     pestana('Mayor General');
     p = await exportarPdf();
     expect(p.blocks[0].title).toBe('110101 — Caja');
+    expect(filtros(p)[1]).toBe('Cuenta: 110101 — Caja');
     expect(p.blocks[0].rows).toEqual([
       ['', '', 'Saldo inicial', '', '', 'Q 10.00', 'Db'], ['2026-12-02', 'FAC-1', 'Venta', '', 'Q 12.50', 'Q 2.50', 'Cr']]);
     expect(p.blocks[0].totals.slice(2)).toEqual(['Saldo final', 'Q 0.00', 'Q 12.50', 'Q 2.50', 'Cr']);
@@ -124,10 +132,11 @@ describe('lo que exporta cada pantalla', () => {
     render(<Users pushToast={pushToast} />);
     let p = await exportarPdf();
     expect(p.blocks[0].rows).toEqual([['Ana', 'ana@x.gt', '55551111', 'Cajero', 'Central', '24/12/26', 'Activo'], ['Beto', '', '', 'Gerente', '', 'Nunca', 'Inactivo']]);
+    expect(filtros(p)).toEqual(['Rol: Todos', 'Sucursal: Todas', 'Estado: Todos']);
     fireEvent.change(screen.getByPlaceholderText('Buscar usuario o rol…'), { target: { value: 'ana' } });
     p = await exportarPdf();
     expect(p.blocks[0].rows).toHaveLength(1);
-    expect(p.subtitle).toBe('«ana»');
+    expect(filtros(p).at(-1)).toBe('Búsqueda: «ana»');
   });
 
   it('Promociones: la pestaña abierta, y la efectividad con sus dos tablas', async () => {
@@ -137,6 +146,7 @@ describe('lo que exporta cada pantalla', () => {
     pestana(/^Historial/);
     p = await exportarPdf();
     expect(p.blocks[0].rows.map((f) => f[0])).toEqual(['PR-2']);
+    expect(filtros(p)).toEqual(['Vista: Historial']);
     pestana('Efectividad');
     p = await exportarPdf();
     expect(p.blocks.map((b) => b.rows.length)).toEqual([1, 1]);
@@ -157,6 +167,7 @@ describe('lo que exporta cada pantalla', () => {
     const p = await exportarPdf();
     expect(p.blocks[0].rows).toEqual([['AF-5', 'Camión', 'Vehículos', 'Q 60,000.00', '20', 'Q 12,000.00', 'Q 1,000.00', 'Q 60,000.00', 'Q 0.00']]);
     expect(p.blocks[0].totals.slice(5)).toEqual(['Q 12,000.00', 'Q 1,000.00', 'Q 60,000.00', 'Q 0.00']);
+    expect(filtros(p)).toEqual([expect.stringMatching(/^Período: [A-Z][a-z]+ \d{4} \(01\/\d\d\/\d{4} – \d\d\/\d\d\/\d{4}\)$/)]);
     expect(p.archivo).toMatch(/^depreciacion-\d{4}-\d{2}\.pdf$/);
   });
 
@@ -167,6 +178,7 @@ describe('lo que exporta cada pantalla', () => {
     expect(p.blocks[0].rows[0].slice(0, 7)).toEqual(['EMP-1', 'Ana <López>', 'Vendedor', 'Ventas', '5,000.00', '250.00', '241.50']);
     expect(p.blocks[0].totals.slice(4, 7)).toEqual(['5,000.00', '250.00', '241.50']);
     expect(p.signature).toBeNull();
+    expect(filtros(p)).toEqual([expect.stringMatching(/^Período: [A-Z][a-z]+ \d{4} \(01\//)]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver' }));
     expect(screen.getByText('Madera Viva')).toBeInTheDocument();
@@ -180,7 +192,11 @@ describe('lo que exporta cada pantalla', () => {
     const hoja = { document: { write: vi.fn(), close: vi.fn() } };
     vi.spyOn(window, 'open').mockReturnValue(hoja);
     fireEvent.click(screen.getAllByRole('button', { name: 'Imprimir' }).at(-1));
+    await waitFor(() => expect(hoja.document.write).toHaveBeenCalled());
     const html = hoja.document.write.mock.calls[0][0];
+    expect(html).toContain('<span>Empleado</span>Ana &lt;López&gt;');
+    expect(html).toContain('alt="Stackline"');
+    expect(html).toContain('<div class="firma">Firma del empleado</div>');
     expect(html).toContain('Ana &lt;López&gt;');
     expect(html).not.toContain('<López>');
     expect(html).toContain('Líquido a pagar');
@@ -192,12 +208,69 @@ describe('lo que exporta cada pantalla', () => {
     pestana('Reportes fiscales (SAT)');
     let p = await exportarPdf(1);   // el de la tarjeta, que antes decía «Excel SAT»
     expect(p.title).toBe('Reportes fiscales (SAT)');
-    expect(p.subtitle).toBe('Últimos 30 días');
+    expect(filtros(p)).toEqual([expect.stringMatching(/^Período: Últimos 30 días \(/)]);
     expect(p.blocks[0].rows).toEqual([['2026-12-24', '1', '100.00', '12.00', '112.00']]);
     expect(p.blocks[0].totals).toEqual(['Total', '1', '100.00', '12.00', '112.00']);
     pestana('Reportes de compras');
     p = await exportarPdf();
-    expect(p.subtitle).toBe('');
+    expect(filtros(p)).toEqual(['Período: Todas las fechas']);
+  });
+
+  it.each([['Dashboard', Dashboard], ['Contabilidad', Ledger], ['Reportería', Reports]])('%s: mientras carga otro filtro no se exportan los datos del anterior', (_, Pantalla) => {
+    const boton = () => screen.getByRole('button', { name: 'Exportar' });
+    const { rerender } = render(<Pantalla pushToast={pushToast} />);
+    expect(boton().disabled).toBe(false);
+    D.cargando = true;
+    rerender(<Pantalla pushToast={pushToast} />);
+    expect(boton().disabled).toBe(true);
+  });
+
+  it('Reportería: el mes y el año en curso empiezan en su día 1, y el encabezado lo dice', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 25, 10) });
+    render(<Reports pushToast={pushToast} />);
+    expect(useReports).toHaveBeenLastCalledWith(30);
+    fireEvent.click(screen.getByRole('button', { name: 'MTD' }));
+    expect(useReports).toHaveBeenLastCalledWith(25);
+    expect(filtros(await exportarPdf())).toEqual(['Período: Mes en curso (01/12/2026 – 25/12/2026)']);
+    fireEvent.click(screen.getByRole('button', { name: 'YTD' }));
+    expect(useReports).toHaveBeenLastCalledWith(359);
+    expect(filtros(await exportarPdf())).toEqual(['Período: Año en curso (01/01/2026 – 25/12/2026)']);
+  });
+
+  it('Reportería: la tendencia del año en curso va por mes, en la gráfica y en el documento', async () => {
+    // `cuantos` días desde el 1 de enero, cada uno con una venta de 10.10.
+    const dias = (cuantos) => Array.from({ length: cuantos }, (_, i) => ({ d: fechaISO(new Date(2026, 0, 1 + i)), total: 10.1, tickets: 1 }));
+    const textos = (lado) => [...document.querySelectorAll(`svg text[text-anchor="${lado}"]`)].map((e) => e.textContent);
+    const rotulos = () => textos('middle');
+    const elegir = (rango, cuantos) => { D.tendencia = dias(cuantos); fireEvent.click(screen.getByRole('button', { name: rango })); };
+    render(<Reports pushToast={pushToast} />);
+
+    elegir('YTD', 61);
+    expect(screen.getByText('Q · mensual')).toBeTruthy();
+    expect(rotulos()).toEqual(['Ene', 'Feb', 'Mar']);
+    expect(textos('end')).toEqual(['400', '300', '200', '100', '0']);
+    let p = tabla(await exportarPdf(), 'Tendencia de ventas');
+    expect(p.columns.map((c) => c.title)).toEqual(['Mes', 'Ventas (Q)', 'Tickets']);
+    expect(p.rows).toEqual([['Enero', '313.10', '31'], ['Febrero', '282.80', '28'], ['Marzo', '20.20', '2']]);
+
+    // Los demás rangos siguen por día.
+    elegir('90d', 90);
+    expect(screen.getByText('Q · diario')).toBeTruthy();
+    expect(rotulos().at(-1)).toBe('03-31');
+    p = tabla(await exportarPdf(), 'Tendencia de ventas');
+    expect(p.rows).toHaveLength(90);
+    expect(p.rows[0]).toEqual(['2026-01-01', '10.10', '1']);
+
+    // En enero un solo mes no dibuja una tendencia: va por día, y el día 1 queda su punto.
+    elegir('YTD', 12);
+    expect(rotulos().slice(-2)).toEqual(['01-11', '01-12']);
+    expect(tabla(await exportarPdf(), 'Tendencia de ventas').rows).toHaveLength(12);
+    elegir('MTD', 1);
+    expect(rotulos()).toEqual(['01-01']);
+    expect(Number(document.querySelector('svg circle[r="3.5"]').getAttribute('cy'))).toBeGreaterThan(0);
+    D.tendencia = [{ d: '2026-01-01', total: 0, tickets: 0 }];
+    fireEvent.click(screen.getByRole('button', { name: 'Hoy' }));
+    expect(rotulos()).toEqual(['Sin datos']);
   });
 
   it('Reportería: lo vendido sin costo registrado cuenta en las ventas, no en la utilidad', async () => {

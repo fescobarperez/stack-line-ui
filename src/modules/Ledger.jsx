@@ -11,6 +11,7 @@ import StatCard from '../components/StatCard.jsx';
 import { usePeriods, useLedgerTrialBalance, useAccountLedger } from '../hooks/useAccounting.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
+import { periodoEscrito } from '../lib/encabezado.js';
 
 const Q = (v) => `Q ${Math.abs(Number(v) || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const ZERO_TOTALS = { openingDebit: 0, openingCredit: 0, periodDebit: 0, periodCredit: 0, closingDebit: 0, closingCredit: 0 };
@@ -36,7 +37,7 @@ export default function Ledger({ pushToast }) {
     }
   }, [rows, selectedAccountId]);
 
-  const { data: acc } = useAccountLedger(tab === 'ledger' ? selectedAccountId : null, periodId);
+  const { data: acc, loading: accLoading } = useAccountLedger(tab === 'ledger' ? selectedAccountId : null, periodId);
 
   const period = periods.find((p) => p.id === periodId);
   const visibleRows = useMemo(
@@ -87,9 +88,14 @@ export default function Ledger({ pushToast }) {
             placeholder={t('financials.allPeriods', 'Todos los períodos')}
             emptyText={t('accounting.noPeriods', 'Sin períodos')}
             aria-label={t('accounting.period', 'Período')} />
-          <ExportMenu nombre={`${enBalance ? 'balance-de-comprobacion' : `mayor-${acc?.code ?? ''}`}-${nombrePeriodo}-${hoyISO()}`}
+          <ExportMenu disabled={enBalance ? tbLoading || !tb : accLoading || !acc}
+            nombre={`${enBalance ? 'balance-de-comprobacion' : `mayor-${acc?.code ?? ''}`}-${nombrePeriodo}-${hoyISO()}`}
             titulo={enBalance ? t('ledger.tabs.trial', 'Balance de Comprobación') : t('ledger.tabs.ledger', 'Mayor General')}
-            subtitulo={`${t('ledger.period', 'Período')}: ${nombrePeriodo}`}
+            filtros={[
+              [t('ledger.period', 'Período'), periodoEscrito(period)],
+              enBalance ? [t('exportar.cuentas', 'Cuentas'), showZero ? t('common.allFem', 'Todas') : t('exportar.conMovimiento', 'Con saldo o movimiento')]
+                : [t('ledger.account', 'Cuenta'), acc && `${acc.code} — ${acc.name}`],
+            ]}
             bloques={enBalance ? balance : mayor} pushToast={pushToast} />
         </div>
       </div>

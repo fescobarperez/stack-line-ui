@@ -1,6 +1,8 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+vi.mock('../lib/exportar.js', async (original) => ({ ...(await original()), exportar: vi.fn(async () => 1) }));
+import { exportar } from '../lib/exportar.js';
 import FinancialStatements from './FinancialStatements.jsx';
 import * as hooks from '../hooks/useAccounting.js';
 
@@ -50,5 +52,31 @@ describe('Estados financieros', () => {
     expect(screen.queryByText('Resultado del ejercicio 2026')).toBeNull();
     expect(screen.getByText(/El ejercicio 2026 está cerrado: su resultado \(-Q 250.00\)/)).toBeInTheDocument();
     expect(screen.getByText('✓ Balance cuadra')).toBeInTheDocument();
+  });
+
+  it('exporta el estado abierto: subtotales en negrita, el total aparte y a qué fecha son los saldos', async () => {
+    abrirBalance({ asOf: '2026-12-31' });
+    const pedir = async () => {
+      exportar.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'PDF (.pdf)' }));
+      await waitFor(() => expect(exportar).toHaveBeenCalled());
+      return exportar.mock.calls[0][1];
+    };
+    let p = await pedir();
+    expect(p.titulo).toBe('Balance General');
+    expect(p.filtros).toEqual([['Período', 'Todos los períodos'], ['Saldos al', '31/12/2026']]);
+    const [b] = p.bloques;
+    expect(b.filas).toContainEqual(['120201', 'Depreciación acumulada', -250]);
+    expect(b.filas).toContainEqual(['', 'Resultado del ejercicio 2026', -250]);
+    expect(b.fuertes.map((i) => b.filas[i][1])).toEqual(['ACTIVO', 'TOTAL ACTIVO', 'PASIVO', 'TOTAL PASIVO', 'CAPITAL Y RESERVAS', 'Total Capital y Reservas']);
+    expect(b.totales).toEqual(['', 'TOTAL PASIVO + CAPITAL', 2750]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Estado de Resultados' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Exportar' })).toBeEnabled());
+    p = await pedir();
+    expect(p.titulo).toBe('Estado de Resultados');
+    expect(p.filtros.filter(Boolean)).toHaveLength(1);
+    expect(p.bloques[0].totales[2]).toBe(-250);
   });
 });

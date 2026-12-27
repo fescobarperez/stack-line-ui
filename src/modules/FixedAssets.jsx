@@ -27,6 +27,7 @@ const DISPOSAL_KEYS = {
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import i18n from 'i18next';
+import { mesEscrito } from '../lib/encabezado.js';
 
 const Q  = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct = (n) => `${((n || 0) * 100).toFixed(2)}%`;
@@ -340,7 +341,7 @@ export default function FixedAssets({ pushToast }) {
               <div className="row gap-6">
                 <Button icon="receipt" size="sm">{t('fixedassets.registerEntry', 'Registrar partida')}</Button>
                 <ExportMenu size="sm" nombre={`depreciacion-${periodoDepr}`} titulo={t('exportar.depreciacion', 'Depreciación de activos fijos')}
-                  subtitulo={`${t('ledger.period', 'Período')}: ${periodoDepr} · ${t('fixedassets.straightLineMethod', 'Línea recta · Método aceptado SAT Decreto 26-92')}`}
+                  filtros={[[t('ledger.period', 'Período'), mesEscrito(periodoDepr)]]} nota={t('fixedassets.straightLineMethod', 'Línea recta · Método aceptado SAT Decreto 26-92')}
                   bloques={bloquesDepr} pushToast={pushToast} />
               </div>
             </div>

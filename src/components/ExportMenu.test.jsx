@@ -16,7 +16,7 @@ describe('ExportMenu', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('ofrece Excel y PDF, y arma las tablas solo al elegir', async () => {
-    montar({ subtitulo: 'Activos' });
+    montar({ filtros: [['Estado', 'Activo']], nota: 'Sin los borrados' });
     expect(boton()).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(boton());
     expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).toEqual([expect.stringContaining('Excel (.xlsx)'), expect.stringContaining('PDF (.pdf)')]);
@@ -26,7 +26,7 @@ describe('ExportMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     expect(boton()).toBeDisabled();   // un segundo clic no pide otro
     await waitFor(() => expect(pushToast).toHaveBeenCalledWith('3 filas exportadas', 'success'));
-    expect(exportar).toHaveBeenCalledWith('pdf', { nombre: 'usuarios', titulo: 'Usuarios', subtitulo: 'Activos', firma: null, idioma: 'es', bloques: bloques.mock.results[0].value });
+    expect(exportar).toHaveBeenCalledWith('pdf', { nombre: 'usuarios', titulo: 'Usuarios', nota: 'Sin los borrados', filtros: [['Estado', 'Activo']], firma: null, idioma: 'es', bloques: bloques.mock.results[0].value });
     expect(boton()).toBeEnabled();
   });
 

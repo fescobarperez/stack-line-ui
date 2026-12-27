@@ -12,10 +12,10 @@ import { useTranslation } from 'react-i18next';
 import { useEmployees, usePayrollPeriods } from '../hooks/usePayroll.js';
 import { generatePayroll, closePayroll, payrollIgssReport, payrollIsrReport, createEmployee } from '../api/wave3.js';
 import { hoyISO } from '../lib/fechas.js';
-import { pedidoPdf } from '../lib/exportar.js';
+import { imprimirReporte } from '../lib/imprimir.js';
 import { sessionCompany } from '../api/auth.js';
 import { nombreMes } from '../i18n/meses.js';
-import i18n from 'i18next';
+import { mesEscrito } from '../lib/encabezado.js';
 
 const Q = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -67,35 +67,6 @@ function calcPayroll(emp) {
 const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
                 'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
-const escapar = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** Las tablas de una exportación (lib/exportar.js), en HTML para imprimirlas. */
-function tablasHTML(bloques) {
-  return pedidoPdf({ bloques }).blocks.map(({ title, columns, rows, totals }) => {
-    const fila = (celdas, tag = 'td') => `<tr>${celdas.map((v, i) => `<${tag}${columns[i].right ? ' class="num"' : ''}>${escapar(v)}</${tag}>`).join('')}</tr>`;
-    return `<h2>${escapar(title)}</h2><table><thead>${fila(columns.map((c) => c.title), 'th')}</thead>
-      <tbody>${rows.map((r) => fila(r)).join('')}</tbody>${totals ? `<tfoot>${fila(totals)}</tfoot>` : ''}</table>`;
-  }).join('');
-}
-
-// Abre una ventana nueva con SOLO el contenido indicado y dispara la impresión
-// (evita imprimir toda la app como un screenshot).
-function printHTML(title, innerHTML) {
-  const w = window.open('', '_blank', 'width=980,height=680');
-  if (!w) { alert(i18n.t('payroll.permiteLasVentanasEmergentesParaImprimir', 'Permite las ventanas emergentes para imprimir.')); return; }
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
-    <style>
-      *{box-sizing:border-box;} body{font-family:system-ui,-apple-system,Arial,sans-serif;color:#111;padding:26px;font-size:12px;margin:0;}
-      h1{font-size:16px;margin:0 0 2px;} h2{font-size:13px;margin:16px 0 6px;} .sub{color:#666;font-size:11px;margin-bottom:18px;}
-      table{width:100%;border-collapse:collapse;} caption{caption-side:top;text-align:left;}
-      th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:11px;}
-      th{background:#f2f2f2;font-size:10px;text-transform:uppercase;letter-spacing:.04em;}
-      td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace;}
-      tfoot td{font-weight:700;background:#fafafa;}
-      @media print{body{padding:0;}}
-    </style></head><body>${innerHTML}<script>window.onload=function(){window.print();}</script></body></html>`);
-  w.document.close();
-}
 // ══════════════════════════════════════════════════════════════════════════════
 export default function Payroll({ pushToast }) {
   const { t } = useTranslation();
@@ -198,38 +169,6 @@ export default function Payroll({ pushToast }) {
     }
   };
 
-  // Imprime SOLO la tabla de la planilla del período actual.
-  const printPlanilla = () => {
-    const head = ['Empleado', 'Puesto', 'Salario base', 'Bon. incentivo', 'IGSS emp.', 'ISR mensual',
-      'Total deducc.', 'Neto a pagar', 'IGSS patronal', 'Costo empresa'];
-    const body = rows.map(r => `<tr>
-      <td>${r.name}<br><span style="color:#888;font-size:9px">${r.id}</span></td>
-      <td>${r.pos}</td>
-      <td class="num">${Q(r.calc.base)}</td>
-      <td class="num">${Q(r.calc.bon)}</td>
-      <td class="num">-${Q(r.calc.igssE)}</td>
-      <td class="num">-${Q(r.calc.isrM)}</td>
-      <td class="num">-${Q(r.calc.deducc)}</td>
-      <td class="num">${Q(r.calc.neto)}</td>
-      <td class="num">${Q(r.calc.igssP)}</td>
-      <td class="num">${Q(r.calc.totalEmp)}</td></tr>`).join('');
-    const foot = `<tr>
-      <td colspan="2">Totales (${activeEmps.length} empleados)</td>
-      <td class="num">${Q(summary.totalBase)}</td>
-      <td class="num">${Q(summary.totalBon)}</td>
-      <td class="num">-${Q(summary.totalIgssE)}</td>
-      <td class="num">-${Q(summary.totalIsr)}</td>
-      <td class="num">-${Q(summary.totalIgssE + summary.totalIsr)}</td>
-      <td class="num">${Q(summary.totalNeto)}</td>
-      <td class="num">${Q(summary.totalIgssP)}</td>
-      <td class="num">${Q(summary.totalEmpresa)}</td></tr>`;
-    printHTML(`Planilla ${periodName}`, `
-      <h1>Planilla de sueldos — ${periodName}</h1>
-      <div class="sub">Cálculos según Decreto 295 (IGSS) y Ley del ISR de Guatemala</div>
-      <table><thead><tr>${head.map((h, i) => `<th class="${i>= 2 ? 'num' : ''}">${h}</th>`).join('')}</tr></thead>
-      <tbody>${body}</tbody><tfoot>${foot}</tfoot></table>`);
-  };
-
   // La planilla en pantalla, con todas sus columnas y los totales.
   const bloquesPlanilla = () => [{
     titulo: t('payroll.payrollDetail', 'Detalle de planilla'), moneda: [4, 5, 6, 7, 8, 9, 10, 11], sinSimbolo: true,
@@ -263,9 +202,11 @@ export default function Payroll({ pushToast }) {
   };
   const tituloRecibo = t('payroll.receipt.title', 'Recibo de sueldo');
   const firmaRecibo = t('payroll.receipt.signature', 'Firma del empleado');
-  const imprimirRecibo = (emp) => printHTML(`${tituloRecibo} ${escapar(emp.name)}`, `
-    <h1>${tituloRecibo} — ${periodLabel}</h1><div class="sub">${escapar(sessionCompany()?.name)}</div>
-    ${tablasHTML(bloquesRecibo(emp))}<p style="margin-top:56px">${firmaRecibo}: _________________________</p>`);
+  // Exportar e imprimir sacan el mismo documento.
+  const periodo = [t('ledger.period', 'Período'), mesEscrito(periodCode.slice(3))];
+  const planilla = { titulo: t('payroll.exportTitle', 'Planilla de sueldos'), filtros: [periodo],
+    nota: t('payroll.exportNote', 'Cálculos según Decreto 295 (IGSS) y Ley del ISR de Guatemala') };
+  const recibo = (emp) => ({ titulo: tituloRecibo, filtros: [periodo, [t('payroll.headers.employee', 'Empleado'), emp.name]], firma: firmaRecibo });
 
   // Desde "Planilla actual" (preview): asegura que el período del mes exista
   // y esté procesado en el backend, y luego abre el reporte IGSS o SAT.
@@ -356,9 +297,9 @@ export default function Payroll({ pushToast }) {
                 <div className="meta">{t('payroll.calculationsNote', 'Todos los cálculos según Decreto 295 (IGSS) y Ley ISR Guatemala')}</div>
               </div>
               <div className="row gap-6">
-                <ExportMenu size="sm" disabled={rows.length === 0} nombre={`planilla-${periodCode}`} titulo={t('payroll.exportTitle', 'Planilla de sueldos')}
-                  subtitulo={periodLabel} bloques={bloquesPlanilla} pushToast={pushToast} />
-                <Button icon="print" size="sm" disabled={rows.length === 0} onClick={printPlanilla}>{t('common.print', 'Imprimir')}
+                <ExportMenu size="sm" disabled={rows.length === 0} nombre={`planilla-${periodCode}`} {...planilla}
+                  bloques={bloquesPlanilla} pushToast={pushToast} />
+                <Button icon="print" size="sm" disabled={rows.length === 0} onClick={() => imprimirReporte({ ...planilla, bloques: bloquesPlanilla() })}>{t('common.print', 'Imprimir')}
                 </Button>
               </div>
             </div>
@@ -837,8 +778,8 @@ export default function Payroll({ pushToast }) {
           <div style={{display:'flex', gap:20, alignItems:'flex-start'}} onClick={e => e.stopPropagation()}>
             <ReciboSueldo emp={showRecibo} period={periodName}/>
             <div style={{display:'flex', flexDirection:'column', gap:8, paddingTop:16}}>
-              <Button icon="print" variant="tonal" onClick={() => imprimirRecibo(showRecibo)}>{t('common.print', 'Imprimir')}</Button>
-              <ExportMenu nombre={`recibo-${showRecibo.id}-${periodCode}`} titulo={tituloRecibo} subtitulo={periodLabel} firma={firmaRecibo}
+              <Button icon="print" variant="tonal" onClick={() => imprimirReporte({ ...recibo(showRecibo), bloques: bloquesRecibo(showRecibo) })}>{t('common.print', 'Imprimir')}</Button>
+              <ExportMenu nombre={`recibo-${showRecibo.id}-${periodCode}`} {...recibo(showRecibo)}
                 bloques={() => bloquesRecibo(showRecibo)} pushToast={pushToast} />
               <Button icon="x" variant="ghost" onClick={() => setShowRecibo(null)}>{t('common.close', 'Cerrar')}</Button>
             </div>
@@ -964,25 +905,24 @@ function ReportModal({ report, Q, onClose }) {
     ? t('payroll.cuotaLaboral483YPatronal', 'Cuota laboral (4.83%) y patronal (10.67%) · Decreto 295')
     : t('payroll.retencionDeIsrEnRelacionDe', 'Retención de ISR en relación de dependencia · régimen general');
 
-  // Imprime SOLO la tabla del reporte.
-  const onPrint = () => {
-    const rowsHtml = (data.lines || []).map(l => isIgss
-      ? `<tr><td>${l.name || ''}</td><td>${l.dpi || '—'}</td><td>${l.nit || '—'}</td>
-         <td class="num">${Q(l.baseSalary)}</td><td class="num">${Q(l.igssLaboral)}</td><td class="num">${Q(l.igssPatronal)}</td></tr>`
-      : `<tr><td>${l.name || ''}</td><td>${l.nit || '—'}</td>
-         <td class="num">${Q(l.annualSalary)}</td><td class="num">${Q(l.taxableIncome)}</td>
-         <td class="num">${Q(l.isrAnnual)}</td><td class="num">${Q(l.isrMonthly)}</td></tr>`).join('');
-    const head = isIgss
-      ? '<th>Empleado</th><th>DPI</th><th>NIT</th><th class="num">Salario base</th><th class="num">IGSS laboral</th><th class="num">IGSS patronal</th>'
-      : '<th>Empleado</th><th>NIT</th><th class="num">Salario anual</th><th class="num">Renta gravable</th><th class="num">ISR anual</th><th class="num">ISR mensual</th>';
-    const foot = isIgss
-      ? `<tr><td colspan="3">Totales (${data.employeeCount || 0})</td><td class="num">${Q(data.totalBase)}</td><td class="num">${Q(data.totalLaboral)}</td><td class="num">${Q(data.totalPatronal)}</td></tr>`
-      : `<tr><td colspan="4">Totales (${data.employeeCount || 0})</td><td class="num">${Q(data.totalIsrAnnual)}</td><td class="num">${Q(data.totalIsrMonthly)}</td></tr>`;
-    printHTML(`${title} ${data.periodName || ''}`, `
-      <h1>${title} — ${data.periodName || ''}</h1><div class="sub">${subtitle}</div>
-      <table><thead><tr>${head}</tr></thead><tbody>${rowsHtml}</tbody><tfoot>${foot}</tfoot></table>
-      ${isIgss ? `<p style="margin-top:14px"><strong>Total a enterar al IGSS:</strong> ${Q(data.totalIgss)}</p>` : ''}`);
-  };
+  const lineas = data.lines || [];
+  const empleado = t('payroll.headers.employee', 'Empleado');
+  const totales = `${t('payroll.totales', 'Totales (')}${data.employeeCount || 0} ${t('payroll.empleados', 'empleados)')}`;
+  const n = (v) => Number(v || 0);
+  const bloques = isIgss ? [
+    { titulo: title, moneda: [3, 4, 5],
+      cabeceras: [empleado, 'DPI', 'NIT', t('payroll.headers.baseSalary', 'Salario base'), t('payroll.igssLaboral', 'IGSS laboral'), t('payroll.igssEmployer', 'IGSS patronal')],
+      filas: lineas.map((l) => [l.name, l.dpi || '—', l.nit || '—', n(l.baseSalary), n(l.igssLaboral), n(l.igssPatronal)]),
+      totales: [totales, '', '', n(data.totalBase), n(data.totalLaboral), n(data.totalPatronal)] },
+    { cabeceras: [t('payroll.receipt.concept', 'Concepto'), t('common.amount', 'Monto')], moneda: [1],
+      filas: [[t('payroll.totalAEnterarAlIgssLaboral', 'Total a enterar al IGSS (laboral + patronal):').replace(/:$/, ''), n(data.totalIgss)]] },
+  ] : [
+    { titulo: title, moneda: [2, 3, 4, 5],
+      cabeceras: [empleado, 'NIT', t('payroll.salarioAnual', 'Salario anual'), t('payroll.rentaGravable', 'Renta gravable'), t('payroll.isrAnual', 'ISR anual'), t('payroll.headers.monthlyIsr', 'ISR mensual')],
+      filas: lineas.map((l) => [l.name, l.nit || '—', n(l.annualSalary), n(l.taxableIncome), n(l.isrAnnual), n(l.isrMonthly)]),
+      totales: [totales, '', null, null, n(data.totalIsrAnnual), n(data.totalIsrMonthly)] },
+  ];
+  const onPrint = () => imprimirReporte({ titulo: title, nota: subtitle, filtros: [[t('ledger.period', 'Período'), data.periodName]], bloques });
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" style={{ width: 720, maxHeight: '88vh', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>

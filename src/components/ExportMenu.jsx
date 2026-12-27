@@ -1,8 +1,11 @@
 // Stackline — Botón «Exportar»: Excel o PDF
 //
 //   <ExportMenu nombre={`usuarios-${hoyISO()}`} titulo="Usuarios" pushToast={pushToast}
+//     filtros={[['Rol', 'Todos'], ['Sucursal', 'Central']]}
 //     bloques={() => [{ titulo, cabeceras, filas, moneda, totales }]} />
 //
+// `titulo`, `filtros` y `nota` van en el encabezado, igual en todos los reportes
+// (lib/encabezado.js); la empresa, la fecha y quién lo sacó se ponen solos.
 // `bloques` es una función: las tablas se arman al exportar, con lo que la
 // pantalla está mostrando en ese momento. Su forma está en lib/exportar.js.
 import React, { useEffect, useRef, useState } from 'react';
@@ -15,7 +18,7 @@ import { exportar } from '../lib/exportar.js';
 const ANCHO = 200;
 const ALTO = 106;   // dos opciones de 44 px, el margen y el borde del panel
 
-export default function ExportMenu({ nombre, titulo, subtitulo = '', firma = null, bloques, pushToast, ...boton }) {
+export default function ExportMenu({ nombre, titulo, nota = '', filtros = [], firma = null, bloques, pushToast, ...boton }) {
   const { t, i18n } = useTranslation();
   const [caja, setCaja] = useState(null);     // dónde se pinta el menú; null = cerrado
   const [ocupado, setOcupado] = useState(false);
@@ -68,7 +71,7 @@ export default function ExportMenu({ nombre, titulo, subtitulo = '', firma = nul
     enfocarBoton();
     setOcupado(true);
     try {
-      const n = await exportar(formato, { nombre, titulo, subtitulo, firma, idioma: i18n.language, bloques: bloques() });
+      const n = await exportar(formato, { nombre, titulo, nota, filtros, firma, idioma: i18n.language, bloques: bloques() });
       if (n) pushToast?.(t('exportar.listo', '{{n}} filas exportadas', { n: n.toLocaleString('es-GT') }), 'success');
       else pushToast?.(t('exportar.vacio', 'No hay datos que exportar'), '');
     } catch (err) {

@@ -5,17 +5,19 @@ import Button from '../components/Button.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
 import FelFlag from '../components/FelFlag.jsx';
+import { useAncho } from '../hooks/useAncho.js';
 import { useDashboard } from '../hooks/useDashboard.js';
 import { fechaHoraISO, hoyISO } from '../lib/fechas.js';
 import { textoFel } from '../lib/billing.js';
-import { montoCorto, variacionTicketSemanal } from '../lib/indicadores.js';
+import { marcasEje, montoCorto, variacionTicketSemanal } from '../lib/indicadores.js';
 import { pctTexto } from '../lib/margen.js';
 import { screenEnabled } from '../lib/modules.js';
 // Stackline — Dashboard module
 import React, { useState, useMemo } from 'react';
-import { idiomaFechas } from '../i18n/meses.js';
+import { idiomaFechas, nombreMesCorto } from '../i18n/meses.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
 import { useTranslation } from 'react-i18next';
+import { ultimosDias } from '../lib/encabezado.js';
 function Sparkline({ data, color = "currentColor", height = 32, width = 100 }) {
   if (!data || !data.length) return null;
   const max = Math.max(...data);
@@ -35,42 +37,38 @@ function Sparkline({ data, color = "currentColor", height = 32, width = 100 }) {
   );
 }
 
-function AreaChart({ data, height = 220, accent = "var(--accent)" }) {
+function AreaChart({ data, accent = "var(--accent)" }) {
   const { t } = useTranslation();
-  const w = 800;
-  const h = height;
-  const pad = { l: 40, r: 12, t: 12, b: 28 };
+  // Se dibuja al ancho que tiene en pantalla. Con una medida fija, en el teléfono se encogía
+  // entera y las letras no se leían.
+  const [ref, w] = useAncho(800);
+  const h = 220;   // el alto de .chart-area
+  const pad = { l: 40, r: 18, t: 12, b: 28 };
   const innerW = w - pad.l - pad.r;
   const innerH = h - pad.t - pad.b;
-  // Sin datos (cargando o backend sin respuesta): evita el crash por pts vacío.
-  if (!data || data.length < 2) {
+  // Sin datos (cargando, backend sin respuesta o un solo día sin ventas): evita el crash por pts vacío.
+  if (!data?.length || (data.length === 1 && !Number(data[0].total))) {
     return (
-      <svg viewBox={`0 0 ${w} ${h}`} style={{width:'100%', height, display:'block'}}>
-        <text x={w/2} y={h/2} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="12" fill="var(--muted)">
-          {t('dashboard.sinDatos', 'Sin datos')}
-        </text>
+      <svg className="chart-area" ref={ref} viewBox={`0 0 ${w} ${h}`}>
+        <text x={w/2} y={h/2} textAnchor="middle">{t('dashboard.sinDatos', 'Sin datos')}</text>
       </svg>
     );
   }
-  // Number() y el tope mínimo no son defensa de más: sin ventas todos los
-  // totales son 0, max queda en 0 y la división (0-0)/(0-0) da NaN, que React
-  // rechaza como atributo `cy`. Es el estado normal de una empresa recién
-  // instalada, no un caso raro.
-  const vals = data.map(d => Number(d.total) || 0);
-  // Un día con más devoluciones que ventas queda bajo cero: el eje baja con él.
-  const max = Math.max(0, ...vals) * 1.1 || 1;
-  const min = Math.min(0, ...vals) * 1.1;
+  const marcas = marcasEje(data.map(d => Number(d.total) || 0));
+  const max = marcas[0][0];
+  const min = marcas.at(-1)[0];
   const yDe = (v) => pad.t + innerH - (v - min) / (max - min) * innerH;
-  const xStep = innerW / (data.length - 1);
-  const pts = data.map((d, i) => {
-    const x = pad.l + i * xStep;
-    return [x, yDe(Number(d.total) || 0)];
-  });
+  // Un solo día (hoy, o el mes en curso el día 1) no hace línea: queda su punto al centro.
+  const xDe = (i) => pad.l + (data.length > 1 ? (i / (data.length - 1)) * innerW : innerW / 2);
+  const pts = data.map((d, i) => [xDe(i), yDe(Number(d.total) || 0)]);
   const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' ');
   const areaPath = `${linePath} L ${pts[pts.length-1][0]} ${yDe(0)} L ${pts[0][0]} ${yDe(0)} Z`;
-  const yTicks = 4;
+  // Cada punto es un día («2026-12-27») o un mes («2026-12»). Se rotulan los que quepan sin
+  // encimarse, contando desde el último: así el más reciente siempre dice de cuándo es.
+  const meses = data[0].d.length === 7;
+  const cada = Math.max(1, Math.ceil(((data.length - 1) * (meses ? 32 : 56)) / innerW));
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} style={{width:'100%', height, display:'block'}}>
+    <svg className="chart-area" ref={ref} viewBox={`0 0 ${w} ${h}`}>
       <defs>
         <linearGradient id="areaGrad" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0%" stopColor={accent} stopOpacity="0.22"/>
@@ -78,20 +76,16 @@ function AreaChart({ data, height = 220, accent = "var(--accent)" }) {
         </linearGradient>
       </defs>
       {/* y grid */}
-      {Array.from({length: yTicks+1}).map((_, i) => {
-        const y = pad.t + (innerH / yTicks) * i;
-        const v = Math.round((max - ((max - min) / yTicks) * i) / 1000);
-        return (
-          <g key={i}>
-            <line x1={pad.l} x2={w - pad.r} y1={y} y2={y} stroke="var(--border)" strokeWidth="1" strokeDasharray={i === yTicks ? '' : '2,3'} />
-            <text x={pad.l - 6} y={y + 3} textAnchor="end" fontFamily="var(--font-mono)" fontSize="9.5" fill="var(--muted)">{v}k</text>
-          </g>
-        );
-      })}
+      {marcas.map(([valor, texto]) => (
+        <g key={valor}>
+          <line x1={pad.l} x2={w - pad.r} y1={yDe(valor)} y2={yDe(valor)} stroke="var(--border)" strokeWidth="1" strokeDasharray={valor ? '2,3' : ''} />
+          <text x={pad.l - 6} y={yDe(valor) + 4} textAnchor="end">{texto}</text>
+        </g>
+      ))}
       {/* x labels */}
-      {data.map((d, i) => i % 2 === 0 && (
-        <text key={i} x={pad.l + i * xStep} y={h - 10} textAnchor="middle" fontFamily="var(--font-mono)" fontSize="9.5" fill="var(--muted)">
-          {d.d.slice(5)}
+      {data.map((d, i) => (data.length - 1 - i) % cada === 0 && (
+        <text key={i} x={xDe(i)} y={h - 9} textAnchor="middle">
+          {meses ? nombreMesCorto(Number(d.d.slice(5)) - 1) : d.d.slice(5)}
         </text>
       ))}
       <path d={areaPath} fill="url(#areaGrad)"/>
@@ -153,7 +147,7 @@ function DashboardModule({ pushToast }) {
   const { t } = useTranslation();
   const [range, setRange] = useState('14d');
   const daysFor = { hoy: 1, '7d': 7, '14d': 14, '30d': 30, '90d': 90 };
-  const { data } = useDashboard(daysFor[range] || 14);
+  const { data, loading, error } = useDashboard(daysFor[range] || 14);
   const { salesTrend, salesByCat, topProducts, recentTickets, lowStock, branchSales, paymentSales } = data;
   const expiringSoon = [];
   const felEnabled = screenEnabled('fel');
@@ -236,8 +230,8 @@ function DashboardModule({ pushToast }) {
             ))}
             <SlideIndicator />
           </div>
-          <ExportMenu nombre={`dashboard-${range}-${hoyISO()}`} titulo={t('exportar.resumenOperativo', 'Resumen operativo')}
-            subtitulo={rangeLabels.find(([id]) => id === range)?.[1]} bloques={bloques} pushToast={pushToast} />
+          <ExportMenu disabled={loading || !!error} nombre={`dashboard-${range}-${hoyISO()}`} titulo={t('exportar.resumenOperativo', 'Resumen operativo')}
+            filtros={[[t('ledger.period', 'Período'), ultimosDias(dias)]]} bloques={bloques} pushToast={pushToast} />
         </div>
       </div>
 

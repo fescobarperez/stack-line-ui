@@ -35,6 +35,14 @@ export function mesActual() {
   return hoyISO().slice(0, 7);
 }
 
+/** Cuántos días van desde una fecha YYYY-MM-DD hasta hoy, contando los dos. */
+export function diasDesde(iso) {
+  const [a, m, d] = iso.split('-').map(Number);
+  const hoy = new Date();
+  // Se redondea porque, donde hay horario de verano, un día puede durar 23 o 25 horas.
+  return Math.round((new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()) - new Date(a, m - 1, d)) / 86400000) + 1;
+}
+
 /** Los últimos `n` meses como YYYY-MM, el actual primero. */
 export function ultimosMeses(n) {
   const hoy = new Date();

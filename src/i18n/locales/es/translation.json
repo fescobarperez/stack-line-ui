@@ -978,9 +978,12 @@
     "reportesFiscalesSat": "Reportes fiscales (SAT)",
     "ventasTotales": "Ventas totales",
     "qDiario": "Q · diario",
+    "qMensual": "Q · mensual",
     "promedio": "Promedio",
     "total": "% Total",
     "sinVentasEnElPeriodo": "Sin ventas en el período",
+    "mesEnCurso": "Mes en curso",
+    "anioEnCurso": "Año en curso",
     "sinDatos": "Sin datos",
     "sinVentas": "Sin ventas",
     "venta": "venta",
@@ -2431,7 +2434,8 @@
     "asOf": "Saldos al {{date}}",
     "priorYearsResult": "Resultado de años anteriores sin cerrar",
     "currentYearResult": "Resultado del ejercicio {{year}}",
-    "yearTransferred": "El ejercicio {{year}} está cerrado: su resultado ({{amount}}) ya está sumado en las cuentas de capital."
+    "yearTransferred": "El ejercicio {{year}} está cerrado: su resultado ({{amount}}) ya está sumado en las cuentas de capital.",
+    "asOfLabel": "Saldos al"
   },
   "banks": {
     "title": "Bancos & Cuentas",
@@ -3071,7 +3075,6 @@
     "hired": "Fecha de ingreso",
     "bankAccount": "Cuenta bancaria",
     "createEmployee": "Crear empleado",
-    "permiteLasVentanasEmergentesParaImprimir": "Permite las ventanas emergentes para imprimir.",
     "planillaGeneradaEmpleadosProcesados": "Planilla {{periodLabel}} generada — {{employeeCount}} empleados procesados",
     "noSePudoGenerarLaPlanilla": "No se pudo generar la planilla:",
     "primeroGeneraLaPlanilla": "Primero genera la planilla",
@@ -3110,7 +3113,8 @@
       "taxable": "Renta gravable anual estimada",
       "yearlyIsr": "ISR anual estimado",
       "net": "Líquido a pagar"
-    }
+    },
+    "exportNote": "Cálculos según Decreto 295 (IGSS) y Ley del ISR de Guatemala"
   },
   "fixedassets": {
     "title": "Activos Fijos",
@@ -6618,6 +6622,14 @@
     "hasta": "Hasta",
     "resumenOperativo": "Resumen operativo",
     "movimientosBancarios": "Movimientos bancarios",
-    "depreciacion": "Depreciación de activos fijos"
+    "depreciacion": "Depreciación de activos fijos",
+    "generado": "Generado el {{fecha}}",
+    "generadoPor": "Generado el {{fecha}} por {{nombre}}",
+    "busqueda": "Búsqueda",
+    "vista": "Vista",
+    "cuentas": "Cuentas",
+    "conMovimiento": "Con saldo o movimiento",
+    "montos": "Montos",
+    "todasLasFechas": "Todas las fechas"
   }
 }

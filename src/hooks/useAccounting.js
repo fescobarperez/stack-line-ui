@@ -5,6 +5,7 @@ import {
   getBalanceSheet, getIncomeStatement,
   getLedgerTrialBalance, getAccountLedger,
 } from '../api/accounting.js';
+import { useConsulta } from './useConsulta.js';
 import { useHistorial } from './useHistorial.js';
 
 function rows(page) {
@@ -57,52 +58,21 @@ export function usePeriods() {
 }
 
 // Estados financieros del período (balance general + estado de resultados) del backend.
+const SIN_ESTADOS = { balanceSheet: null, incomeStatement: null };
 export function useFinancialStatements(periodId) {
-  const [state, setState] = useState({ balanceSheet: null, incomeStatement: null, loading: true, error: null });
-
-  const reload = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true }));
-    try {
-      const [balanceSheet, incomeStatement] = await Promise.all([
-        getBalanceSheet(periodId), getIncomeStatement(periodId),
-      ]);
-      setState({ balanceSheet, incomeStatement, loading: false, error: null });
-    } catch (err) {
-      setState({ balanceSheet: null, incomeStatement: null, loading: false, error: err });
-    }
-  }, [periodId]);
-
-  useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+  const { data, ...estado } = useConsulta(useCallback(async () => {
+    const [balanceSheet, incomeStatement] = await Promise.all([getBalanceSheet(periodId), getIncomeStatement(periodId)]);
+    return { balanceSheet, incomeStatement };
+  }, [periodId]), SIN_ESTADOS);
+  return { ...data, ...estado };
 }
 
 // Balance de comprobación (con apertura) del backend.
 export function useLedgerTrialBalance(periodId) {
-  const [state, setState] = useState({ data: null, loading: true, error: null });
-  const reload = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true }));
-    try {
-      setState({ data: await getLedgerTrialBalance(periodId), loading: false, error: null });
-    } catch (err) {
-      setState({ data: null, loading: false, error: err });
-    }
-  }, [periodId]);
-  useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+  return useConsulta(useCallback(() => getLedgerTrialBalance(periodId), [periodId]));
 }
 
-// Mayor (movimientos con saldo corrido) de una cuenta, del backend.
+// Mayor (movimientos con saldo corrido) de una cuenta, del backend. Sin cuenta no hay nada que pedir.
 export function useAccountLedger(accountId, periodId) {
-  const [state, setState] = useState({ data: null, loading: true, error: null });
-  const reload = useCallback(async () => {
-    if (accountId == null) { setState({ data: null, loading: false, error: null }); return; }
-    setState((s) => ({ ...s, loading: true }));
-    try {
-      setState({ data: await getAccountLedger(accountId, periodId), loading: false, error: null });
-    } catch (err) {
-      setState({ data: null, loading: false, error: err });
-    }
-  }, [accountId, periodId]);
-  useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+  return useConsulta(useCallback(async () => (accountId == null ? null : getAccountLedger(accountId, periodId)), [accountId, periodId]));
 }

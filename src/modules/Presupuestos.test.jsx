@@ -88,7 +88,7 @@ describe('Presupuestos', () => {
     const q = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2 });
     await abrir();
     let p = await exportar();
-    expect(p.subtitle).toBe('Resumen ejecutivo');
+    expect(p.filters).toEqual([{ label: 'Año fiscal', value: expect.stringMatching(/^\d{4}$/) }, { label: 'Vista', value: 'Resumen ejecutivo' }]);
     expect(p.blocks[0].rows[0].slice(1, 3)).toEqual([`Q ${q(1500 * (mes + 1))}`, `Q ${q(900 * (mes + 1))}`]);
     expect(p.blocks[0].totals[0]).toBe('Utilidad operativa');
 

@@ -21,6 +21,18 @@ export function ticketPromedio(serie) {
   return tickets > 0 ? serie.reduce((s, d) => s + (Number(d.total) || 0), 0) / tickets : null;
 }
 
+/** Suma por mes una serie diaria [{ d: 'YYYY-MM-DD', total, tickets }]. El `d` de cada mes queda como «YYYY-MM». */
+export function porMes(serie) {
+  const meses = new Map();
+  for (const p of serie) {
+    const d = p.d.slice(0, 7);
+    const m = meses.get(d) ?? { d, total: 0, tickets: 0 };
+    meses.set(d, { d, total: m.total + (Number(p.total) || 0), tickets: m.tickets + (Number(p.tickets) || 0) });
+  }
+  // Se redondea a centavos: sumar muchos importes en coma flotante deja residuos.
+  return [...meses.values()].map((m) => ({ ...m, total: Math.round(m.total * 100) / 100 }));
+}
+
 /**
  * Cuánto cambió el ticket promedio de los últimos 7 días frente a los 7 anteriores.
  * null si la serie trae menos de 14 días o si una de las dos semanas no tuvo ventas.
@@ -49,6 +61,28 @@ export function ultimoConteo(sesiones) {
   return sesiones
     .filter((s) => s.status === 'completed')
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.backendId - a.backendId)[0] ?? null;
+}
+
+/**
+ * El eje de una gráfica de montos: sus marcas de arriba abajo, cada una como [valor, texto].
+ * Van de número redondo en número redondo, para que digan justo lo que vale su línea, y siempre
+ * pasan por cero: un día con más devoluciones que ventas queda debajo.
+ */
+export function marcasEje(montos) {
+  // Un 10 % de aire, para que la línea no toque el borde.
+  const mayor = Math.max(0, ...montos) * 1.1;
+  const menor = Math.min(0, ...montos) * 1.1;
+  const justo = Math.max(1, (mayor - menor) / 4);
+  const base = 10 ** Math.floor(Math.log10(justo));
+  const paso = base * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((n) => n * base >= justo);
+  const [entre, letra] = paso >= 1e6 ? [1e6, 'M'] : paso >= 1000 ? [1000, 'k'] : [1, ''];
+  // Sin ventas quedan dos marcas, 1 y 0: con una sola no habría altura entre la cual dibujar.
+  const arriba = Math.ceil(mayor / paso) || 1;
+  const abajo = Math.floor(menor / paso);
+  return Array.from({ length: arriba - abajo + 1 }, (_, i) => {
+    const valor = (arriba - i) * paso;
+    return [valor, valor ? `${valor / entre}${letra}` : '0'];
+  });
 }
 
 /** Un monto abreviado para espacios chicos: 950 → «Q950», 307600 → «Q307.6k». */

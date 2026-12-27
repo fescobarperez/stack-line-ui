@@ -978,9 +978,12 @@
     "reportesFiscalesSat": "Tax reports (SAT)",
     "ventasTotales": "Total sales",
     "qDiario": "Q · daily",
+    "qMensual": "Q · monthly",
     "promedio": "Average",
     "total": "% Total",
     "sinVentasEnElPeriodo": "No sales in the period",
+    "mesEnCurso": "Month to date",
+    "anioEnCurso": "Year to date",
     "sinDatos": "No data",
     "sinVentas": "No sales",
     "venta": "sale",
@@ -2431,7 +2434,8 @@
     "asOf": "Balances as of {{date}}",
     "priorYearsResult": "Prior-year earnings not yet closed",
     "currentYearResult": "Net income for fiscal year {{year}}",
-    "yearTransferred": "Fiscal year {{year}} is closed: its result ({{amount}}) is already included in the equity accounts."
+    "yearTransferred": "Fiscal year {{year}} is closed: its result ({{amount}}) is already included in the equity accounts.",
+    "asOfLabel": "Balances as of"
   },
   "banks": {
     "title": "Banks & Accounts",
@@ -3071,7 +3075,6 @@
     "hired": "Hire date",
     "bankAccount": "Bank account",
     "createEmployee": "Create employee",
-    "permiteLasVentanasEmergentesParaImprimir": "Allow pop-ups to print.",
     "planillaGeneradaEmpleadosProcesados": "Payroll {{periodLabel}} generated — {{employeeCount}} employees processed",
     "noSePudoGenerarLaPlanilla": "Could not generate the payroll:",
     "primeroGeneraLaPlanilla": "Generate the payroll first",
@@ -3110,7 +3113,8 @@
       "taxable": "Estimated annual taxable income",
       "yearlyIsr": "Estimated annual ISR",
       "net": "Net pay"
-    }
+    },
+    "exportNote": "Calculated under Decree 295 (IGSS) and the Guatemalan Income Tax Law (ISR)"
   },
   "fixedassets": {
     "title": "Fixed Assets",
@@ -6618,6 +6622,14 @@
     "hasta": "To",
     "resumenOperativo": "Operations summary",
     "movimientosBancarios": "Bank transactions",
-    "depreciacion": "Fixed asset depreciation"
+    "depreciacion": "Fixed asset depreciation",
+    "generado": "Generated on {{fecha}}",
+    "generadoPor": "Generated on {{fecha}} by {{nombre}}",
+    "busqueda": "Search",
+    "vista": "View",
+    "cuentas": "Accounts",
+    "conMovimiento": "With balance or movement",
+    "montos": "Amounts",
+    "todasLasFechas": "All dates"
   }
 }

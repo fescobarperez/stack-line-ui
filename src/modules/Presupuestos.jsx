@@ -171,6 +171,12 @@ export default function Presupuestos({ pushToast }) {
   ];
   const nombreVista = { ppto: t('presupuestos.viewBudget', 'Presupuesto'), real: t('presupuestos.realExecuted', 'Real ejecutado'),
     var: t('presupuestos.variationFormula', 'Variación (real − ppto)') }[vista];
+  const filtros = [
+    [t('presupuestos.fiscalYearCol', 'Año fiscal'), budgetYear ?? AÑO_ACT],
+    [t('exportar.vista', 'Vista'), PESTANAS.find((p) => p.id === tab)?.label],
+    tab === 'detalle' && [t('presupuestos.department', 'Departamento'), nombreDept(dptSelec.nombre)],
+    tab === 'detalle' && [t('exportar.montos', 'Montos'), nombreVista],
+  ];
   const porciento = (n) => Math.round(n * 10) / 10;
   // El real y la variación de un mes que no ha llegado van vacíos, no en cero.
   const mesesDe = (l) => l.ppto.map((ppto, m) => (vista === 'ppto' ? ppto : m > MES_ACT ? null : vista === 'real' ? l.real[m] : l.real[m] - ppto));
@@ -219,7 +225,7 @@ export default function Presupuestos({ pushToast }) {
         </div>
         <div className="row gap-8">
           <ExportMenu nombre={`presupuesto-${budgetYear ?? AÑO_ACT}-${tab}-${hoyISO()}`} titulo={`${t('presupuestos.title', 'Presupuestos')} ${budgetYear ?? AÑO_ACT}`}
-            subtitulo={PESTANAS.find((p) => p.id === tab)?.label} bloques={() => [bloques()]} pushToast={pushToast} />
+            filtros={filtros} bloques={() => [bloques()]} pushToast={pushToast} />
           <Button icon="plus" variant="accent" disabled={cerrado} onClick={() => setDialogo({ linea: null })}>{t('presupuestos.newLine', 'Nueva línea')}
           </Button>
         </div>

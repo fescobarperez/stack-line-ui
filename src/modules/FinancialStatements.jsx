@@ -10,6 +10,10 @@ import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import { useFinancialStatements, usePeriods } from '../hooks/useAccounting.js';
 import { fechaCorta } from '../lib/lots.js';
+import ExportMenu from '../components/ExportMenu.jsx';
+import { hoyISO } from '../lib/fechas.js';
+import { periodoEscrito } from '../lib/encabezado.js';
+import { imprimirReporte } from '../lib/imprimir.js';
 import { useTranslation } from 'react-i18next';
 
 const Q  = (v) => `Q ${Math.abs(Number(v) || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -38,7 +42,7 @@ function Row({ label, value, indent = 0, bold, total, grand }) {
   );
 }
 
-export default function FinancialStatements() {
+export default function FinancialStatements({ pushToast }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState('income');
   const periods = usePeriods();
@@ -50,6 +54,49 @@ export default function FinancialStatements() {
   // Cerrado el ejercicio, su resultado ya es parte de las cuentas de capital.
   const trasladado = Number(bs?.transferredResult || 0) !== 0;
   const balanced = bs && Math.abs((bs.totalAssets || 0) - (bs.totalLiabilitiesAndEquity || 0)) < 0.05;
+
+  // ── Exportar e imprimir: el estado de la pestaña abierta, con los subtotales en negrita ──
+  const enResultados = tab === 'income';
+  const datos = !loading && (enResultados ? inc : bs);
+  const documento = {
+    titulo: enResultados ? t('financials.tabs.income', 'Estado de Resultados') : t('financials.tabs.balance', 'Balance General'),
+    filtros: [[t('ledger.period', 'Período'), periodoEscrito(period)],
+      !enResultados && bs?.asOf && [t('financials.asOfLabel', 'Saldos al'), fechaCorta(bs.asOf)]],
+    nota: !enResultados && trasladado ? t('financials.yearTransferred', 'El ejercicio {{year}} está cerrado: su resultado ({{amount}}) ya está sumado en las cuentas de capital.',
+      { year: bs.fiscalYear, amount: montoFirmado(bs.transferredResult) }) : '',
+  };
+  const bloques = () => {
+    const filas = [];
+    const fuertes = [];
+    const fuerte = (nombre, monto = null) => { fuertes.push(filas.length); filas.push(['', nombre, monto]); };
+    const cuentas = (lineas) => (lineas || []).forEach((l) => filas.push([l.code, l.name, Number(l.amount || 0)]));
+    if (enResultados) {
+      fuerte(t('financials.operationalRevenue', 'INGRESOS'));
+      cuentas(inc.income);
+      fuerte(t('financials.totalRevenue', 'Total Ingresos'), Number(inc.totalIncome || 0));
+      fuerte(t('financials.operatingExpenses', 'COSTOS Y GASTOS'));
+      cuentas(inc.expenses);
+      fuerte(t('financials.totalOperatingExpenses', 'Total Costos y Gastos'), Number(inc.totalExpenses || 0));
+    } else {
+      fuerte(t('financials.assets', 'ACTIVO'));
+      cuentas(bs.assets);
+      fuerte(t('financials.totalAssetsLine', 'TOTAL ACTIVO'), Number(bs.totalAssets || 0));
+      fuerte(t('financials.liabilities', 'PASIVO'));
+      cuentas(bs.liabilities);
+      fuerte(t('financials.totalLiabilities', 'TOTAL PASIVO'), Number(bs.totalLiabilities || 0));
+      fuerte(t('financials.equity', 'CAPITAL Y RESERVAS'));
+      cuentas(bs.equity);
+      if (Number(bs.priorYearsResult || 0) !== 0) filas.push(['', t('financials.priorYearsResult', 'Resultado de años anteriores sin cerrar'), Number(bs.priorYearsResult)]);
+      if (!trasladado) filas.push(['', t('financials.currentYearResult', 'Resultado del ejercicio {{year}}', { year: bs.fiscalYear }), Number(bs.currentYearResult || 0)]);
+      fuerte(t('financials.totalEquity', 'Total Capital y Reservas'), Number(bs.totalEquity || 0));
+    }
+    return [{
+      titulo: documento.titulo, moneda: [2], filas, fuertes,
+      cabeceras: [t('common.code', 'Código'), t('ledger.account', 'Cuenta'), t('common.amount', 'Monto')],
+      totales: enResultados ? ['', t('financials.netProfitLossLine', 'UTILIDAD (PÉRDIDA) NETA DEL PERÍODO'), Number(inc.netIncome || 0)]
+        : ['', t('financials.totalLiabilitiesEquity', 'TOTAL PASIVO + CAPITAL'), Number(bs.totalLiabilitiesAndEquity || 0)],
+    }];
+  };
 
   return (
     <div className="page fs-page">
@@ -68,7 +115,9 @@ export default function FinancialStatements() {
             placeholder={t('financials.allPeriods', 'Todos los períodos')}
             emptyText={t('accounting.noPeriods', 'Sin períodos')}
             aria-label={t('accounting.period', 'Período')} />
-          <Button icon="receipt" onClick={() => window.print()}>{t('common.print', 'Imprimir')}
+          <ExportMenu {...documento} disabled={!datos} nombre={`${enResultados ? 'estado-de-resultados' : 'balance-general'}-${hoyISO()}`}
+            bloques={bloques} pushToast={pushToast} />
+          <Button icon="print" disabled={!datos} onClick={() => imprimirReporte({ ...documento, bloques: bloques() })}>{t('common.print', 'Imprimir')}
           </Button>
         </div>
       </div>

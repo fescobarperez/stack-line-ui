@@ -16,12 +16,17 @@ import React, { useState as useStateRpt } from 'react';
 import { useTranslation } from 'react-i18next';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
 import { useTaxRate } from '../hooks/useOperations.js';
-import { hoyISO, fechaISO } from '../lib/fechas.js';
+import { diasDesde, fechaISO, hoyISO, mesActual } from '../lib/fechas.js';
 import { estadoDe } from '../lib/estados.js';
+import { ultimosDias } from '../lib/encabezado.js';
+import { porMes } from '../lib/indicadores.js';
+import { nombreMes } from '../i18n/meses.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const Qs = Q;
-const daysFor = { hoy: 1, '7d': 7, '14d': 14, '30d': 30, '90d': 90, mtd: 30, ytd: 365 };
+const DIAS_FIJOS = { hoy: 1, '7d': 7, '14d': 14, '30d': 30, '90d': 90 };
+// El mes y el año en curso (MTD y YTD) van desde su día 1 hasta hoy.
+const diasDe = (rango) => DIAS_FIJOS[rango] ?? diasDesde(rango === 'mtd' ? `${mesActual()}-01` : `${mesActual().slice(0, 4)}-01-01`);
 // Cuántas ventas se pintan en la tabla de detalle antes de recortar.
 const MAX_DETALLE = 200;
 
@@ -30,7 +35,14 @@ function ReportsModule({ pushToast }) {
   const [section, setSection] = useStateRpt('ventas');
   const [range, setRange] = useStateRpt('30d');
 
-  const { data: rpt, source } = useReports(daysFor[range] || 30);
+  const dias = diasDe(range);
+  const enCurso = { mtd: t('reports.mesEnCurso', 'Mes en curso'), ytd: t('reports.anioEnCurso', 'Año en curso') }[range];
+  const { data: rpt, source, loading, error } = useReports(dias);
+  // La tendencia del año en curso va por mes: por día serían hasta 366 renglones. En enero sigue
+  // por día, porque un solo mes no dibuja una tendencia.
+  const meses = range === 'ytd' ? porMes(rpt.trend) : [];
+  const mensual = meses.length > 1;
+  const tendencia = mensual ? meses : rpt.trend;
   const { items: purchaseOrders } = usePurchaseOrders();
   const { items: suppliers } = useSuppliers();
   const taxRate = useTaxRate();
@@ -60,8 +72,8 @@ function ReportsModule({ pushToast }) {
         [t('reports.ticketPromedioQ', 'Ticket promedio (Q)'), n(rpt.avgTicket)],
         [t('reports.sucursalesConVentas', 'Sucursales con ventas'), rpt.byBranch.length],
       ] },
-      { titulo: t('reports.tendenciaDeVentas', 'Tendencia de ventas'), cabeceras: [t('common.date', 'Fecha'), t('reports.ventasQ', 'Ventas (Q)'), t('reports.tickets', 'Tickets')], moneda: [1],
-        filas: rpt.trend.map((p) => [p.d, n(p.total), p.tickets]) },
+      { titulo: t('reports.tendenciaDeVentas', 'Tendencia de ventas'), cabeceras: [mensual ? t('common.month', 'Mes') : t('common.date', 'Fecha'), t('reports.ventasQ', 'Ventas (Q)'), t('reports.tickets', 'Tickets')], moneda: [1],
+        filas: tendencia.map((p) => [mensual ? nombreMes(Number(p.d.slice(5)) - 1) : p.d, n(p.total), p.tickets]) },
       { titulo: t('reports.ventasPorSucursal', 'Ventas por sucursal'), cabeceras: [t('common.branch', 'Sucursal'), t('reports.tickets', 'Tickets'), t('reports.totalQ', 'Total (Q)'), t('reports.ticketPromedioQ', 'Ticket promedio (Q)'), '%'], moneda: [2, 3],
         filas: rpt.byBranch.map((b) => [b.name, b.tickets, n(b.total), n(b.tickets ? b.total / b.tickets : 0), b.pct]) },
       { titulo: t('reports.ventasPorMetodoDePago', 'Ventas por método de pago'), cabeceras: [t('reports.metodo', 'Método'), t('reports.totalQ', 'Total (Q)'), '%'], moneda: [1],
@@ -140,10 +152,11 @@ function ReportsModule({ pushToast }) {
     proyectos: t('reports.rentabilidadDeProyectos', 'Rentabilidad de proyectos'),
     fiscal: t('reports.reportesFiscalesSat', 'Reportes fiscales (SAT)'),
   };
-  // Compras y proyectos no dependen del rango de arriba: decirlo en el PDF sería falso.
-  const periodo = section === 'compras' || section === 'proyectos' ? ''
-    : range === 'hoy' ? t('common.today', 'Hoy') : t('dashboard.kpis.lastDays', 'Últimos {{days}} días', { days: daysFor[range] || 30 });
-  const exportacion = { nombre: `reporte-${section}-${range}-${hoyISO()}`, titulo: titulos[section], subtitulo: periodo, bloques: bloquesExport, pushToast };
+  // Compras y proyectos no dependen del rango de arriba: decirlo en el documento sería falso.
+  const filtros = section === 'proyectos' ? rentabProyectos?.filtros
+    : [[t('ledger.period', 'Período'), section === 'compras' ? t('exportar.todasLasFechas', 'Todas las fechas') : ultimosDias(dias, enCurso)]];
+  // Mientras carga otro rango, las fechas nuevas irían sobre los datos anteriores.
+  const exportacion = { nombre: `reporte-${section}-${range}-${hoyISO()}`, titulo: titulos[section], filtros, bloques: bloquesExport, pushToast, disabled: loading || !!error };
 
   return (
     <div className="page">
@@ -200,8 +213,8 @@ function ReportsModule({ pushToast }) {
           </div>
 
           <div className="card">
-            <div className="card-head"><div><h3>{t('reports.tendenciaDeVentas', 'Tendencia de ventas')}</h3><div className="meta">{t('reports.qDiario', 'Q · diario')}</div></div></div>
-            <div className="card-body"><AreaChart data={rpt.trend} /></div>
+            <div className="card-head"><div><h3>{t('reports.tendenciaDeVentas', 'Tendencia de ventas')}</h3><div className="meta">{mensual ? t('reports.qMensual', 'Q · mensual') : t('reports.qDiario', 'Q · diario')}</div></div></div>
+            <div className="card-body"><AreaChart data={tendencia} /></div>
           </div>
 
           <div className="grid-2 mt-12">

@@ -19,6 +19,7 @@ import { useBankAccounts } from '../hooks/useOperations.js';
 import { createBankAccount, bankMovements, addBankMovement } from '../api/wave3.js';
 import { hoyISO } from '../lib/fechas.js';
 import { opcionesMovimiento, tipoMovimiento } from '../lib/movimientosBanco.js';
+import { filtroBusqueda } from '../lib/encabezado.js';
 
 const Qf = (n) => 'Q ' + Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const USDf = (n) => '$ ' + Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -135,8 +136,11 @@ export default function Banks({ pushToast }) {
     filas: filteredMovs.map(m => [m.fecha, acctById[m.cuenta]?.alias || String(m.cuenta), m.descripcion, m.referencia,
       tipoMovimiento(m.tipo, t).label, acctById[m.cuenta]?.moneda || '', m.monto, m.saldo]),
   }];
-  const filtrosMovs = [filterCuenta && acctById[filterCuenta]?.alias, filterTipo && tipoMovimiento(filterTipo, t).label, search.trim() && `«${search.trim()}»`]
-    .filter(Boolean).join(' · ');
+  const filtrosMovs = [
+    [t('banks.account', 'Cuenta'), acctById[filterCuenta]?.alias ?? t('common.allFem', 'Todas')],
+    [t('common.type', 'Tipo'), filterTipo ? tipoMovimiento(filterTipo, t).label : t('common.all', 'Todos')],
+    filtroBusqueda(search),
+  ];
 
   const movsDeCuenta = drawerCuenta
     ? movements.filter(m => String(m.cuenta) === String(drawerCuenta.id))
@@ -311,7 +315,7 @@ export default function Banks({ pushToast }) {
               placeholder={t('banks.allTypes', 'Todos los tipos')}
               emptyText={t('common.noMatches', 'Sin coincidencias')} aria-label={t('common.type', 'Tipo')} />
             <ExportMenu variant="ghost" size="sm" nombre={`movimientos-bancarios-${hoyISO()}`} titulo={t('exportar.movimientosBancarios', 'Movimientos bancarios')}
-              subtitulo={filtrosMovs} bloques={bloquesMovs} pushToast={pushToast} />
+              filtros={filtrosMovs} bloques={bloquesMovs} pushToast={pushToast} />
           </div>
           <table className="mtable tbl-stack">
             <thead>
