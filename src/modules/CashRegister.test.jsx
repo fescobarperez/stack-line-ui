@@ -17,9 +17,18 @@ describe('Cierre de caja', () => {
   it('muestra el fondo y resta las devoluciones con su signo', () => {
     abrir({ salesCard: -99.99, salesTotal: -99.99, refunds: 200 });
     expect(screen.getByText('Fondo de apertura').nextSibling).toHaveTextContent('500.00');
-    expect(screen.getByText('Tarjeta / transferencia').nextSibling).toHaveTextContent('-99.99');
+    expect(screen.getByText('Tarjeta').nextSibling).toHaveTextContent('-99.99');
     expect(screen.getByText('Devoluciones en efectivo').nextSibling).toHaveTextContent('-200.00');
     expect(screen.getByRole('spinbutton')).toHaveValue(300);
+  });
+
+  it('la transferencia y el cheque van aparte de la tarjeta, y todo suma el total', () => {
+    abrir({ salesCash: 80, salesCard: 112, salesTotal: 248 });
+    expect(screen.getByText('Tarjeta').nextSibling).toHaveTextContent('112.00');
+    expect(screen.getByText('Transferencia y otros').nextSibling).toHaveTextContent('56.00');
+    expect(screen.getByText('Total ventas').nextSibling).toHaveTextContent('248.00');
+    // En la gaveta solo se espera el efectivo.
+    expect(screen.getByRole('spinbutton')).toHaveValue(580);
   });
 
   it('un cierre cuadrado no dice que sobra por un residuo de decimales', () => {

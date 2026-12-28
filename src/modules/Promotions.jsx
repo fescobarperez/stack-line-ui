@@ -10,6 +10,7 @@ import Button from '../components/Button.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
+import PromoProductPicker from '../components/PromoProductPicker.jsx';
 import { usePromotions } from '../hooks/useMarketing.js';
 import { useBranches } from '../hooks/useMasters.js';
 import { useCategories } from '../hooks/useCatalog.js';
@@ -17,7 +18,9 @@ import { categoriasEnArbol } from '../lib/categorias.js';
 import { createPromotion, updatePromotion } from '../api/marketing.js';
 import { fechaISO, hoyISO } from '../lib/fechas.js';
 import { usosDelMes, variacion } from '../lib/indicadores.js';
+import { TODOS_LOS_DIAS, aFormulario, aGuardar, faltaEnPromocion, soloPorProducto } from '../lib/promociones.js';
 import { pctTexto } from '../lib/margen.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 const Q   = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -28,7 +31,7 @@ const pct = (n) => `${n}%`;
 const PROMO_TYPES = [
   { id: 'pct_desc',   get label() { return i18n.t('promotions.descuento', '% Descuento'); },             icon: 'tag',      get desc() { return i18n.t('promotions.porcentajeSobreElPrecioOriginal', 'Porcentaje sobre el precio original'); } },
   { id: 'monto_fijo', get label() { return i18n.t('promotions.fixedDiscountLabel', 'Descuento fijo (Q)'); },       icon: 'cash',     get desc() { return i18n.t('promotions.montoFijoEnQuetzales', 'Monto fijo en quetzales'); } },
-  { id: 'nxm',        get label() { return i18n.t('promotions.nxm2x13x2', 'NxM (2x1, 3x2…)'); },         icon: 'box',      get desc() { return i18n.t('promotions.compraNUnidadesLlevaM', 'Compra N unidades, lleva M'); } },
+  { id: 'nxm',        get label() { return i18n.t('promotions.nxm2x13x2', 'NxM (2x1, 3x2…)'); },         icon: 'box',      get desc() { return i18n.t('promotions.nxmDescription', 'Lleva N unidades, paga M'); } },
   { id: 'precio_esp', get label() { return i18n.t('promotions.precioEspecial', 'Precio especial'); },          icon: 'tag',      get desc() { return i18n.t('promotions.precioFijoParaElProducto', 'Precio fijo para el producto'); } },
   { id: 'combo',      label: 'Combo / Bundle',           icon: 'receipt',  get desc() { return i18n.t('promotions.descuentoAlComprarProductosJuntos', 'Descuento al comprar productos juntos'); } },
   { id: 'min_compra', get label() { return i18n.t('promotions.porMontoMinimo', 'Por monto mínimo'); },         icon: 'chart',    get desc() { return i18n.t('promotions.descuentoSiElTicketSuperaX', 'Descuento si el ticket supera X quetzales'); } },
@@ -37,6 +40,8 @@ const PROMO_TYPES = [
 const TYPE_MAP = Object.fromEntries(PROMO_TYPES.map(t => [t.id, t]));
 
 // ── Condiciones aplicables ─────────────────────────────────────────────────
+/** En qué pestaña queda según cómo está hoy. */
+const TAB_DE = { active: 'activas', paused: 'activas', scheduled: 'programadas', expired: 'historial' };
 const DIAS_SEMANA = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 /** Nombre corto del día (0 = lunes) en el idioma activo. */
 const nombreDia = (d) => i18n.t(`agenda.weekdaysShort.${d + 1}`, DIAS_SEMANA[d]);
@@ -78,13 +83,13 @@ function StatusPill({ status }) {
 }
 
 // ── Nuevo promo — estado inicial del formulario ───────────────────────────
+const VIGENCIA_NUEVA = {
+  dias:TODOS_LOS_DIAS, horaInicio:'', horaFin:'', dateStart: fmtDate(TODAY), dateEnd: fmtDate(addDays(TODAY,30)),
+};
 const NEW_DEFAULTS = {
   name:'', type:'pct_desc', value:'', status:'active',
-  category:'', product:'', clientType:'Todos', branches:'Todas',
-  dias:[0,1,2,3,4,5,6], horaInicio:'', horaFin:'',
-  minCompra:'', nxm_n:'2', nxm_m:'1',
-  dateStart: fmtDate(TODAY), dateEnd: fmtDate(addDays(TODAY,30)),
-  desc:'',
+  category:'', product:'', productos:[], clientType:'Todos', branches:'Todas',
+  minCompra:'', nxm_n:'2', nxm_m:'1', desc:'', ...VIGENCIA_NUEVA,
 };
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -100,8 +105,19 @@ export default function Promotions({ pushToast }) {
   const [search,   setSearch]   = useState('');
   const [form,     setForm]     = useState(NEW_DEFAULTS);
   const [step,     setStep]     = useState(1); // wizard step
+  const [editando, setEditando] = useState(null); // la promoción que se edita; null si es nueva
 
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  // El producto manda sobre la categoría: elegir uno quita la otra, para que se vea a qué aplica.
+  const elegirProductos = (nombres) => setForm((f) => (f.type === 'combo'
+    ? { ...f, productos: nombres }
+    : { ...f, product: nombres[0] ?? '', category: nombres.length ? '' : f.category }));
+  const abrirNueva = () => { setShowNew(true); setStep(1); };
+  const abrirEdicion = (promo) => { setSelPromo(null); setEditando(promo); setForm(aFormulario(promo)); abrirNueva(); };
+  const cerrarForm = () => {
+    setShowNew(false); setStep(1);
+    if (editando) { setEditando(null); setForm(NEW_DEFAULTS); }
+  };
   const toggleDia = (d) => setF('dias', form.dias.includes(d)
     ? form.dias.filter(x => x !== d) : [...form.dias, d]);
 
@@ -136,7 +152,7 @@ export default function Promotions({ pushToast }) {
     { key: 'name', header: t('common.name', 'Nombre'), sortable: true, card: 'title', render: (p) => <span className="nm" style={{ whiteSpace: 'normal', display: 'block', maxWidth: 220 }}>{p.name}</span> },
     { key: 'type', header: t('common.type', 'Tipo'), render: (p) => <PromoTypeBadge type={p.type} /> },
     { key: 'appliesTo', header: t('promotions.appliesTo', 'Aplica a'), hideOnTablet: true, render: (p) => (
-      <div style={{ fontSize: 12 }}>
+      <div className="promo-scope">
         {p.category && <span className="badge-m3" style={{ marginRight: 4 }}>{p.category}</span>}
         {p.product && <span style={{ color: 'var(--muted)' }}>{p.product}</span>}
         {!p.category && !p.product && <span className="muted">{t('promotions.entireCart', 'Todo el carrito')}</span>}
@@ -145,7 +161,7 @@ export default function Promotions({ pushToast }) {
     { key: 'conditions', header: t('promotions.conditions', 'Condiciones'), hideOnTablet: true, card: 'hide', render: (p) => (
       <div className="sku">
         <div>{p.clientType !== 'Todos' ? nombreValor(p.clientType) : t('promotions.allClients', 'Todos los clientes')}</div>
-        <div>{p.branches}</div>
+        <div>{nombreValor(p.branches)}</div>
         {p.minCompra > 0 && <div>{t('promotions.min', 'Min.')} {Q(p.minCompra)}</div>}
         {p.horaInicio && <div>{p.horaInicio}–{p.horaFin}</div>}
       </div>
@@ -191,43 +207,40 @@ export default function Promotions({ pushToast }) {
     { id: 'efectividad', label: t('promotions.effectiveness', 'Efectividad') },
   ];
 
-  // Empaqueta el formulario del wizard al shape del backend.
-  const toPayload = (f) => ({
-    name: f.name.trim(),
-    promoType: f.type,
-    status: f.status,
-    value: f.value !== '' ? Number(f.value) : null,
-    category: f.category || null,
-    product: f.product || null,
-    clientType: f.clientType,
-    branches: f.branches,
-    days: (f.dias || []).join(','),
-    horaInicio: f.horaInicio || null,
-    horaFin: f.horaFin || null,
-    minCompra: f.minCompra !== '' ? Number(f.minCompra) : null,
-    nxmN: f.nxm_n !== '' && f.nxm_n != null ? Number(f.nxm_n) : null,
-    nxmM: f.nxm_m !== '' && f.nxm_m != null ? Number(f.nxm_m) : null,
-    dateStart: f.dateStart || null,
-    dateEnd: f.dateEnd || null,
-    description: f.desc || null,
-  });
+  /** Dice qué falta y lleva al paso donde se corrige; true si no falta nada. */
+  const completa = (paso) => {
+    const falta = faltaEnPromocion(form, paso);
+    if (!falta) return true;
+    setStep(falta.paso);
+    pushToast?.(t(...falta.mensaje), 'danger');
+    return false;
+  };
 
   const handleSave = async () => {
-    if (!form.name.trim()) { pushToast && pushToast(t('promotions.ingresaElNombreDeLaPromocion', 'Ingresa el nombre de la promoción'), 'danger'); return; }
+    if (!completa()) return;
     try {
-      await createPromotion(toPayload(form));
-      pushToast && pushToast(t('promotions.promocionCreada', 'Promoción "{{name}}" creada', { name: form.name }), 'success');
+      const guardada = editando ? await updatePromotion(editando.backendId, aGuardar(form)) : await createPromotion(aGuardar(form));
+      pushToast && pushToast(editando
+        ? t('promotions.updated', 'Promoción "{{name}}" actualizada', { name: form.name })
+        : t('promotions.promocionCreada', 'Promoción "{{name}}" creada', { name: form.name }), 'success');
       setShowNew(false);
+      setEditando(null);
       setForm(NEW_DEFAULTS);
       setStep(1);
+      // Se queda a la vista: una que empieza la otra semana va a «Programadas».
+      setTab(TAB_DE[guardada?.status] ?? tab);
       reload();
-    } catch (err) { pushToast && pushToast(t('promotions.noSePudoCrearLaPromocion', 'No se pudo crear la promoción:') + ' ' + err.message, 'danger'); }
+    } catch (err) {
+      pushToast && pushToast((editando
+        ? t('promotions.noSePudoActualizarLaPromocion', 'No se pudo actualizar la promoción:')
+        : t('promotions.noSePudoCrearLaPromocion', 'No se pudo crear la promoción:')) + ' ' + err.message, 'danger');
+    }
   };
 
   const handleToggle = async (promo) => {
-    const nextStatus = promo.status === 'active' ? 'paused' : 'active';
+    const nextStatus = promo.status === 'paused' ? 'active' : 'paused';
     try {
-      await updatePromotion(promo.backendId, { ...toPayload(promo), status: nextStatus });
+      await updatePromotion(promo.backendId, aGuardar({ ...aFormulario(promo), status: nextStatus }));
       pushToast && pushToast(nextStatus === 'active'
         ? t('promotions.activated', 'Promoción activada')
         : t('promotions.pausedDone', 'Promoción pausada'), 'success');
@@ -235,6 +248,39 @@ export default function Promotions({ pushToast }) {
       reload();
     } catch (err) { pushToast && pushToast(t('promotions.noSePudoActualizarLaPromocion', 'No se pudo actualizar la promoción:') + ' ' + err.message, 'danger'); }
   };
+
+  useTourScreen({
+    busy: Boolean(showNew || selPromo),
+    creando: showNew,
+    conDescuento: !faltaEnPromocion(form, 1),
+    viendo: Boolean(selPromo),
+    nuevaPromo: abrirNueva,
+    cancelarPromo: cerrarForm,
+    irAlPaso: setStep,
+    ponerDescuento: () => setForm((f) => ({
+      ...f, type: 'pct_desc', value: f.type === 'pct_desc' && f.value > 0 && f.value <= 100 ? f.value : '15',
+      name: f.name.trim() ? f.name : t('tour.promotions.sampleNew', 'Semana de aniversario'),
+    })),
+    conAlcance: !faltaEnPromocion(form, 2),
+    ponerAlcance: () => setForm((f) => {
+      const uno = t('tour.sample.coffee', 'Café molido');
+      if (f.type === 'combo') return { ...f, productos: [uno, t('tour.sample.water', 'Agua pura')] };
+      return f.type === 'precio_esp' ? { ...f, product: uno } : { ...f, category: categorias[0]?.name ?? '' };
+    }),
+    conVigencia: !faltaEnPromocion(form, 3),
+    ponerVigencia: () => setForm((f) => ({ ...f, ...VIGENCIA_NUEVA })),
+    crearPromo: handleSave,
+    verPestana: (cual) => { setSearch(''); setTab(cual); },
+    abrirPromo: () => { if (tabPromos[0]) setSelPromo(tabPromos[0]); },
+    cerrarPromo: () => setSelPromo(null),
+    pausarPromo: () => { if (selPromo) handleToggle(selPromo); },
+  });
+
+  const porGuardar = aGuardar(form);
+  const etiquetaProducto = {
+    combo: t('promotions.comboProducts', 'Productos del combo'),
+    precio_esp: t('common.product', 'Producto'),
+  }[form.type] ?? t('promotions.specificProduct', 'Producto específico (opcional)');
 
   return (
     <div className="page">
@@ -250,13 +296,13 @@ export default function Promotions({ pushToast }) {
           <ExportMenu nombre={`promociones-${tab}-${hoyISO()}`} titulo={t('promotions.title', 'Promociones')}
             filtros={[[t('exportar.vista', 'Vista'), PESTANAS.find((p) => p.id === tab)?.label]]}
             bloques={tab === 'efectividad' ? bloquesEfectividad : bloquesLista} pushToast={pushToast} />
-          <Button icon="plus" variant="accent" onClick={() => { setShowNew(true); setStep(1); }}>{t('promotions.newPromo', 'Nueva promoción')}
+          <Button icon="plus" variant="accent" data-tour="promo-new" onClick={abrirNueva}>{t('promotions.newPromo', 'Nueva promoción')}
           </Button>
         </div>
       </div>
 
       {/* KPIs */}
-      <div className="stat-grid" style={{gridTemplateColumns:'repeat(4,1fr)', marginBottom:16}}>
+      <div className="stat-grid" data-tour="promo-figures" style={{gridTemplateColumns:'repeat(4,1fr)', marginBottom:16}}>
         <StatCard
           icon="tag" tone="pri"
           label={t('promotions.activePromos', 'Promociones activas')}
@@ -308,6 +354,7 @@ export default function Promotions({ pushToast }) {
       {/* ── TAB: LISTA ── */}
       {tab !== 'efectividad' && (
         <DataTable
+          data-tour="promo-list"
           rowKey={(p) => p.id}
           columns={promoColumns}
           rows={filtered}
@@ -324,10 +371,10 @@ export default function Promotions({ pushToast }) {
         <>
           <div className="grid-2 mt-12" style={{gridTemplateColumns:'2fr 1fr', gap:16}}>
             {/* Ranking */}
-            <div className="card">
+            <div className="card" data-tour="promo-ranking">
               <div className="card-head">
                 <h3>{t('promotions.rankingBySavings', 'Ranking por ahorro generado')}</h3>
-                <span className="meta">{t('promotions.currentMonth', 'Mes actual')}</span>
+                <span className="meta">{t('promotions.allTime', 'Desde siempre')}</span>
               </div>
               <div className="card-body flush">
                 <table className="mtable tbl-stack">
@@ -422,7 +469,7 @@ export default function Promotions({ pushToast }) {
                 <div className="card-body" style={{padding:'12px 14px'}}>
                   {selPromo.type === 'pct_desc'   && <div style={{fontSize:28, fontWeight: 400, color:'var(--accent)'}}>{pct(selPromo.value)} <span style={{fontSize:14, fontWeight:400, color:'var(--muted)'}}>{t('promotions.discount', 'de descuento')}</span></div>}
                   {selPromo.type === 'monto_fijo'  && <div style={{fontSize:28, fontWeight: 400, color:'var(--accent)'}}>{Q(selPromo.value)} <span style={{fontSize:14, fontWeight:400, color:'var(--muted)'}}>{t('promotions.fixedDiscount', 'de descuento fijo')}</span></div>}
-                  {selPromo.type === 'nxm'         && <div style={{fontSize:28, fontWeight: 400, color:'var(--accent)'}}>{selPromo.nxm_n}×{selPromo.nxm_m} <span style={{fontSize:14, fontWeight:400, color:'var(--muted)'}}>{t('promotions.nxmDesc', 'compra')} {selPromo.nxm_n}, {t('promotions.nxmTake', 'lleva')} {selPromo.nxm_m+selPromo.nxm_n}</span></div>}
+                  {selPromo.type === 'nxm'         && <div style={{fontSize:28, fontWeight: 400, color:'var(--accent)'}}>{selPromo.nxm_n}×{selPromo.nxm_m} <span style={{fontSize:14, fontWeight:400, color:'var(--muted)'}}>{t('promotions.nxmSummary', 'lleva {{n}}, paga {{m}}', { n: selPromo.nxm_n, m: selPromo.nxm_m })}</span></div>}
                   {selPromo.type === 'precio_esp'  && <div style={{fontSize:28, fontWeight: 400, color:'var(--accent)'}}>{Q(selPromo.value)} <span style={{fontSize:14, fontWeight:400, color:'var(--muted)'}}>{t('promotions.specialPrice', 'precio especial')}</span></div>}
                   {selPromo.type === 'combo'       && <div style={{fontSize:28, fontWeight: 400, color:'var(--accent)'}}>{pct(selPromo.value)} <span style={{fontSize:14, fontWeight:400, color:'var(--muted)'}}>{t('promotions.inCombo', 'en combo')}</span></div>}
                   {selPromo.type === 'min_compra'  && <div><div style={{fontSize:28, fontWeight: 400, color:'var(--accent)'}}>{Q(selPromo.value)} <span style={{fontSize:14, fontWeight:400, color:'var(--muted)'}}>{t('promotions.discount', 'de descuento')}</span></div><div style={{fontSize:12, color:'var(--muted)', marginTop:4}}>{t('promotions.whenExceeding', 'al superar')} {Q(selPromo.minCompra)} {t('promotions.inTicket', 'en el ticket')}</div></div>}
@@ -433,9 +480,9 @@ export default function Promotions({ pushToast }) {
               <div style={{fontFamily:'var(--font-mono)', fontSize: 11, color:'var(--muted)', textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:8}}>{t('promotions.conditions', 'Condiciones')}</div>
               <div className="detail-grid" style={{marginBottom:20}}>
                 {[
-                  [t('promotions.appliesTo', 'Aplica a'),       selPromo.category || (selPromo.product ? selPromo.product : t('promotions.entireCart', 'Todo el carrito'))],
-                  [t('promotions.clientType', 'Tipo de cliente'),selPromo.clientType],
-                  [t('promotions.branches', 'Sucursales'),     selPromo.branches],
+                  [t('promotions.appliesTo', 'Aplica a'),       selPromo.product || selPromo.category || t('promotions.entireCart', 'Todo el carrito')],
+                  [t('promotions.clientType', 'Tipo de cliente'),nombreValor(selPromo.clientType)],
+                  [t('promotions.branches', 'Sucursales'),     nombreValor(selPromo.branches)],
                   [t('promotions.validDays', 'Días válidos'),   selPromo.dias.map(nombreDia).join(', ')],
                   [t('promotions.schedule', 'Horario'),        selPromo.horaInicio ? `${selPromo.horaInicio} – ${selPromo.horaFin}` : t('promotions.allDay', 'Todo el día')],
                   [t('promotions.validity', 'Vigencia'),       `${selPromo.dateStart} → ${selPromo.dateEnd}`],
@@ -470,39 +517,39 @@ export default function Promotions({ pushToast }) {
             <div className="drawer-foot">
               <Button variant="ghost" onClick={() => setSelPromo(null)}>{t('common.close', 'Cerrar')}</Button>
               {selPromo.status !== 'expired' && (
-                <Button onClick={() => handleToggle(selPromo)}>
-                  <Icon name={selPromo.status==='active'?'alert':'check'} size={12}/>
-                  {selPromo.status === 'active' ? t('promotions.pause', 'Pausar') : t('promotions.activate', 'Activar')}
+                <Button data-tour="promo-pause" onClick={() => handleToggle(selPromo)}>
+                  <Icon name={selPromo.status==='paused'?'check':'alert'} size={12}/>
+                  {selPromo.status === 'paused' ? t('promotions.activate', 'Activar') : t('promotions.pause', 'Pausar')}
                 </Button>
               )}
-              <Button icon="edit" variant="accent">{t('common.edit', 'Editar')}</Button>
+              <Button icon="edit" variant="accent" onClick={() => abrirEdicion(selPromo)}>{t('common.edit', 'Editar')}</Button>
             </div>
           </div>
         </>
       )}
 
-      {/* ── MODAL: Nueva promoción (wizard 3 pasos) ── */}
+      {/* ── MODAL: Nueva promoción o editar una (wizard 3 pasos) ── */}
       {showNew && (
-        <div className="modal-overlay" onClick={() => { setShowNew(false); setStep(1); }}>
+        <div className="modal-overlay" onClick={cerrarForm}>
           <div className="modal" style={{width:580}} onClick={e => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>{t('promotions.newPromo', 'Nueva promoción')}</h3>
+              <h3>{editando ? t('promotions.editPromo', 'Editar promoción') : t('promotions.newPromo', 'Nueva promoción')}</h3>
               <div className="row gap-6">
                 {[1,2,3].map(s => (
                   <span key={s} style={{
                     width:22, height:22, borderRadius:'50%', fontSize:11, fontWeight: 500,
                     display:'flex', alignItems:'center', justifyContent:'center',
                     background: step === s ? 'var(--accent)' : step > s ? 'var(--success)' : 'var(--surface-3)',
-                    color: step >= s ? 'white' : 'var(--muted)',
+                    color: step >= s ? 'var(--md-sys-color-on-primary)' : 'var(--muted)',
                   }}>{step > s ? '✓' : s}</span>
                 ))}
-                <button className="icon-btn" onClick={() => { setShowNew(false); setStep(1); }}>
+                <button className="icon-btn" onClick={cerrarForm}>
                   <Icon name="x"/>
                 </button>
               </div>
             </div>
 
-            <div className="modal-body">
+            <div className="modal-body" data-tour="promo-form">
               {/* Paso 1: Tipo y valor */}
               {step === 1 && (
                 <>
@@ -551,12 +598,12 @@ export default function Promotions({ pushToast }) {
                     {form.type === 'nxm' && (
                       <>
                         <div className="field">
-                          <label className="field-label">{t('promotions.buyNUnits', 'Compra N unidades')}</label>
+                          <label className="field-label">{t('promotions.nxmTakes', 'Lleva (unidades)')}</label>
                           <input className="field-input mono" type="number" placeholder="2"
                             value={form.nxm_n} onChange={e => setF('nxm_n', e.target.value)}/>
                         </div>
                         <div className="field">
-                          <label className="field-label">{t('promotions.getMUnits', 'Lleva M unidades')}</label>
+                          <label className="field-label">{t('promotions.nxmPays', 'Paga (unidades)')}</label>
                           <input className="field-input mono" type="number" placeholder="1"
                             value={form.nxm_m} onChange={e => setF('nxm_m', e.target.value)}/>
                         </div>
@@ -599,13 +646,20 @@ export default function Promotions({ pushToast }) {
                 <>
                   <div style={{fontFamily:'var(--font-mono)', fontSize: 11, color:'var(--muted)', textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:12}}>{t('promotions.step2Title', 'Paso 2 — ¿A qué aplica?')}</div>
                   <div className="form-grid">
-                    <div className="field">
-                      <label className="field-label">{t('promotions.productCategory', 'Categoría de producto')}</label>
-                      <Autocomplete value={form.category} onChange={(id) => setF('category', id == null ? '' : String(id))}
-                        options={categorias.map((c) => ({ id: c.name, name: c.ruta }))}
-                        placeholder={t('promotions.allCategories', 'Todas las categorías')}
-                        emptyText={t('common.noResults', 'Sin coincidencias')}
-                        aria-label={t('common.category', 'Categoría')} />
+                    {!soloPorProducto(form.type) && (
+                      <div className="field">
+                        <label className="field-label">{t('promotions.productCategory', 'Categoría de producto')}</label>
+                        <Autocomplete value={form.category} onChange={(id) => setForm((f) => ({ ...f, category: id || '', product: id ? '' : f.product }))}
+                          options={categorias.map((c) => ({ id: c.name, name: c.ruta }))}
+                          placeholder={form.type === 'nxm' ? t('promotions.chooseCategory', 'Elige una categoría…') : t('promotions.allCategories', 'Todas las categorías')}
+                          emptyText={t('common.noResults', 'Sin coincidencias')}
+                          aria-label={t('common.category', 'Categoría')} />
+                      </div>
+                    )}
+                    <div className={`field${form.type === 'combo' ? ' span-2' : ''}`}>
+                      <label className="field-label">{etiquetaProducto}</label>
+                      <PromoProductPicker multiple={form.type === 'combo'} label={etiquetaProducto} onChange={elegirProductos}
+                        value={form.type === 'combo' ? form.productos : [form.product].filter(Boolean)} />
                     </div>
                     <div className="field">
                       <label className="field-label">{t('promotions.clientType', 'Tipo de cliente')}</label>
@@ -618,11 +672,6 @@ export default function Promotions({ pushToast }) {
                       <Autocomplete value={form.branches} onChange={(id) => setF('branches', id == null ? '' : String(id))}
                         options={['Todas', ...branches.filter((b) => b.status === 'active').map((b) => b.name)].map((b) => ({ id: b, name: nombreValor(b) }))}
                         allowClear={false} emptyText={t('common.noBranches', 'Sin sucursales')} aria-label={t('promotions.sucursales', 'Sucursales')} />
-                    </div>
-                    <div className="field">
-                      <label className="field-label">{t('promotions.specificProduct', 'Producto específico (opcional)')}</label>
-                      <input className="field-input" placeholder={t('promotions.ejCocaCola600ml', 'Ej. Coca-Cola 600ml')}
-                        value={form.product} onChange={e => setF('product', e.target.value)}/>
                     </div>
                     <div className="field span-2">
                       <label className="field-label">{t('promotions.internalDesc', 'Descripción interna')}</label>
@@ -663,16 +712,16 @@ export default function Promotions({ pushToast }) {
                   <div style={{marginTop:16}}>
                     <div className="field-label" style={{marginBottom:8}}>{t('promotions.daysOfWeek', 'Días de la semana')}</div>
                     <div style={{display:'flex', gap:6}}>
-                      {DIAS_SEMANA.map((d,i) => (
-                        <button key={i} type="button"
+                      {TODOS_LOS_DIAS.map((i) => (
+                        <button key={i} type="button" aria-pressed={form.dias.includes(i)}
                           onClick={() => toggleDia(i)}
                           style={{
                             width:38, height:38, borderRadius:'var(--r-md)',
                             border: form.dias.includes(i) ? '2px solid var(--accent)' : '1px solid var(--border)',
                             background: form.dias.includes(i) ? 'var(--accent)' : 'var(--surface)',
-                            color: form.dias.includes(i) ? 'white' : 'var(--text-2)',
+                            color: form.dias.includes(i) ? 'var(--md-sys-color-on-primary)' : 'var(--text-2)',
                             cursor:'pointer', fontSize:11, fontWeight: 500,
-                          }}>{d}</button>
+                          }}>{nombreDia(i)}</button>
                       ))}
                     </div>
                   </div>
@@ -683,9 +732,9 @@ export default function Promotions({ pushToast }) {
                     <div style={{fontSize: 14, fontWeight: 500, marginBottom:6}}>{form.name || t('promotions.noName', '(Sin nombre)')}</div>
                     <div style={{display:'flex', flexWrap:'wrap', gap:6}}>
                       <PromoTypeBadge type={form.type}/>
-                      {form.category && <span className="badge-m3">{form.category}</span>}
-                      <span className="badge-m3">{form.clientType}</span>
-                      <span className="badge-m3">{form.branches}</span>
+                      {(porGuardar.product || porGuardar.category) && <span className="badge-m3">{porGuardar.product || porGuardar.category}</span>}
+                      <span className="badge-m3">{nombreValor(form.clientType)}</span>
+                      <span className="badge-m3">{nombreValor(form.branches)}</span>
                       <span className="badge-m3">{form.dateStart} → {form.dateEnd}</span>
                     </div>
                   </div>
@@ -694,17 +743,17 @@ export default function Promotions({ pushToast }) {
             </div>
 
             <div className="modal-foot">
-              <Button variant="ghost" onClick={() => { setShowNew(false); setStep(1); }}>{t('common.cancel', 'Cancelar')}</Button>
+              <Button variant="ghost" onClick={cerrarForm}>{t('common.cancel', 'Cancelar')}</Button>
               {step > 1 && (
                 <Button icon="chevronLeft" onClick={() => setStep(s => s - 1)}>{t('promotions.previous', 'Anterior')}
                 </Button>
               )}
               {step < 3 ? (
-                <Button variant="accent" onClick={() => setStep(s => s + 1)}>
+                <Button variant="accent" onClick={() => { if (completa(step)) setStep(step + 1); }}>
                   {t('promotions.next', 'Siguiente')}<Icon name="chevronRight" size={12}/>
                 </Button>
               ) : (
-                <Button icon="check" variant="accent" onClick={handleSave}>{t('promotions.createPromo', 'Crear promoción')}
+                <Button icon="check" variant="accent" data-tour="promo-create" onClick={handleSave}>{editando ? t('common.saveChanges', 'Guardar cambios') : t('promotions.createPromo', 'Crear promoción')}
                 </Button>
               )}
             </div>

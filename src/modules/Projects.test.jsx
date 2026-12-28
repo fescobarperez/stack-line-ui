@@ -41,6 +41,23 @@ describe('Cobro de un proyecto', () => {
     api.post.mockImplementation(async (_u, d) => ({ id: 99, ...d }));
   });
 
+  it('a una cuenta en dólares pide cuántos entraron', async () => {
+    cuentas = { ...CUENTAS, banks: [{ id: 5, name: 'Citi · 1 (USD)', currency: 'USD' }] };
+    const { onDone, pushToast } = montar();
+    await screen.findByDisplayValue('110101 · Caja');
+    await elegir('Método de pago', 'Transferencia');
+    await elegir('Cuenta bancaria', 'Citi · 1 (USD)');
+    const [monto, dolares] = screen.getAllByRole('spinbutton');
+    fireEvent.change(monto, { target: { value: '780' } });
+    fireEvent.submit(monto.closest('form'));
+    expect(pushToast).toHaveBeenCalledWith('Escribe cuánto entró a la cuenta, en USD', 'danger');
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(dolares, { target: { value: '100' } });
+    fireEvent.submit(monto.closest('form'));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(api.post.mock.calls[0][1]).toMatchObject({ amount: 780, bankAccountId: 5, bankAmount: 100 });
+  });
+
   it('ofrece solo las cajas que da el ERP y propone la primera', async () => {
     const { onDone } = montar();
     expect(await screen.findByDisplayValue('110101 · Caja')).toBeTruthy();
@@ -67,6 +84,42 @@ describe('Cobro de un proyecto', () => {
     cuentas = { banks: [], cash: [] };
     montar();
     expect(await screen.findByText(/No hay cuentas de caja habilitadas/)).toBeTruthy();
+  });
+});
+
+describe('El centro de costo de un proyecto', () => {
+  const CENTROS = [{ id: 2, code: 'VTA', name: 'Ventas', active: true }, { id: 3, code: 'OLD', name: 'Bodega vieja', active: false }];
+  const abrir = async (cambios = {}, centros = CENTROS) => {
+    api.get.mockImplementation(async (url) => (url.startsWith('/api/cost-centers') ? centros : []));
+    const p = { pushToast: vi.fn(), onChanged: vi.fn(), onClose: vi.fn() };
+    render(<MemoryRouter><ConfirmProvider>
+      <ProjectDrawer clients={[]} {...p} project={{ id: 3, code: 'PRY-3', name: 'Cocina', status: 'open', contracted: 0, executed: 0, costs: [], quotes: [], ...cambios }} />
+    </ConfirmProvider></MemoryRouter>);
+    await waitFor(() => expect(api.get.mock.calls.some(([u]) => u.startsWith('/api/cost-centers'))).toBe(true));
+    return p;
+  };
+  beforeEach(async () => { vi.clearAllMocks(); await i18n.changeLanguage('es'); api.put.mockResolvedValue({}); });
+
+  it('se elige entre los activos y se guarda', async () => {
+    const { onChanged } = await abrir();
+    const campo = await screen.findByRole('combobox', { name: 'Centro de costo' });
+    fireEvent.focus(campo);
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['VTA · Ventas']);
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'VTA · Ventas' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/projects/3/cost-center', { costCenterId: 2 }));
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it('cerrado se ve, aunque su centro ya no se use, pero no se cambia', async () => {
+    await abrir({ status: 'closed', costCenterId: 3 });
+    const campo = await screen.findByRole('combobox', { name: 'Centro de costo' });
+    expect(campo).toHaveValue('OLD · Bodega vieja');
+    expect(campo).toBeDisabled();
+  });
+
+  it('sin centros creados no se pregunta', async () => {
+    await abrir({}, []);
+    expect(screen.queryByRole('combobox', { name: 'Centro de costo' })).toBeNull();
   });
 });
 
@@ -209,8 +262,47 @@ describe('Gastos de un proyecto', () => {
     fireEvent.change(within(ventana).getByRole('spinbutton'), { target: { value: '125.50' } });
     fireEvent.submit(ventana.querySelector('form'));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
-    expect(api.post.mock.calls).toEqual([['/api/projects/3/costs', { source: 'labor', amount: 125.5, description: null, costDate: null, authorizationId: null }]]);
+    expect(api.post.mock.calls).toEqual([['/api/projects/3/costs', { source: 'labor', amount: 125.5, description: null, costDate: null, authorizationId: null,
+      paidWith: 'caja', cashAccountId: null, bankAccountId: null, bankAmount: null }]]);
     expect(pushToast).toHaveBeenCalledWith('Gasto registrado', 'success');
+  });
+
+  it('dice de dónde salió el dinero: de un banco en dólares pide cuántos', async () => {
+    api.get.mockImplementation(async (url) => (url === '/api/projects/expense-accounts'
+      ? { ...CUENTAS, banks: [{ id: 5, name: 'Citi · 1 (USD)', currency: 'USD' }] } : []));
+    const { pushToast, onChanged } = abrir();
+    fireEvent.click(boton(tabla(), /Registrar gasto/));
+    const ventana = screen.getByRole('heading', { name: 'Registrar gasto' }).closest('.modal');
+    const enviar = () => fireEvent.submit(ventana.querySelector('form'));
+    expect(await within(ventana).findByDisplayValue('110101 · Caja')).toBeInTheDocument();
+    expect(within(ventana).getByText(/Si es de tu planilla/)).toBeInTheDocument();
+    fireEvent.change(within(ventana).getByRole('spinbutton'), { target: { value: '780' } });
+    await elegir('¿De dónde salió el dinero?', 'De un banco');
+    enviar();
+    expect(pushToast).toHaveBeenCalledWith('Elige de qué cuenta bancaria salió el dinero', 'danger');
+    await elegir('Cuenta bancaria', 'Citi · 1 (USD)');
+    enviar();
+    expect(pushToast).toHaveBeenCalledWith('Escribe cuánto salió de la cuenta, en USD', 'danger');
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(within(ventana).getAllByRole('spinbutton')[1], { target: { value: '100' } });
+    enviar();
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(api.post.mock.calls[0][1]).toMatchObject({ paidWith: 'banco', bankAccountId: 5, bankAmount: 100, cashAccountId: null });
+  });
+
+  it('lo que ya está en contabilidad no manda cuentas, y borrar lo asentado avisa', async () => {
+    const { onChanged } = abrir({ costs: [{ ...GASTOS.at(-1), paidWith: 'caja' }] });
+    fireEvent.click(boton(fila('Instalación'), 'Eliminar gasto'));
+    expect(await screen.findByText(/se deshace su partida en Contabilidad/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(boton(tabla(), /Registrar gasto/));
+    const ventana = screen.getByRole('heading', { name: 'Registrar gasto' }).closest('.modal');
+    await elegir('¿De dónde salió el dinero?', 'Ya está en contabilidad');
+    expect(within(ventana).getByText(/no hace otra partida/)).toBeInTheDocument();
+    fireEvent.change(within(ventana).getByRole('spinbutton'), { target: { value: '50' } });
+    fireEvent.submit(ventana.querySelector('form'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(api.post.mock.calls[0][1]).toMatchObject({ paidWith: 'registrado', cashAccountId: null, bankAccountId: null });
   });
 
   it('«Consumir materia prima» ofrece solo la que está en bodega', async () => {

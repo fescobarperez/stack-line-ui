@@ -1,12 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import Autocomplete from './Autocomplete.jsx';
 import AuthorizationDialog from './AuthorizationDialog.jsx';
 import Button from './Button.jsx';
 import Switch from './Switch.jsx';
 import { getClient } from '../api/partners.js';
-import { createSale } from '../api/pos.js';
+import { createSale, listCashRegisters } from '../api/pos.js';
+import { sessionUser } from '../api/auth.js';
 import useAuthorization from '../hooks/useAuthorization.js';
 import { usoDelCredito } from '../lib/clients.js';
+import { hoyISO } from '../lib/fechas.js';
+import { PAYMENT_METHODS } from '../lib/pagoDividido.js';
+import { etiquetaMetodoPago } from '../lib/pagos.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -14,9 +19,8 @@ const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDi
  * Emite un documento contra el proyecto.
  *
  * Va aquí y no en el POS a propósito: facturar un avance es trabajo de
- * oficina, casi siempre a crédito, y no debería exigir una caja abierta.
- * El backend lo permite desde la 048 —el turno solo es obligatorio si hay
- * dinero de por medio—.
+ * oficina, casi siempre a crédito, y no debería exigir una caja abierta. Solo
+ * de contado hace falta el turno de quien la emite: el dinero entra a su caja.
  *
  * El renglón es un servicio con el monto libre: se le factura al cliente lo
  * contratado, no los materiales que se gastaron.
@@ -30,11 +34,25 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
   const [form, setForm] = useState({
     amount: pending > 0 ? String(cotizacion ? Math.min(cotizacion.total, pending) : pending) : '',
     credit: true,
+    method: 'efectivo',
     concept: cotizacion ? `Cotización ${cotizacion.id}` : '',
   });
   const [busy, setBusy] = useState(false);
   const { require: requireAuth, prompt, conservar, olvidar } = useAuthorization();
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  // El turno de quien factura, abierto hoy: undefined mientras se busca, null si no hay.
+  const [turno, setTurno] = useState(undefined);
+  useEffect(() => {
+    if (form.credit) return undefined;
+    let vigente = true;
+    const yo = sessionUser()?.id;
+    listCashRegisters('open')
+      .then((filas) => { if (vigente) setTurno((filas || []).find((r) => r.status === 'open' && r.userId === yo && r.businessDate === hoyISO()) ?? null); })
+      .catch((err) => { if (vigente) { setTurno(null); pushToast?.(err.message, 'danger'); } });
+    return () => { vigente = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.credit]);
 
   const amount = parseFloat(form.amount);
   const excess = amount > 0 && amount > pending;
@@ -103,7 +121,8 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
         clientId: project.clientId,
         projectId: project.id,
         credit: form.credit,
-        paymentMethod: form.credit ? 'credito' : 'efectivo',
+        paymentMethod: form.credit ? 'credito' : form.method,
+        ...(form.credit ? {} : { cashRegisterId: turno.id, branchId: turno.branchId }),
         items: [{
           productId: null,
           quantity: 1,
@@ -123,7 +142,7 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
   return (
     <>
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal project-invoice" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h3>{cotizacion
             ? t('projects.invoiceQuote', 'Facturar cotización {{id}}', { id: cotizacion.id })
@@ -157,10 +176,24 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
             <Switch checked={form.credit} onChange={(v) => set('credit', v)}>
               {t('projects.onCredit', 'A crédito (genera cuenta por cobrar)')}
             </Switch>
+            {!form.credit && turno && (
+              <div className="field cash-invoice">
+                <label className="field-label">{t('projects.payForm', 'Forma de pago')}</label>
+                <Autocomplete value={form.method} onChange={(id) => set('method', String(id))} allowClear={false}
+                  options={PAYMENT_METHODS.map((m) => ({ id: m.id, name: etiquetaMetodoPago(m.id, t) }))}
+                  emptyText={t('common.noMatches', 'Sin coincidencias')} aria-label={t('projects.payForm', 'Forma de pago')} />
+                <div className="cfg-hint">{t('projects.cashShift', 'Entra a tu turno abierto en {{caja}}.', { caja: turno.cashPointName || turno.branchName || `#${turno.id}` })}</div>
+              </div>
+            )}
+            {!form.credit && turno === null && (
+              <div className="cfg-hint cash-invoice" role="alert">
+                {t('projects.noShift', 'Para facturar de contado abre primero tu turno en Caja y Cortes. Si el dinero todavía no entra, déjala a crédito.')}
+              </div>
+            )}
           </div>
           <div className="modal-foot">
             <Button variant="ghost" type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button variant="accent" type="submit" disabled={busy}>
+            <Button variant="accent" type="submit" disabled={busy || (!form.credit && !turno)}>
               {t('projects.emit', 'Emitir')}
             </Button>
           </div>

@@ -13,6 +13,7 @@ import { copyProjectMaterial, copyProjectMaterialGroup, createProjectMaterial, c
 import { useProducts } from '../hooks/useCatalog.js';
 import { useSuppliers } from '../hooks/useMasters.js';
 import { useTranslation } from 'react-i18next';
+import { useTourScreen } from '../tours/TourContext.js';
 
 
 function CreateProductInline({ suppliers, onCreate, onCreateSupplier, onCreated, onCancel, pushToast }) {
@@ -173,6 +174,12 @@ function MaterialModal({ project, products, suppliers, onCreateProduct, onCreate
     } finally { setBusy(false); }
   };
 
+  useTourScreen({
+    conElegidos: selectedKeys.length > 0,
+    elegirMaterial: () => { const uno = products.find((p) => p.suppliers?.length); if (uno) setSelectedKeys([`product:${uno.id}`]); },
+    guardarMateriales: addSelectedToRoot,
+  });
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal material-picker-modal" onClick={(event) => event.stopPropagation()}>
@@ -181,7 +188,7 @@ function MaterialModal({ project, products, suppliers, onCreateProduct, onCreate
         {inlineCreate && <div style={{ padding: '0 18px 12px' }}><CreateProductInline suppliers={suppliers} onCreate={onCreateProduct} onCreateSupplier={onCreateSupplier} onCreated={() => { setInlineCreate(false); pushToast?.(t('projectMaterials.productoCreadoYaPuedesSeleccionarloEn', 'Producto creado; ya puedes seleccionarlo en el catálogo'), 'success'); }} onCancel={() => setInlineCreate(false)} pushToast={pushToast} /></div>}
         <div className="material-picker-hint"><Icon name="info" size={15} />{selectedKeys.length ? t('projectMaterials.seleccionadoS', '{{n}} seleccionado(s)', { n: selectedKeys.length }) : t('projectMaterials.seleccionaUnaOVariasMateriasPrimas', 'Selecciona una o varias materias primas para agregarlas a Raíz.')}</div>
         <div className="modal-body material-picker-body">
-          <div className="material-catalog-list">
+          <div className="material-catalog-list" data-tour="pro-catalog">
             {!catalogProducts.length && <div className="material-empty-row">{t('projectMaterials.noHayMateriasPrimasQueCoincidan', 'No hay materias primas que coincidan con la búsqueda.')}</div>}
             {catalogProducts.map((product) => {
               const key = `product:${product.id}`;
@@ -200,7 +207,7 @@ function MaterialModal({ project, products, suppliers, onCreateProduct, onCreate
             })}
           </div>
         </div>
-        <div className="modal-foot material-picker-foot"><span className="muted">{selectedKeys.length ? t('projectMaterials.seleccionadoS', '{{n}} seleccionado(s)', { n: selectedKeys.length }) : t('projectMaterials.seleccionaMaterialesParaAgregarlos', 'Selecciona materiales para agregarlos')}</span><div><Button type="button" onClick={onClose}>{t('common.close', 'Cerrar')}</Button><Button type="button" variant="accent" icon="plus" onClick={addSelectedToRoot} disabled={!selectedKeys.length || busy}>{t('projectMaterials.agregarARaiz', 'Agregar a Raíz')}</Button></div></div>
+        <div className="modal-foot material-picker-foot"><span className="muted">{selectedKeys.length ? t('projectMaterials.seleccionadoS', '{{n}} seleccionado(s)', { n: selectedKeys.length }) : t('projectMaterials.seleccionaMaterialesParaAgregarlos', 'Selecciona materiales para agregarlos')}</span><div><Button type="button" onClick={onClose}>{t('common.close', 'Cerrar')}</Button><Button type="button" variant="accent" icon="plus" data-tour="pro-add" onClick={addSelectedToRoot} disabled={!selectedKeys.length || busy}>{t('projectMaterials.agregarARaiz', 'Agregar a Raíz')}</Button></div></div>
       </div>
     </div>
   );
@@ -503,7 +510,7 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
         {isRoot && <span className={`mono ${projectTreeStyles.cost}`}>{Q(plan.estimatedCost)}</span>}
         {isRoot && <div className={`${treeStyles.actions} ${projectTreeStyles.actions}`} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
           <Button type="button" variant="ghost" size="sm" icon="plus" onClick={() => { setRenamingFolderId(null); setCreatingFolderFor('project-root'); }} disabled={!canEdit || busy}>{t('projectMaterials.carpeta', 'Carpeta')}</Button>
-          <Button type="button" variant="accent" size="sm" icon="plus" onClick={onAddMaterial} disabled={!canEdit || busy}>{t('projectMaterials.material', 'Material')}</Button>
+          <Button type="button" variant="accent" size="sm" icon="plus" data-tour="pro-material" onClick={onAddMaterial} disabled={!canEdit || busy}>{t('projectMaterials.material', 'Material')}</Button>
         </div>}
         {isFolder && <div className={`${treeStyles.actions} ${projectTreeStyles.actions}`} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
           <Button type="button" variant="ghost" size="sm" icon="copy" title={t('projectMaterials.copiarFolder', 'Copiar folder')} aria-label={t('projectMaterials.copiarFolder', 'Copiar folder')} onClick={() => copyGroup(node.data.groupId)} disabled={!canEdit || busy}>{t('projectMaterials.copiar', 'Copiar')}</Button>
@@ -555,6 +562,8 @@ export default function ProjectMaterialsPanel({ project, pushToast, onMaterialsL
     await Promise.all([reloadProducts(), reloadSuppliers()]);
     setMaterialModal(true);
   };
+
+  useTourScreen({ eligiendoMaterial: materialModal, agregarMaterial: openMaterialModal, cerrarMateriales: () => setMaterialModal(false) });
 
   return (
     <section className="card project-materials-panel" style={{ marginBottom: 16 }}>

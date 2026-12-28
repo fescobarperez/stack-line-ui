@@ -22,8 +22,10 @@ import { fechaISO } from '../lib/fechas.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
 import { moduleEnabled } from '../lib/modules.js';
 import { hasPerm } from '../lib/patients.js';
+import { userInitials } from '../lib/userInitials.js';
 import { sessionUser } from '../api/auth.js';
 import { lookupPatients } from '../api/salud.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 const TYPE_LABEL = { CF: 'CF', get minorista() { return i18n.t('clients.minorista', 'Minorista'); }, get mayorista() { return i18n.t('clients.mayorista', 'Mayorista'); }, get exento() { return i18n.t('clients.exento', 'Exento'); } };
@@ -31,10 +33,6 @@ const STATUS_LABEL = { get active() { return i18n.t('common.active', 'Activo'); 
 const STATUS_CLASS = { active: 'success', inactive: 'neutral', blocked: 'danger' };
 
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
-function initials(name) {
-  const w = name.split(' ').filter(s => s.length > 1);
-  return (w[0] ? w[0][0] : '') + (w[1] ? w[1][0] : '').toUpperCase();
-}
 
 // ── Formulario Nuevo / Editar cliente ────────────────────────────────────────
 export function ClientForm({ initial = {}, onSave, onCancel }) {
@@ -59,15 +57,23 @@ export function ClientForm({ initial = {}, onSave, onCancel }) {
   };
 
   const handleSubmit = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     if (!form.name.trim()) return;
     onSave(form);
   };
 
+  useTourScreen({
+    conNombre: form.name.trim() !== '',
+    conCredito: Number(form.creditLimit) > 0 && Number(form.paymentTerms) > 0,
+    ponerDatos: () => setForm((f) => ({ ...f, name: t('tour.clients.sampleNew', 'Abarrotería La Bendición'), clientType: 'minorista' })),
+    ponerCredito: () => setForm((f) => ({ ...f, creditLimit: '3000', paymentTerms: '30' })),
+    guardarCliente: handleSubmit,
+  });
+
   return (
     <form className="drawer-body" onSubmit={handleSubmit}>
       <div className="form-grid">
-        <div className="field span-2">
+        <div className="field span-2" data-tour="cli-name">
           <label className="field-label">{t('clients.form.name', 'Nombre / Razón social *')}</label>
           <input className="field-input" value={form.name} onChange={e => set('name', e.target.value)} required />
         </div>
@@ -78,7 +84,7 @@ export function ClientForm({ initial = {}, onSave, onCancel }) {
           <NitHint resultado={sat} nombreActual={form.name}
             onUsar={(nombre) => { nombreAuto.current = nombre; set('name', nombre); }} />
         </div>
-        <div className="field">
+        <div className="field" data-tour="cli-type">
           <label className="field-label">{t('clients.form.type', 'Tipo de cliente')}</label>
           <Autocomplete value={form.clientType}
             onChange={(id) => set('clientType', id == null ? '' : String(id))}
@@ -99,11 +105,11 @@ export function ClientForm({ initial = {}, onSave, onCancel }) {
           <label className="field-label">{t('clients.form.email', 'Correo electrónico')}</label>
           <input className="field-input" type="email" value={form.email} onChange={e => set('email', e.target.value)} />
         </div>
-        <div className="field">
+        <div className="field" data-tour="cli-credit">
           <label className="field-label">{t('clients.form.creditLimit', 'Límite de crédito (Q, 0 = sin límite)')}</label>
           <input className="field-input mono" type="number" min="0" step="0.01" value={form.creditLimit} onChange={e => set('creditLimit', e.target.value)} />
         </div>
-        <div className="field">
+        <div className="field" data-tour="cli-terms">
           <label className="field-label">{t('clients.form.paymentTerms', 'Plazo de pago (días)')}</label>
           <input className="field-input mono" type="number" min="0" value={form.paymentTerms} onChange={e => set('paymentTerms', e.target.value)} />
         </div>
@@ -130,7 +136,7 @@ export function ClientForm({ initial = {}, onSave, onCancel }) {
       </div>
       <div className="drawer-foot">
         <Button type="button" onClick={onCancel}>{t('common.cancel', 'Cancelar')}</Button>
-        <Button icon="check" variant="accent" type="submit">{t('common.save', 'Guardar')}</Button>
+        <Button icon="check" variant="accent" type="submit" data-tour="cli-save">{t('common.save', 'Guardar')}</Button>
       </div>
     </form>
   );
@@ -145,11 +151,11 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
   const usedPct = client.creditLimit > 0 ? Math.min(100, Math.max(0, client.balance / client.creditLimit) * 100) : 0;
 
   return (
-    <div className="drawer">
+    <div className="drawer" data-tour="cli-card">
       <div className="drawer-head">
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
           <div className="avatar" style={{ width: 40, height: 40, fontSize: 16, flexShrink: 0 }}>
-            {initials(client.name)}
+            {userInitials(client.name)}
           </div>
           <div>
             <div className="drawer-title">{client.name}</div>
@@ -393,6 +399,18 @@ export default function Clients({ pushToast }) {
 
   const selectedClient = selected ? clients.find(c => c.id === selected.id) || selected : null;
 
+  useTourScreen({
+    busy: Boolean(selected || nuevo || showPayment),
+    creando: Boolean(nuevo && !nuevo.lead),
+    convirtiendo: Boolean(nuevo?.lead),
+    viendoCliente: Boolean(selected) && !editing,
+    verPestana: setTab,
+    nuevoCliente: () => abrirNuevo(),
+    cerrarNuevo: () => setNuevo(null),
+    abrirCliente: () => { setSelected(clients[0] ?? null); setEditing(false); },
+    cerrarCliente: () => setSelected(null),
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -401,13 +419,13 @@ export default function Clients({ pushToast }) {
           <div className="page-subtitle">{t('clients.subtitle', '{{count}} clientes registrados · CxC total', { count: clients.length })} <span className="mono">{fmt(totalBalance)}</span></div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => abrirNuevo()}>{t('clients.newClient', 'Nuevo cliente')}
+          <Button icon="plus" variant="accent" onClick={() => abrirNuevo()} data-tour="cli-new">{t('clients.newClient', 'Nuevo cliente')}
           </Button>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="cli-figures">
         <StatCard
           icon="users" tone="pri"
           label={t('clients.kpis.total', 'Total clientes')}
@@ -479,13 +497,13 @@ export default function Clients({ pushToast }) {
           </div>
 
           <div className="table-wrap">
-            <DataTable
+            <DataTable data-tour="cli-list"
               columns={[
                 { key: 'name', header: t('common.client', 'Cliente'), sortable: true, card: 'title',
                   render: (c) => (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div className="avatar" style={{ width: 28, height: 28, fontSize: 11, flexShrink: 0 }}>
-                        {initials(c.name)}
+                        {userInitials(c.name)}
                       </div>
                       <span style={{ fontWeight: 500 }}>{c.name}</span>
                       {patientLinks[c.id] && (
@@ -530,13 +548,13 @@ export default function Clients({ pushToast }) {
       )}
 
       {tab === 'cxc' && (
-        <DataTable
+        <DataTable data-tour="cli-owing"
           columns={[
             { key: 'name', header: t('common.client', 'Cliente'), sortable: true, card: 'title',
               render: (c) => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <div className="avatar" style={{ width: 28, height: 28, fontSize: 11, flexShrink: 0 }}>
-                    {initials(c.name)}
+                    {userInitials(c.name)}
                   </div>
                   <span style={{ fontWeight: 500 }}>{c.name}</span>
                 </div>
@@ -627,7 +645,7 @@ export default function Clients({ pushToast }) {
       {nuevo && (
         // Un clic fuera no lo cierra: borraba todo lo escrito.
         <div className="modal-backdrop">
-          <div className="modal" style={{ maxWidth: 560 }}>
+          <div className="modal" style={{ maxWidth: 560 }} data-tour="cli-form">
             <div className="modal-head">
               <h3>{nuevo.lead ? t('leads.convert', 'Convertir en cliente') : t('clients.newClient', 'Nuevo cliente')}</h3>
               <button type="button" className="icon-btn" onClick={() => setNuevo(null)} aria-label={t('common.close', 'Cerrar')}><Icon name="x" /></button>

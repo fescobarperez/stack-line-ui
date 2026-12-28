@@ -80,6 +80,7 @@ export function mapQuote(q) {
     tax: Number(q.tax || 0),
     total: Number(q.total || 0),
     notes: q.notes || '',
+    convertedAt: q.convertedAt || null,
     items: mapItems(q.items),
     history: mapHistory(q.history),
   };
@@ -99,6 +100,7 @@ export function mapRfq(q) {
     leadTime: porConfirmar(q.leadTime),
     paymentTerms: porConfirmar(q.paymentTerms),
     notes: q.notes || '',
+    convertedAt: q.convertedAt || null,
     items: mapItems(q.items),
     history: mapHistory(q.history),
   };

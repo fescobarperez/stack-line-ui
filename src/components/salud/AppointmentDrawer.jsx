@@ -16,6 +16,7 @@ import { changeAppointmentStatus, rescheduleAppointment, updateAppointmentNotes 
 import { ACTION, STATUS, canReschedule, gtDate, gtTime, reminderInfo, toInstant } from '../../lib/agenda.js';
 import { CHARGE_METHODS, NOT_CHARGEABLE, Q } from '../../lib/caja.js';
 import { showSupplies } from '../../lib/supplies.js';
+import { useTourScreen } from '../../tours/TourContext.js';
 import AppointmentSupplies from './AppointmentSupplies.jsx';
 
 const fecha = (iso) => { const [a, m, d] = gtDate(iso).split('-'); return `${d}/${m}/${a}`; };
@@ -62,6 +63,8 @@ export default function AppointmentDrawer({ appointment: a, professionals, perms
     await correr(() => changeAppointmentStatus(a.id, status), t('agenda.statusSaved', 'Cita actualizada'));
   };
 
+  useTourScreen({ marcarLlegada: () => cambiar('en_sala') });
+
   const profOptions = professionals.filter((p) => p.configured && p.active).map((p) => ({ id: p.userId, name: p.name }));
   const st = STATUS[a.status] || {};
   const recordatorio = reminderInfo(a);
@@ -90,7 +93,7 @@ export default function AppointmentDrawer({ appointment: a, professionals, perms
 
       <div className="drawer-body salud-stack">
         {onAttend && atendible && (a.encounterId ? perms.clinicoVer : perms.clinicoCrear) && (
-          <div className="ag-attend">
+          <div className="ag-attend" data-tour="age-attend">
             <div>
               <strong>{a.encounterId
                 ? (a.encounterStatus === 'firmada' ? t('agenda.encounter.signed', 'Consulta firmada') : t('agenda.encounter.draft', 'Consulta en borrador'))
@@ -123,7 +126,7 @@ export default function AppointmentDrawer({ appointment: a, professionals, perms
           )}
         </div>
         {verCobro && (
-          <div className={`ag-charge${a.chargeId ? ' is-paid' : ''}`}>
+          <div className={`ag-charge${a.chargeId ? ' is-paid' : ''}`} data-tour="age-charge">
             <Icon name="cash" size={18} />
             <div className="ag-grow">
               <strong>{a.chargeId ? t('caja.paid', 'Cobrada') : t('caja.pending', 'Pendiente de cobro')}</strong>
@@ -150,7 +153,7 @@ export default function AppointmentDrawer({ appointment: a, professionals, perms
         {perms.editar && a.nextStatuses?.length > 0 && !mode && (
           <div className="salud-inline-actions ag-actions">
             {a.nextStatuses.map((s) => (
-              <Button key={s} type="button" disabled={busy}
+              <Button key={s} type="button" disabled={busy} data-tour={s === 'en_sala' ? 'age-arrived' : undefined}
                 variant={ACTION[s]?.danger ? 'ghost' : 'tonal'} icon={ACTION[s]?.icon}
                 onClick={() => cambiar(s)}>
                 {t(`agenda.actions.${s}`, ACTION[s]?.label || s)}

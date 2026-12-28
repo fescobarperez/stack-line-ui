@@ -14,6 +14,7 @@ import { useReturnableSale } from '../hooks/useReturns.js';
 import { SALDO, calcularNota, errorCantidad, importeLinea, mediosPara, turnoPorDefecto } from '../lib/creditNotes.js';
 import { fechaCorta } from '../lib/billing.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const cant = (v) => Number(v || 0).toLocaleString('es-GT', { maximumFractionDigits: 3 });
@@ -46,7 +47,8 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
   // La gaveta puede tener más de lo que el sistema cree (un cobro sin registrar): se avisa, no se impide.
   const caja = enEfectivo ? sale?.shifts.find((s) => String(s.id) === String(turno)) : null;
   const faltaEnCaja = caja ? nota.total - Number(caja.expectedCash) : 0;
-  const valida = Boolean(sale) && !agotada && nota.total > 0 && motivo.trim().length >= 5
+  const conMotivo = motivo.trim().length >= 5;
+  const valida = Boolean(sale) && !agotada && nota.total > 0 && conMotivo
     && Boolean(medio) && !pasaDeLoPagado && (!enEfectivo || turno != null);
 
   const elegirVenta = (id) => {
@@ -55,7 +57,7 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
   };
 
   const emitir = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     if (!valida || enviando) return;
     setEnviando(true);
     try {
@@ -76,6 +78,21 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
     }
   };
 
+  // Para el recorrido guiado de Devoluciones (tours/returns.js).
+  useTourScreen({
+    conVenta: Boolean(sale) && !agotada,
+    conMonto: nota.total > 0,
+    conMotivo,
+    elegirPrimera: () => { if (options[0]) elegirVenta(options[0].saleId); },
+    devolverUno: () => {
+      if (tipo === 'descuento') { setMonto('10'); return; }
+      const linea = sale?.lines.find((l) => Number(l.available) > 0);
+      if (linea) setCantidades({ [linea.saleItemId]: '1' });
+    },
+    escribirMotivo: () => setMotivo(t('tour.returns.sampleReason', 'El producto llegó dañado')),
+    emitirNota: emitir,
+  });
+
   const tipos = [
     ['devolucion', t('returns.typeDevolucion', 'Devolución')],
     ['anulacion', t('returns.typeAnulacion', 'Anulación total')],
@@ -92,7 +109,7 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
         </div>
 
         <div className="modal-body modal-stack">
-          <div className="field-group">
+          <div className="field-group" data-tour="returns-sale">
             <label className="field-label">{t('returns.saleToCredit', 'Venta que se devuelve')} *</label>
             <Autocomplete value={chosenId ?? ''} onChange={elegirVenta} onQueryChange={setQuery}
               options={options.map((o) => ({
@@ -122,7 +139,7 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
                 </div>
               ) : (
                 <>
-                  <div className="field-group">
+                  <div className="field-group" data-tour="returns-type">
                     <span className="field-label">{t('returns.ncType', 'Tipo de nota de crédito')}</span>
                     <div className="slide-seg nc-type" role="radiogroup" aria-label={t('returns.ncType', 'Tipo de nota de crédito')}>
                       {tipos.map(([id, label]) => (
@@ -134,7 +151,7 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
                   </div>
 
                   {tipo === 'descuento' ? (
-                    <div className="field-group">
+                    <div className="field-group" data-tour="returns-amount">
                       <label className="field-label" htmlFor="nc-monto">{t('returns.discountAmount', 'Monto del descuento (Q)')} *</label>
                       <input id="nc-monto" type="number" inputMode="decimal" className="field-input mono" min="0.01" step="0.01"
                         max={sale.remaining} value={monto} onChange={(e) => setMonto(e.target.value)} />
@@ -143,7 +160,7 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
                       </div>
                     </div>
                   ) : (
-                    <table className="mtable tbl-stack nc-lines">
+                    <table className="mtable tbl-stack nc-lines" data-tour="returns-amount">
                       <thead><tr>
                         <th>{t('common.product', 'Producto')}</th>
                         <th className="r">{t('returns.sold', 'Vendido')}</th>
@@ -183,14 +200,14 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
                     </table>
                   )}
 
-                  <div className="field-group">
+                  <div className="field-group" data-tour="returns-reason">
                     <label className="field-label" htmlFor="nc-motivo">{t('returns.returnReason', 'Motivo de la devolución')} *</label>
                     <input id="nc-motivo" className="field-input" maxLength={200} value={motivo}
                       placeholder={t('returns.reasonPlaceholder', 'Describa el motivo…')} onChange={(e) => setMotivo(e.target.value)} />
                     <div className="cfg-hint">{t('returns.reasonHint', 'Al menos 5 caracteres.')}</div>
                   </div>
 
-                  <div className="form-grid">
+                  <div className="form-grid" data-tour="returns-method">
                     <div className="field-group">
                       <span className="field-label">{t('returns.refundMethod', 'Cómo se devuelve')} *</span>
                       <Autocomplete value={medio || ''} onChange={(id) => setMedio(id || null)} allowClear={false}
@@ -251,7 +268,7 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
 
         <div className="modal-foot">
           <Button type="button" variant="ghost" onClick={onClose} disabled={enviando}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button type="submit" icon="check" variant="accent" disabled={!valida || enviando}>
+          <Button type="submit" data-tour="returns-issue" icon="check" variant="accent" disabled={!valida || enviando}>
             {enviando ? t('returns.issuing', 'Emitiendo…') : t('returns.submitFel', 'Emitir y enviar a FEL')}
           </Button>
         </div>

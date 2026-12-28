@@ -22,7 +22,9 @@ export const createAsset = (data) => api.post('/api/fixed-assets', data);
 export const updateAsset = (id, data) => api.put(`/api/fixed-assets/${id}`, data);
 export const deleteAsset = (id) => api.del(`/api/fixed-assets/${id}`);
 export const assetDepreciationHistory = (id) => api.get(`/api/fixed-assets/${id}/depreciation`);
-export const depreciateAsset = (id) => api.post(`/api/fixed-assets/${id}/depreciate`);
+/** La depreciación de un mes (AAAA-MM): cada activo, la partida y lo que falte de meses anteriores. */
+export const assetDepreciation = (period) => api.get(`/api/fixed-assets/depreciation?period=${period}`);
+export const registerAssetDepreciation = (period) => api.post('/api/fixed-assets/depreciation', { period });
 export const disposeAsset = (id, data) => api.post(`/api/fixed-assets/${id}/dispose`, data);
 
 // ── Lealtad ───────────────────────────────────────────────────────────
@@ -43,6 +45,8 @@ export const createBankAccount = (data) => api.post('/api/bank-accounts', data);
 export const updateBankAccount = (id, data) => api.put(`/api/bank-accounts/${id}`, data);
 export const bankMovements = (id) => api.get(`/api/bank-accounts/${id}/movements`);
 export const addBankMovement = (id, data) => api.post(`/api/bank-accounts/${id}/movements`, data);
+// Los dos movimientos y su partida, todo junto o nada.
+export const transferBetweenBanks = (data) => api.post('/api/bank-accounts/transfers', data);
 export const bankReconciliations = (id) => api.get(`/api/bank-accounts/${id}/reconciliations`);
 export const reconcileBank = (id, data) => api.post(`/api/bank-accounts/${id}/reconciliations`, data);
 
@@ -50,6 +54,8 @@ export const reconcileBank = (id, data) => api.post(`/api/bank-accounts/${id}/re
 export const listBudgets = () => api.get('/api/budgets');
 export const getBudget = (id) => api.get(`/api/budgets/${id}`);
 export const createBudget = (data) => api.post('/api/budgets', data);
+// Pone en vigor un borrador.
+export const activateBudget = (id) => api.put(`/api/budgets/${id}/activate`);
 export const addBudgetLine = (id, data) => api.post(`/api/budgets/${id}/lines`, data);
 // Sobre la línea completa: lineId es el id de cualquiera de sus meses.
 export const updateBudgetLine = (id, lineId, data) => api.put(`/api/budgets/${id}/lines/${lineId}`, data);

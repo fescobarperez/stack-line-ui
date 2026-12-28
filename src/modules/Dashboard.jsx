@@ -12,6 +12,7 @@ import { textoFel } from '../lib/billing.js';
 import { marcasEje, montoCorto, variacionTicketSemanal } from '../lib/indicadores.js';
 import { pctTexto } from '../lib/margen.js';
 import { screenEnabled } from '../lib/modules.js';
+import { useTourScreen } from '../tours/TourContext.js';
 // Stackline — Dashboard module
 import React, { useState, useMemo } from 'react';
 import { idiomaFechas, nombreMesCorto } from '../i18n/meses.js';
@@ -152,6 +153,15 @@ function DashboardModule({ pushToast }) {
   const expiringSoon = [];
   const felEnabled = screenEnabled('fel');
 
+  // Para el recorrido guiado (tours/dashboard.js). Aquí no se captura nada: nunca hay trabajo a medias.
+  useTourScreen({
+    busy: false,
+    sinDatos: !loading && !error && recentTickets.length === 0,
+    conProductos: topProducts.length > 0,
+    conAlertas: lowStock.length > 0,
+    conTickets: recentTickets.length > 0,
+  });
+
   const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const Qs = Q;
 
@@ -222,7 +232,7 @@ function DashboardModule({ pushToast }) {
           <p className="body-large supporting">{t('dashboard.resumenOperativo', 'Resumen operativo ·')} {longDate} · {hhmm}</p>
         </div>
         <div className="actions">
-          <div className="slide-seg">
+          <div className="slide-seg" data-tour="dash-range">
             {rangeLabels.map(([id, lbl]) => (
               <button key={id} className={`chip ${range === id ? 'active' : ''}`} onClick={() => setRange(id)}>
                 {lbl}
@@ -230,13 +240,13 @@ function DashboardModule({ pushToast }) {
             ))}
             <SlideIndicator />
           </div>
-          <ExportMenu disabled={loading || !!error} nombre={`dashboard-${range}-${hoyISO()}`} titulo={t('exportar.resumenOperativo', 'Resumen operativo')}
+          <ExportMenu data-tour="dash-export" disabled={loading || !!error} nombre={`dashboard-${range}-${hoyISO()}`} titulo={t('exportar.resumenOperativo', 'Resumen operativo')}
             filtros={[[t('ledger.period', 'Período'), ultimosDias(dias)]]} bloques={bloques} pushToast={pushToast} />
         </div>
       </div>
 
       {/* KPI cards */}
-      <div className="kpi-grid">
+      <div className="kpi-grid" data-tour="dash-figures">
         <StatCard
           icon="cash" tone="pri" size="display"
           label={t('dashboard.kpis.salesToday', 'Ventas del día')}
@@ -277,7 +287,7 @@ function DashboardModule({ pushToast }) {
             </div>
             <Button variant="ghost">{t('common.viewDetail', 'Ver detalle')}</Button>
           </div>
-          <div className="card-body">
+          <div className="card-body" data-tour="dash-trend">
             <AreaChart data={salesTrend} accent="var(--chart-1)"/>
           </div>
         </div>
@@ -315,7 +325,7 @@ function DashboardModule({ pushToast }) {
             </div>
             <Button icon="filter" variant="tonal">{t('common.filter', 'Filtrar')}</Button>
           </div>
-          <div className="card-body flush">
+          <div className="card-body flush" data-tour="dash-products">
             <table className="tbl-stack">
               <thead>
                 <tr>
@@ -352,7 +362,7 @@ function DashboardModule({ pushToast }) {
               <p className="body-medium supporting">{lowStock.length} {t('dashboard.alertasActivas', 'alertas activas')}</p>
             </div>
           </div>
-          <div className="list">
+          <div className="list" data-tour="dash-alerts">
             {lowStock.slice(0,5).map(p => (
               <div key={p.sku} className="list-item">
                 <div className="list-lead err"><Icon name="alert" size={20}/></div>
@@ -405,7 +415,7 @@ function DashboardModule({ pushToast }) {
             </div>
             <Button variant="ghost">{t('dashboard.verTodos', 'Ver todos')}</Button>
           </div>
-          <div className="card-body flush">
+          <div className="card-body flush" data-tour="dash-tickets">
             <table className="tbl-stack">
               <thead>
                 <tr>

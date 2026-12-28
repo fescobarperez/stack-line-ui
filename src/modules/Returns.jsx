@@ -11,6 +11,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { cuentan, useCreditNotes } from '../hooks/useReturns.js';
 import { mesActual } from '../lib/fechas.js';
 import { retryCreditNoteFel } from '../api/wave2.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 const Q = v => `Q ${v.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -50,6 +51,14 @@ export default function Returns({ pushToast }) {
     return true;
   }), [notes, search, filterType, filterFel]);
 
+  // Para el recorrido guiado (tours/returns.js); el diálogo de la nota publica lo suyo.
+  useTourScreen({
+    busy: createModal || selected != null,
+    creando: createModal,
+    nuevaNota: () => setCreateModal(true),
+    cerrarNota: () => setCreateModal(false),
+  });
+
   async function retryFel(note) {
     try {
       await retryCreditNoteFel(note.backendId, { felStatus: 'autorizada' });
@@ -68,13 +77,13 @@ export default function Returns({ pushToast }) {
           <div className="page-subtitle">{t('returns.subtitle', 'Anulaciones, devoluciones y ajustes post-venta · FEL Guatemala')}</div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => setCreateModal(true)}>{t('returns.newCreditNote', 'Nueva nota de crédito')}
+          <Button icon="plus" variant="accent" data-tour="returns-new" onClick={() => setCreateModal(true)}>{t('returns.newCreditNote', 'Nueva nota de crédito')}
           </Button>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="returns-figures">
         <StatCard
           icon="return" tone="pri"
           label={t('returns.issuedMonth', 'NCs emitidas este mes')}
@@ -131,6 +140,7 @@ export default function Returns({ pushToast }) {
 
       {/* Tabla */}
       <DataTable
+        data-tour="returns-list"
         cards="tablet"
         rowKey={(n) => n.id}
         rows={filtered}

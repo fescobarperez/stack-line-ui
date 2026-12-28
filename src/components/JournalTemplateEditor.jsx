@@ -18,6 +18,7 @@ import {
   alternarMonto, cambiarCaso, formDesde, lineaVacia, requestDesde,
 } from '../lib/journalTemplateForm.js';
 import { estaSuspendida } from '../lib/accountTree.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -81,6 +82,19 @@ export default function JournalTemplateEditor({
     }
   };
 
+  // Para el recorrido guiado (tours/postingtemplates.js).
+  useTourScreen({
+    operacion: form.useCase,
+    conNombre: Boolean(form.name.trim()),
+    plantillaCuadra: Boolean(preview?.balanced) && errores.length === 0,
+    ponerNombre: (nombre) => setForm((f) => ({ ...f, name: f.name.trim() ? f.name : nombre })),
+    // Cada línea es [lado, código de la cuenta, montos]; sin montos, los de la operación.
+    ponerLineas: (lineas) => set('lines', lineas.map(([side, code, montos]) => ({
+      ...lineaVacia(side), accountId: accounts.find((a) => a.code === code)?.id ?? null, amounts: montos ?? caso.amounts.map((a) => a.key),
+    }))),
+    guardarPlantilla: () => { if (puedeGuardar) guardar(); },
+  });
+
   const borrar = async () => {
     const ok = await confirm({
       title: t('postingTemplates.deleteTitle', '¿Eliminar la plantilla?'),
@@ -119,7 +133,7 @@ export default function JournalTemplateEditor({
 
         <div className="modal-body">
           <div className="form-grid">
-            <div className="field">
+            <div className="field" data-tour="pt-case">
               <label className="field-label">{t('postingTemplates.useCase', 'Caso de uso')} *</label>
               <Autocomplete
                 value={form.useCase}
@@ -136,7 +150,7 @@ export default function JournalTemplateEditor({
                 </div>
               )}
             </div>
-            <div className="field">
+            <div className="field" data-tour="pt-name">
               <label className="field-label">{t('common.name', 'Nombre')} *</label>
               <input className="field-input" value={form.name} maxLength={120}
                 placeholder={t('postingTemplates.namePlaceholder', 'Ej: Venta de contado con costo')}
@@ -166,7 +180,7 @@ export default function JournalTemplateEditor({
             </div>
           )}
 
-          <div className="pt-lines" role="list" aria-label={t('postingTemplates.lines', 'Líneas de la partida')}>
+          <div className="pt-lines" role="list" data-tour="pt-lines" aria-label={t('postingTemplates.lines', 'Líneas de la partida')}>
             {form.lines.map((l, i) => (
               <div className="pt-line" role="listitem" key={i}>
                 <div className="pt-line-num mono">{i + 1}</div>
@@ -238,7 +252,7 @@ export default function JournalTemplateEditor({
             </div>
           </div>
 
-          <section className="pt-preview" aria-live="polite">
+          <section className="pt-preview" aria-live="polite" data-tour="pt-preview">
             <div className="pt-preview-head">
               <h4>{t('postingTemplates.preview', 'Prueba con montos de ejemplo')}</h4>
               {preview && (preview.balanced && errores.length === 0
@@ -246,7 +260,7 @@ export default function JournalTemplateEditor({
                 : <span className="badge-m3 danger">{t('postingTemplates.notBalanced', 'No cuadra')}</span>)}
             </div>
             {preview?.lines?.length > 0 && (
-              <table className="mtable pt-preview-table">
+              <table className="mtable tbl-stack pt-preview-table">
                 <thead>
                   <tr>
                     <th>{t('postingTemplates.account', 'Cuenta')}</th>
@@ -270,8 +284,8 @@ export default function JournalTemplateEditor({
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr>
-                    <td colSpan={2}>{t('common.total', 'Total')}</td>
+                  <tr className="stack-card">
+                    <td colSpan={2} className="stack-title">{t('common.total', 'Total')}</td>
                     <td className="r num">{Q(preview.totalDebit)}</td>
                     <td className="r num">{Q(preview.totalCredit)}</td>
                   </tr>
@@ -294,7 +308,7 @@ export default function JournalTemplateEditor({
             </Button>
           )}
           <Button variant="ghost" onClick={onClose} disabled={saving}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={!puedeGuardar} onClick={guardar}>
+          <Button icon="check" variant="accent" disabled={!puedeGuardar} onClick={guardar} data-tour="pt-save">
             {t('common.save', 'Guardar')}
           </Button>
         </div>

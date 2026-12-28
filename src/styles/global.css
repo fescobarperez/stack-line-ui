@@ -3056,8 +3056,8 @@ textarea.field-input { height: auto; min-height: var(--control-h); }
   padding-right: 8px;
 }
 .app[data-sidebar="collapsed"] .sidebar-brand-text,
-.app[data-sidebar="collapsed"] .nav-item-label,
-.app[data-sidebar="collapsed"] .nav-item .badge,
+.app[data-sidebar="collapsed"] .sidebar .nav-item-label,
+.app[data-sidebar="collapsed"] .sidebar .nav-item .badge,
 .app[data-sidebar="collapsed"] .sidebar-footer .user-info,
 .app[data-sidebar="collapsed"] .sidebar-footer .icon-btn,
 .app[data-sidebar="collapsed"] .nav-section-label {
@@ -3073,7 +3073,8 @@ textarea.field-input { height: auto; min-height: var(--control-h); }
   background: var(--border);
   pointer-events: none;
 }
-.app[data-sidebar="collapsed"] .nav-item {
+/* Con .sidebar: el menú lateral de una pantalla (SideMenu) se contrae aparte. */
+.app[data-sidebar="collapsed"] .sidebar .nav-item {
   justify-content: center;
   padding: 8px 0;
 }
@@ -3515,7 +3516,9 @@ table.tbl .row-actions {
   opacity: 0; transition: opacity var(--dur-short) var(--ease-standard);
 }
 table.tbl tbody tr:hover .row-actions,
-table.tbl tbody tr.selected .row-actions { opacity: 1; }
+table.tbl tbody tr.selected .row-actions,
+/* Un recorrido puede pedir justo ese botón. */
+body:has(.tour) table.tbl .row-actions { opacity: 1; }
 table.tbl .row-actions .icon-btn { width: 32px; height: 32px; }
 
 /* Primera columna sticky (tablas anchas) */
@@ -3713,6 +3716,20 @@ table.tbl td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .period-year h4, .period-year p { margin: 0; }
 .period-accept { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .period-accept input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
+/* Bancos: lo que se hace con una cuenta desde su panel, y la diferencia al conciliar. */
+.modal.bank-movement { width: 460px; }
+.bank-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.bank-actions .btn { flex: 1 1 auto; }
+/* Qué cobros de las ventas recibe una cuenta: casillas en su diálogo y una línea en su tarjeta. */
+.bank-receives { gap: 10px; }
+.field label.period-accept { font: 400 14px/20px var(--font-sans); color: var(--text); }
+.period-accept .cfg-hint { display: block; margin-top: 2px; }
+.bank-gets { margin-top: 6px; font: 400 12px/16px var(--font-sans); color: var(--muted); }
+.modal.project-invoice { width: 480px; }
+.cash-invoice { margin-top: 12px; }
+.pay-advance { margin-bottom: 12px; }
+.cfg-note.bank-gap { align-items: center; flex-wrap: wrap; margin-bottom: 0; }
+.bank-gap > span { flex: 1 1 200px; }
 /* El período de una partida nueva: lo decide la fecha, no se elige. */
 .entry-period { min-height: var(--control-h); display: flex; align-items: center; overflow-wrap: anywhere; }
 .entry-period.error { color: var(--md-sys-color-error); }
@@ -3727,6 +3744,25 @@ table.tbl td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .inv-check .period-result dt > .body-small { display: block; color: var(--muted); }
 .inv-check .period-result dd { white-space: nowrap; }
 .inv-check-foot { display: flex; justify-content: flex-end; }
+/* El comprobante cabe en el panel aunque lleve montos de seis cifras. */
+table.data-table.voucher-lines :is(th, td) { padding-inline: 8px; }
+table.data-table.voucher-lines tfoot td { padding-block: 8px; }
+/* Una nota larga baja de renglón: si no, saca del panel la columna de créditos. */
+table.data-table.voucher-lines tbody td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
+.cfg-note.voucher-note { margin: 16px 0 0; }
+.period-intro + .field { margin-top: 12px; }
+/* Las líneas de una partida manual: con centros de costo, la nota conserva su lugar. */
+table.data-table.entry-lines { table-layout: fixed; margin-bottom: 8px; }
+.entry-lines th:nth-child(1) { width: 35%; }
+.entry-lines th:is(:nth-child(2), :nth-child(3)) { width: 130px; }
+.entry-lines.with-centers th:nth-child(1) { width: 27%; }
+.entry-lines.with-centers th:is(:nth-child(2), :nth-child(3)) { width: 112px; }
+.entry-lines.with-centers th:nth-child(5) { width: 20%; }
+.entry-lines th:last-child { width: 44px; }
+/* Un gasto que ya pasó de su presupuesto. */
+.mtable td.over-budget { color: var(--danger); font-weight: 500; }
+.budget-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.field.cost-center { margin: 12px 0; max-width: 420px; }
 .inv-check .data-table { min-width: 0; }
 .inv-check .data-table td:first-child { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 1099px) { .inv-check { grid-template-columns: minmax(0, 1fr); } }
@@ -4254,6 +4290,10 @@ tr.account-suspended .account-badges > :first-child { opacity: .55; }
 .po-head { flex-wrap: wrap; row-gap: 12px; }
 .po-head-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .po-head-actions { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+/* Unidades de Medida: en qué se compra un producto. */
+.uom-purchase { display: flex; flex-direction: column; gap: 16px; }
+/* El nombre y el aviso «por Caja» bajan de línea: si no, empujan el subtotal fuera de la ventana. */
+.po-item { min-width: 140px; white-space: normal; overflow-wrap: break-word; }
 .po-progress { display: flex; align-items: center; gap: 8px; min-width: 96px; }
 .po-progress-track {
   flex: 1;
@@ -4407,6 +4447,11 @@ tr.account-suspended .account-badges > :first-child { opacity: .55; }
 .material-catalog-row.selected { background: var(--accent-soft); }
 .material-catalog-row input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .material-catalog-row > .msi-box { color: var(--info); }
+/* En el teléfono el proveedor baja a su propio renglón: al lado, no dejaba ver el nombre. */
+@media (max-width: 680px) {
+  .material-catalog-row { flex-wrap: wrap; }
+  .material-catalog-row > .material-catalog-supplier-slot { flex: 0 0 100%; }
+}
 
 .material-total-spinner {
   display: inline-block;
@@ -4567,11 +4612,13 @@ tr.account-suspended .account-badges > :first-child { opacity: .55; }
 .maint-catalogo + .maint-catalogo { margin-top: 20px; }
 .maint-catalogo-head {
   display: flex;
+  flex-wrap: wrap;      /* en el teléfono el botón baja entero, sin cortar su nombre */
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
 }
+.maint-catalogo-head > .btn { flex: none; }
 .maint-catalogo-head h3 {
   margin: 0;
   font: 500 16px/24px var(--font-sans); letter-spacing: .15px;
@@ -6199,7 +6246,6 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
 .app[data-layout="phone"] .topbar-help,
 .app[data-layout="phone"] .topbar-avatar { display: none; }
 .app[data-layout="phone"] .topbar-actions { gap: 0; }
-.app[data-layout="tablet"] .topbar-help { display: none; }
 
 /* ── Tablet y teléfono ── */
 @media (max-width: 1024px) {
@@ -6716,8 +6762,8 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
   .drawer-foot { flex-wrap: wrap; gap: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .drawer-foot > .btn, .modal-foot > .btn { flex: 1 1 calc(50% - 8px); min-width: 0; }
   .drawer-foot > .btn > span, .modal-foot > .btn > span { overflow: hidden; text-overflow: ellipsis; }
-  /* Al cobrar, el botón lleva el monto: cada uno usa lo que necesita y, si no caben, van en dos filas. */
-  .modal-foot.pay-foot > .btn { flex: 1 1 auto; }
+  /* Al cobrar, el botón lleva el monto; al contar, «Aplicar ajustes al inventario»: cada uno usa lo que necesita y, si no caben, van en dos filas. */
+  .modal-foot.pay-foot > .btn, .count-foot > .btn { flex: 1 1 auto; }
   /* Las acciones del estado van primero, en 2 columnas parejas; Cerrar y
      las secundarias quedan abajo. Si sobra una, ocupa el renglón. */
   .drawer-foot-actions {
@@ -7676,6 +7722,15 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
 }
 .enc-fu.is-late { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .enc-fu-main { flex: 1; min-width: 0; }
+/* Lo que ha contado el paciente de cómo sigue. En el control ocupa su propia línea. */
+.fu-answers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font: 400 13px/18px var(--font-sans); }
+.fu-answers li { display: flex; align-items: flex-start; gap: 8px; }
+.fu-answers .badge-m3 { flex: none; }
+.fu-answer { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.enc-fu .fu-answers { flex-basis: 100%; }
+.enc-fu.is-late .fu-answers .muted { color: inherit; }
+.enc-fu.is-late .badge-m3.danger { background: var(--md-sys-color-error); color: var(--md-sys-color-on-error); }
+@media (max-width: 599px) { .enc-fu-main { flex-basis: calc(100% - 32px); } }
 
 /* Agenda: atender desde el detalle de la cita y aviso de control al agendar */
 .ag-attend {
@@ -7789,6 +7844,18 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
 @media (max-width: 480px) {
   .kit-add .ag-grow, .kit-add .kit-add-qty { width: 100%; min-width: 0; flex-basis: 100%; }
 }
+/* A qué aplica, en la lista: un combo lleva varios nombres y se parte en líneas. */
+.promo-scope { max-width: 220px; white-space: normal; font: 400 12px/16px var(--font-sans); }
+/* Los productos de un combo, cada uno con su «x». */
+.promo-products { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.promo-products > li { max-width: 100%; padding-right: 2px; }
+.promo-products > li > span { overflow: hidden; text-overflow: ellipsis; }
+.promo-product-remove {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: inherit; cursor: pointer;
+}
+.promo-product-remove:hover { background: color-mix(in oklab, currentColor 12%, transparent); }
 .rep-segment { margin: 0 16px 8px; max-width: calc(100% - 32px); }
 
 .cj-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -7962,3 +8029,121 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
 .loyalty-sub { margin: 20px 0 4px; }
 .loyalty-more { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; }
 .lead-link { color: var(--accent); }
+
+/* ===== Recorrido guiado ===== */
+/* Va sobre todo, hasta sobre el velo de carga (9000) y el visor de fotos (9500). */
+.tour { position: fixed; inset: 0; z-index: 10000; pointer-events: none; color: var(--md-sys-color-on-surface); --tour-dark: rgba(23, 21, 28, .6); --tour-accent: var(--md-sys-color-primary); --tour-surface: var(--surface); }
+/* En oscuro la superficie normal se pierde contra lo apagado: la tarjeta va un tono más clara. */
+[data-theme="dark"] .tour { --tour-surface: var(--md-sys-color-surface-container-high); }
+/* El botón flotante de Tino cae sobre el monto de «Cobrar»; durante el recorrido Tino ya está en la tarjeta. */
+body:has(.tour) :is(.assistant-launcher, .assistant) { visibility: hidden; }
+/* La lista de un selector se pinta fuera de él: sin esto quedaría debajo de lo oscuro y no se podría elegir. */
+body:has(.tour) .autocomplete-list { z-index: 10001; }
+/* Al desplazarse a lo iluminado, que no quede pegado al borde de la pantalla. */
+body:has(.tour) [data-tour] { scroll-margin-block: 24px; }
+/* La tarjeta tapa el final de lo iluminado: se deja bajar hasta verlo encima de ella. */
+:root[data-tour-room] :is(.page, .drawer-body, .modal-body) { padding-bottom: var(--tour-room) !important; }
+.tour p { margin: 0; color: var(--md-sys-color-on-surface-variant); text-wrap: pretty; }
+.tour-block { pointer-events: auto; background: var(--tour-dark); }
+.tour-center { pointer-events: auto; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: var(--tour-dark); animation: tour-fade .25s ease; }
+.tour-welcome {
+  width: min(440px, 100%); padding: 24px 28px 28px;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  border-radius: 28px; background: var(--tour-surface); box-shadow: 0 24px 60px rgba(0, 0, 0, .3);
+  animation: tour-rise .35s cubic-bezier(.2, .8, .2, 1);
+}
+.tour-welcome h2 { margin: 12px 0 8px; }
+.tour-time { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--md-sys-color-on-surface-variant); }
+/* La sombra enorme es lo oscuro: así lo iluminado queda con sus colores de siempre. */
+.tour-light { position: fixed; border-radius: 16px; box-shadow: 0 0 0 2px #fff, 0 0 0 200vmax var(--tour-dark); }
+.tour-light[data-ask]::after {
+  content: ''; position: absolute; inset: -2px; border-radius: 18px;
+  border: 3px solid var(--tour-accent); animation: tour-pulse 1.6s ease-out infinite;
+}
+.tour-shield { position: fixed; pointer-events: auto; }
+.tour-shield.tour-dark { inset: 0; background: var(--tour-dark); }
+.tour-practice {
+  position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 1;
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; white-space: nowrap;
+  border-radius: 99px; background: #17151C; color: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+}
+/* Con el expediente abierto se corre a lo que queda libre: en medio le tapaba el nombre. */
+@media (min-width: 1025px) {
+  body:has(.drawer--md) .tour-practice { left: calc((100vw - 820px) / 2); }
+}
+.tour-card {
+  position: fixed; pointer-events: auto; visibility: hidden; outline: none;
+  width: min(340px, calc(100vw - 24px)); padding: 16px 16px 14px;
+  border-radius: 20px; background: var(--tour-surface); box-shadow: 0 16px 44px rgba(0, 0, 0, .32);
+}
+.tour-card[data-ready] { visibility: visible; animation: tour-rise .28s cubic-bezier(.2, .8, .2, 1); }
+/* El pico apunta a lo iluminado. */
+.tour-card::before { content: ''; position: absolute; display: none; width: 16px; height: 16px; border-radius: 3px; background: inherit; transform: rotate(45deg); }
+.tour-card[data-side="izquierda"]::before { display: block; left: -6px; top: calc(50% - 8px); }
+.tour-card[data-side="derecha"]::before { display: block; right: -6px; top: calc(50% - 8px); }
+.tour-card[data-side="arriba"]::before { display: block; left: 40px; top: -6px; }
+.tour-card[data-side="abajo"]::before { display: block; left: 40px; bottom: -6px; }
+.tour-head { display: flex; gap: 12px; }
+.tour-tino { flex: none; margin: -2px 0 0 -4px; }
+.tour-count { color: var(--tour-accent); }
+.tour-card h3 { margin: 2px 0 4px; }
+.tour-card h3 .pos-kbd { margin-left: 8px; vertical-align: 1px; }
+.tour-ask {
+  display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--tour-accent) 10%, transparent); color: var(--tour-accent);
+}
+.tour-progress { display: flex; gap: 4px; padding-top: 14px; }
+.tour-progress span { flex: 1; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--md-sys-color-on-surface) 16%, transparent); }
+.tour-progress [data-state="done"] { background: color-mix(in srgb, var(--tour-accent) 45%, transparent); }
+.tour-progress [data-state="now"] { background: var(--tour-accent); }
+.tour-buttons { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.tour-welcome .tour-buttons { margin-top: 24px; justify-content: center; }
+.tour-skip { margin: 0 auto 0 -8px; }
+@media (max-width: 599px) {
+  .tour-welcome { padding: 20px; }
+  .tour-tino svg { width: 52px; height: auto; }
+}
+@keyframes tour-fade { from { opacity: 0; } }
+@keyframes tour-rise { from { opacity: 0; translate: 0 12px; } }
+@keyframes tour-pulse { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.035); } }
+@media (prefers-reduced-motion: reduce) {
+  .tour-center, .tour-welcome, .tour-card[data-ready] { animation: none; }
+  .tour-light[data-ask]::after { animation: none; }
+}
+
+/* Mantenimientos → Impuestos & SAT: rótulo y valor, sin caja de formulario. */
+.tax-summary dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 24px; margin: 0; }
+.tax-summary dt { color: var(--muted); }
+.tax-summary dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 599px) {
+  .tax-summary dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .tax-summary dd { margin-bottom: 10px; }
+}
+
+/* Configuración: lo guardado no se pudo leer. */
+.cfg-load-error { align-items: center; flex-wrap: wrap; }
+.cfg-load-error > span:not(.msi) { flex: 1 1 240px; }
+
+/* ===== Activos fijos: la depreciación de un mes (components/AssetDepreciation.jsx) ===== */
+.fa-depr { margin-bottom: 16px; }
+.fa-depr-head { flex-wrap: wrap; }
+.fa-depr-head > div:first-child { flex: 1 1 260px; }
+.fa-depr-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.fa-depr-actions > :first-child { flex: 1 1 190px; min-width: 190px; }
+.fa-earlier { align-items: center; flex-wrap: wrap; margin: 12px 14px; }
+.fa-earlier-months { display: flex; flex-wrap: wrap; gap: 6px; }
+.fa-earlier .chip { color: inherit; border-color: currentColor; background: none; }
+.fa-name, .fa-month-amount { font-weight: 500; }
+.fa-depr :is(.num, td.mono), .fa-entry .num { white-space: nowrap; }
+@media (min-width: 600px) { .fa-depr .mtable :is(th, td) { padding-inline: 10px; } }
+@media (min-width: 600px) and (max-width: 1024px) {
+  .fa-depr .fa-wide { display: none; }
+  .fa-depr .mtable :is(th, td) { padding-inline: 7px; }
+}
+.fa-same-account { display: block; margin: -6px 0 12px; }
+/* Planilla, historial: en tableta los botones de cada una van uno bajo otro; el
+   número sobra, porque repite el mes. */
+@media (min-width: 600px) and (max-width: 1024px) {
+  .pay-history-actions { flex-direction: column; align-items: flex-start; gap: 0; min-width: 128px; }
+  .pay-history :is(th, td):first-child { display: none; }
+}

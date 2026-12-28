@@ -16,11 +16,14 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { usePermissionCatalog } from '../hooks/usePermissionCatalog.js';
 import { useUsers, useRoles, useBranches } from '../hooks/useMasters.js';
 import { createUser, updateUser, createRole, updateRole } from '../api/security.js';
-import { statusPayload } from '../lib/users.js';
+import { claveValida, statusPayload } from '../lib/users.js';
+import { sessionUser } from '../api/auth.js';
+import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import { useAuthLevels } from '../hooks/useOperations.js';
 import { filtroBusqueda } from '../lib/encabezado.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 // managerId/authLevelId/branchIds son el árbol de autorizaciones: jefe directo,
 // nivel de autoridad y qué sucursales cubre como aprobador.
@@ -30,6 +33,7 @@ const initRoleForm = () => ({ name: '', desc: '' });
 
 export default function Users({ pushToast }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const { items: authLevels } = useAuthLevels();
   const { items: usersData, reload: reloadUsers } = useUsers();
   const { items: rolesData, reload: reloadRoles } = useRoles();
@@ -119,6 +123,35 @@ export default function Users({ pushToast }) {
     }
   };
 
+  // Quita la entrada a los marcados que la tienen, menos a quien lo hace:
+  // desactivarse a uno mismo cierra la puerta por dentro.
+  const [desactivando, setDesactivando] = useState(false);
+  const desactivarMarcados = async () => {
+    const yo = sessionUser()?.id;
+    const marcados = users.filter((u) => selected.includes(u.id) && u.status === 'active');
+    const van = marcados.filter((u) => u.id !== yo);
+    if (!van.length) {
+      pushToast(marcados.length ? t('users.notYourself', 'No puedes quitarte la entrada a ti.') : t('users.alreadyInactive', 'Los que marcaste ya están inactivos.'), 'danger');
+      return;
+    }
+    const ok = await confirm({
+      title: t('users.deactivateTitle', '¿Desactivar a {{n}}?', { n: van.length === 1 ? van[0].name : t('users.nUsers', '{{n}} usuarios', { n: van.length }) }),
+      message: (van.length === 1 ? '' : `${van.map((u) => u.name).join(', ')}. `) + t('users.deactivateHint', 'No podrán entrar hasta que los actives otra vez. Lo que hicieron se conserva.'),
+      confirmLabel: t('users.deactivate', 'Desactivar'), danger: true,
+    });
+    if (!ok) return;
+    setDesactivando(true);
+    const fallas = [];
+    for (const u of van) {
+      try { await updateUser(u.id, statusPayload(u, 'inactive')); } catch (err) { fallas.push(`${u.name}: ${err.message}`); }
+    }
+    await reloadUsers();
+    setSelected([]);
+    setDesactivando(false);
+    if (fallas.length) pushToast(`${t('users.someNotDeactivated', 'No se pudo desactivar a todos.')} ${fallas.join(' · ')}`, 'danger');
+    else pushToast(t('users.deactivatedCount', 'Usuarios desactivados: {{n}}', { n: van.length }), 'success');
+  };
+
   const validateUserForm = () => {
     const e = {};
     if (!userForm.name.trim())  e.name  = t('users.form.required', 'Requerido');
@@ -126,6 +159,7 @@ export default function Users({ pushToast }) {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userForm.email)) e.email = t('users.form.emailInvalid', 'Correo inválido');
     if (!userForm.role)   e.role   = t('users.form.roleRequired', 'Selecciona un rol');
     if (!editingUser && !userForm.password) e.password = t('users.form.passwordRequired', 'Requerida para usuarios nuevos');
+    else if (!editingUser && !claveValida(userForm.password)) e.password = t('users.form.passwordRule', 'Mínimo 8 caracteres, con letras y números');
     const digitos = userForm.phone.replace(/\D/g, '');
     if (digitos && (digitos.length < 8 || digitos.length > 15)) e.phone = t('users.form.phoneInvalid', 'Entre 8 y 15 dígitos');
     else if (!digitos && (userForm.whatsappStaff || userForm.whatsappAlerts)) e.phone = t('users.form.phoneRequired', 'Necesario para WhatsApp');
@@ -223,6 +257,30 @@ export default function Users({ pushToast }) {
     filtroBusqueda(search),
   ];
 
+  // Para el recorrido guiado: por dónde va y qué puede hacer por la persona.
+  const creandoUsuario = showUserModal && !editingUser;
+  useTourScreen({
+    busy: Boolean(showUserModal || showRoleModal || passwordFor || selected.length),
+    pestanaUsuarios: tab,
+    creandoUsuario,
+    conPersona: Boolean(creandoUsuario && userForm.branch && !['name', 'email', 'role'].some((k) => validateUserForm()[k])),
+    conClave: claveValida(userForm.password),
+    verPestanaUsuarios: setTab,
+    nuevoUsuario: openCreateUser,
+    cerrarUsuario: () => setShowUserModal(false),
+    // Lo que ya escribió bien se queda; el correo a medias se cambia.
+    ponerPersona: ({ name, email }) => setUserForm((f) => ({
+      ...f,
+      name: f.name.trim() ? f.name : name,
+      email: validateUserForm().email ? email : f.email,
+      role: f.role || roles.find((r) => !r.perms.includes('*'))?.name || '',
+      branch: f.branch || branchesData[0]?.name || '',
+    })),
+    ponerClave: () => setUF('password', `practica-${Math.floor(1000 + Math.random() * 9000)}`),
+    guardarUsuario: saveUser,
+    verRol: (nombre) => setSelectedRole((r) => roles.find((x) => x.name === nombre) ?? r),
+  });
+
   const matrixForRole = selectedRole ? permsToMatrix(selectedRole.perms, permCatalog.ids) : initPerms(permCatalog.ids);
 
   return (
@@ -238,7 +296,7 @@ export default function Users({ pushToast }) {
             <>
               <ExportMenu nombre={`usuarios-${hoyISO()}`} titulo={t('users.tabs.users', 'Usuarios')} filtros={filtrosUsuarios}
                 bloques={bloques} pushToast={pushToast} />
-              <Button icon="plus" variant="accent" onClick={openCreateUser}>{t('users.newUser', 'Nuevo usuario')}
+              <Button icon="plus" variant="accent" onClick={openCreateUser} data-tour="usr-new">{t('users.newUser', 'Nuevo usuario')}
               </Button>
             </>
           )}
@@ -254,7 +312,7 @@ export default function Users({ pushToast }) {
         <div className={`tab ${tab === 'usuarios' ? 'active' : ''}`} onClick={() => setTab('usuarios')}>
           {t('users.tabs.users', 'Usuarios')} <span className="count">{users.length}</span>
         </div>
-        <div className={`tab ${tab === 'roles' ? 'active' : ''}`} onClick={() => setTab('roles')}>
+        <div className={`tab ${tab === 'roles' ? 'active' : ''}`} data-tour="usr-roles-tab" onClick={() => setTab('roles')}>
           {t('users.tabs.roles', 'Roles & permisos')} <span className="count">{roles.length}</span>
         </div>
         <SlideIndicator />
@@ -313,10 +371,12 @@ export default function Users({ pushToast }) {
                 {t('users.selectedCount', '{{count}} seleccionados', { count: selected.length })}
               </span>
               <Button variant="ghost" onClick={() => setSelected([])}>{t('users.deselect', 'Deseleccionar')}</Button>
-              <Button icon="trash" variant="ghost" style={{ marginLeft: 'auto', color: 'var(--md-sys-color-error)' }}>{t('users.deactivateSelected', 'Desactivar seleccionados')}
+              <Button icon="trash" variant="ghost" style={{ marginLeft: 'auto', color: 'var(--md-sys-color-error)' }}
+                disabled={desactivando} onClick={desactivarMarcados}>{t('users.deactivateSelected', 'Desactivar seleccionados')}
               </Button>
             </div>
           )}
+          <div data-tour="usr-list">
           <DataTable
             rowKey={(u) => u.id}
             rows={filteredUsers}
@@ -336,7 +396,7 @@ export default function Users({ pushToast }) {
                   </div>
                   <div className="cell-stack">
                     <span className="nm">{u.name}</span>
-                    <span className="sku">{u.email || u.name.toLowerCase().replace(/[^a-z\s]/g, '').split(' ').join('.').slice(0, 16) + '@stackline.gt'}</span>
+                    <span className="sku">{u.email || t('users.noEmail', 'Sin correo')}</span>
                   </div>
                 </div>
               ) },
@@ -364,6 +424,7 @@ export default function Users({ pushToast }) {
               </>
             )}
           />
+          </div>
         </>
       )}
 
@@ -371,7 +432,7 @@ export default function Users({ pushToast }) {
 
       {/* ── TAB: ROLES & PERMISOS ─────────────────────────────────────────── */}
       {tab === 'roles' && (
-        <div className="grid-2">
+        <div className="grid-2" data-tour="usr-roles">
           {/* Lista de roles */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div className="card">
@@ -412,7 +473,7 @@ export default function Users({ pushToast }) {
                           </div>
                         </td>
                         <td className="muted">{r.desc}</td>
-                        <td className="num"><span className="badge-m3">{r.users}</span></td>
+                        <td className="num"><span className="badge-m3">{users.filter((u) => u.role === r.name).length}</span></td>
                         <td>
                           <button
                             className="icon-btn"
@@ -501,7 +562,7 @@ export default function Users({ pushToast }) {
             </div>
             <div className="modal-body">
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div className="field">
+                <div className="field" data-tour="usr-name">
                   <label>{t('users.form.fullName', 'Nombre completo *')}</label>
                   <input
                     type="text"
@@ -517,6 +578,7 @@ export default function Users({ pushToast }) {
                   <input
                     type="email"
                     placeholder={t('users.form.emailPlaceholder', 'usuario@empresa.com')}
+                    autoComplete="off"
                     value={userForm.email}
                     onChange={e => setUF('email', e.target.value)}
                   />
@@ -531,14 +593,13 @@ export default function Users({ pushToast }) {
                     aria-label={t('users.role', 'Rol')} />
                   {userErrors.role && <span className="login-error">{userErrors.role}</span>}
                 </div>
-                <div className="field">
-                  <label>{t('users.branchRequired', 'Sucursal *')}</label>
+                <div className="field" data-tour="usr-branch">
+                  <label>{t('common.branch', 'Sucursal')}</label>
                   <Autocomplete value={userForm.branch} onChange={(id) => setUF('branch', id == null ? '' : String(id))}
                     options={branchesData.map((b) => ({ id: b.name, name: b.name }))}
-                    placeholder={t('users.form.selectBranch', 'Seleccionar…')}
+                    placeholder={t('users.form.noBranch', 'Sin sucursal fija')}
                     emptyText={t('common.noBranches', 'Sin sucursales')}
                     aria-label={t('common.branch', 'Sucursal')} />
-                  {userErrors.branch && <span className="login-error">{userErrors.branch}</span>}
                 </div>
                 <div className="field">
                   <label>{t('users.form.manager', 'Jefe directo')}</label>
@@ -548,7 +609,7 @@ export default function Users({ pushToast }) {
                     emptyText={t('users.noUsers', 'Sin usuarios')}
                     aria-label={t('users.manager', 'Jefe')} />
                 </div>
-                <div className="field">
+                <div className="field" data-tour="usr-level">
                   <label>{t('users.form.authLevel', 'Nivel de autoridad')}</label>
                   <Autocomplete value={userForm.authLevelId} onChange={(id) => setUF('authLevelId', id == null ? '' : String(id))}
                     options={authLevels.map((l) => ({ id: l.id, name: l.name }))}
@@ -601,11 +662,12 @@ export default function Users({ pushToast }) {
                   {t('users.form.whatsappHint', 'Si escribe al WhatsApp de la empresa, TINO lo reconoce por este número y lo atiende con sus propios permisos (si la empresa tiene un agente del personal). Los avisos de inventario salen según Configuración → Inventario.')}
                 </span>
                 {!editingUser && (
-                  <div className="field" style={{ gridColumn: '1 / -1' }}>
+                  <div className="field" style={{ gridColumn: '1 / -1' }} data-tour="usr-password">
                     <label>{t('users.form.tempPassword', 'Contraseña temporal *')}</label>
                     <input
                       type="password"
-                      placeholder={t('users.form.tempPasswordPlaceholder', 'Mínimo 8 caracteres')}
+                      placeholder={t('users.form.passwordRule', 'Mínimo 8 caracteres, con letras y números')}
+                      autoComplete="new-password"
                       value={userForm.password}
                       onChange={e => setUF('password', e.target.value)}
                     />
@@ -632,7 +694,7 @@ export default function Users({ pushToast }) {
             </div>
             <div className="modal-foot">
               <Button onClick={() => setShowUserModal(false)}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" onClick={saveUser}>{editingUser ? t('users.saveChanges', 'Guardar cambios') : t('users.createUser', 'Crear usuario')}
+              <Button icon="check" variant="accent" onClick={saveUser} data-tour="usr-save">{editingUser ? t('users.saveChanges', 'Guardar cambios') : t('users.createUser', 'Crear usuario')}
               </Button>
             </div>
           </div>

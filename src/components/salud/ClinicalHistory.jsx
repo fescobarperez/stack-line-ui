@@ -11,6 +11,7 @@ import EncounterEditor from './EncounterEditor.jsx';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import Autocomplete from '../Autocomplete.jsx';
 import StatusBadge from '../StatusBadge.jsx';
+import FollowUpAnswers from './FollowUpAnswers.jsx';
 import {
   cancelFollowUp, cancelPlan, closeCase, createPlan, getClinicalHistory, listAppointmentTypes, listPlans, listProfessionals,
   reopenCase,
@@ -266,7 +267,7 @@ export default function ClinicalHistory({ patient, canEdit, canSchedule, canSeeS
                   {' '}<span className="muted">({fecha(f.dueOn)})</span>
                   {f.notes && <span className="muted"> — {f.notes}</span>}
                   {f.feeling && (
-                    <span className={`badge-m3 ${FEELINGS[f.feeling]?.badge || 'neutral'}`} title={f.feelingNote || undefined}>
+                    <span className={`badge-m3 ${FEELINGS[f.feeling]?.badge || 'neutral'}`}>
                       {t('plans.feeling', 'Paciente: {{f}}', { f: t(`caja.feeling.${f.feeling}`, FEELINGS[f.feeling]?.label || f.feeling) })}
                     </span>
                   )}
@@ -280,6 +281,7 @@ export default function ClinicalHistory({ patient, canEdit, canSchedule, canSeeS
                     {t('common.cancel', 'Cancelar')}
                   </Button>
                 )}
+                <FollowUpAnswers answers={f.answers} />
               </div>
             ))}
 

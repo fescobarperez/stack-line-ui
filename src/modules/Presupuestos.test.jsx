@@ -5,13 +5,13 @@ import '../i18n/index.js';
 import i18n from 'i18next';
 
 vi.mock('../api/wave3.js', () => ({
-  listBudgets: vi.fn(), createBudget: vi.fn(), addBudgetLine: vi.fn(), updateBudgetLine: vi.fn(), deleteBudgetLine: vi.fn(),
+  listBudgets: vi.fn(), createBudget: vi.fn(), addBudgetLine: vi.fn(), updateBudgetLine: vi.fn(), deleteBudgetLine: vi.fn(), activateBudget: vi.fn(),
 }));
 vi.mock('../api/accounting.js', () => ({ listAccounts: vi.fn(), listPeriods: vi.fn() }));
 vi.mock('../api/auth.js', () => ({ sessionUser: vi.fn() }));
 vi.mock('../api/exports.js', () => ({ crearPdf: vi.fn(async () => new Blob(['%PDF'])) }));
 vi.mock('../lib/saleTicket.js', () => ({ descargarBlob: vi.fn() }));
-import { listBudgets, addBudgetLine, updateBudgetLine, deleteBudgetLine } from '../api/wave3.js';
+import { activateBudget, createBudget, listBudgets, addBudgetLine, updateBudgetLine, deleteBudgetLine } from '../api/wave3.js';
 import { listAccounts } from '../api/accounting.js';
 import { sessionUser } from '../api/auth.js';
 import { crearPdf } from '../api/exports.js';
@@ -29,7 +29,7 @@ const CUENTAS = [
 const linea = (id, accountCode, name, montos, reales = [], department = 'Gastos Administrativos') =>
   Array.from({ length: 12 }, (_, i) => ({ id: id + i, accountCode, name, department, isIncome: false, costCenterId: null,
     periodMonth: i + 1, budgetedAmount: Array.isArray(montos) ? montos[i] : montos, actualAmount: reales[i] ?? 0 }));
-const presupuesto = (lineas, status = 'vigente') => [{ id: 9, year: ANIO, status, totalBudget: 1500, executionPct: 60, lines: lineas.flat() }];
+const presupuesto = (lineas, status = 'active') => [{ id: 9, year: ANIO, status, totalBudget: 1500, executionPct: 60, lines: lineas.flat() }];
 
 const pushToast = vi.fn();
 async function abrir(departamento = 'Gastos Administrativos') {
@@ -196,6 +196,57 @@ describe('Presupuestos', () => {
     expect(within(fila('Renta')).queryAllByRole('button')).toEqual([]);
     expect(screen.getByRole('button', { name: 'Nueva línea' }).disabled).toBe(true);
     expect(screen.getByText('Cerrado')).toBeTruthy();
+  });
+
+  it('«Ver detalle» abre el año elegido, con sus propios meses', async () => {
+    const [este] = presupuesto([linea(100, '510101', 'Renta', 1000, Array(12).fill(900))]);
+    const [pasado] = presupuesto([linea(700, '510101', 'Alquiler viejo', 100, Array(12).fill(90))], 'closed');
+    const [proximo] = presupuesto([linea(800, '510101', 'Alquiler nuevo', 100)], 'draft');
+    listBudgets.mockResolvedValue([{ ...proximo, id: 11, year: ANIO + 1 }, este, { ...pasado, id: 8, year: ANIO - 1 }]);
+    await abrir();
+    fireEvent.click(screen.getByText('Períodos'));
+    const anio = (a) => screen.getByText(String(a), { selector: 'td' }).closest('tr');
+    expect([ANIO + 1, ANIO, ANIO - 1].map((a) => within(anio(a)).getAllByRole('cell')[1].textContent)).toEqual(['Borrador', 'Vigente', 'Cerrado']);
+
+    pulsar('Ver detalle', within(anio(ANIO - 1)));
+    expect(await screen.findByText('Alquiler viejo')).toBeTruthy();
+    expect(document.querySelector('.page-title')).toHaveTextContent(`Presupuestos ${ANIO - 1} Cerrado`);
+    expect(screen.getByRole('button', { name: 'Nueva línea' })).toBeDisabled();
+    // Un año que ya pasó tiene su real completo, sin mes en curso.
+    fireEvent.click(screen.getByText('Resumen ejecutivo'));
+    expect(screen.getByText('Gastos Administrativos').closest('tr')).toHaveTextContent('Q 1,080');
+    expect(document.body.textContent).not.toContain('▲');
+
+    fireEvent.click(screen.getByText('Períodos'));
+    pulsar('Ver detalle', within(anio(ANIO + 1)));
+    expect(await screen.findByText('Alquiler nuevo')).toBeTruthy();
+    expect(screen.getByText('Año fiscal ene–dic · Todavía no empieza')).toBeTruthy();
+  });
+
+  it('un borrador se pone en vigor', async () => {
+    const lineas = [linea(100, '510101', 'Renta', 1000)];
+    listBudgets.mockResolvedValue(presupuesto(lineas, 'draft'));
+    await abrir();
+    expect(document.querySelector('.page-title')).toHaveTextContent('Borrador');
+    activateBudget.mockResolvedValue({});
+    listBudgets.mockResolvedValue(presupuesto(lineas));
+    pulsar('Poner en vigor');
+    await waitFor(() => expect(activateBudget).toHaveBeenCalledWith(9));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Poner en vigor' })).toBeNull());
+    expect(pushToast).toHaveBeenCalledWith(`El presupuesto ${ANIO} ya está vigente`, 'success');
+  });
+
+  it('la primera línea crea el presupuesto del año ya vigente', async () => {
+    listBudgets.mockResolvedValue([]);
+    createBudget.mockResolvedValue({ id: 30 });
+    render(<ConfirmProvider><Presupuestos pushToast={pushToast} /></ConfirmProvider>);
+    await waitFor(() => expect(listAccounts).toHaveBeenCalled());
+    pulsar('Nueva línea');
+    await elegir('Cuenta contable', '410101 · Ingresos por ventas');
+    fireEvent.change(screen.getByLabelText(/Monto mensual/), { target: { value: '750' } });
+    pulsar('Guardar');
+    await waitFor(() => expect(addBudgetLine).toHaveBeenCalledWith(30, expect.objectContaining({ accountCode: '410101' })));
+    expect(createBudget).toHaveBeenCalledWith(expect.objectContaining({ year: ANIO, status: 'active' }));
   });
 
   it('cada botón pide su propio permiso', async () => {

@@ -1,9 +1,10 @@
 // Hook de presupuestos. Transforma las líneas por mes del backend al modelo del
 // UI (departamentos → líneas con arrays de 12 meses ppto/real). 100% backend.
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { listBudgets } from '../api/wave3.js';
 
-const slug = (s) => (s || 'dpto').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-');
+/** El id de un departamento, que en el ERP es solo un texto. */
+export const slug = (s) => (s || 'dpto').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-');
 
 // Un budget del backend → lista de departamentos con líneas (arrays de 12 meses).
 export function toDepts(budget) {
@@ -30,34 +31,34 @@ export function toDepts(budget) {
     .sort((a, b) => (b.esIngreso === a.esIngreso ? 0 : b.esIngreso ? 1 : -1));
 }
 
+/** Cómo está un presupuesto. Los que no son borrador ni están cerrados, están vigentes. */
+const ESTADO = { draft: 'borrador', closed: 'cerrado' };
+const estadoDe = (b) => ESTADO[b.status] ?? 'vigente';
+
+/** Se abre el de este año; `verAnio` cambia a otro sin volver a pedirlos. */
 export function useBudget() {
-  const [state, setState] = useState({ depts: [], periods: [], budgetId: null, year: null, closed: false, loading: true, error: null });
+  const [{ list, loading, error }, setState] = useState({ list: [], loading: true, error: null });
+  const [anio, verAnio] = useState(() => new Date().getFullYear());
   const reload = useCallback(async () => {
     setState((s) => ({ ...s, loading: true }));
     try {
       const budgets = await listBudgets();
-      const list = Array.isArray(budgets) ? budgets : (budgets?.content ?? []);
-      const currentYear = new Date().getFullYear();
-      const current = list.find((b) => b.year === currentYear) || list[0] || null;
-      const periods = list.map((b) => ({
-        año: b.year,
-        estado: b.status === 'closed' ? 'cerrado' : 'vigente',
-        pptoTotal: Number(b.totalBudget || 0),
-        ejec: Number(b.executionPct || 0),
-      }));
-      setState({
-        depts: current ? toDepts(current) : [],
-        periods,
-        budgetId: current?.id ?? null,
-        year: current?.year ?? currentYear,
-        closed: current?.status === 'closed',
-        loading: false,
-        error: null,
-      });
+      setState({ list: Array.isArray(budgets) ? budgets : (budgets?.content ?? []), loading: false, error: null });
     } catch (err) {
-      setState({ depts: [], periods: [], budgetId: null, year: null, closed: false, loading: false, error: err });
+      setState({ list: [], loading: false, error: err });
     }
   }, []);
   useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+
+  const visto = useMemo(() => {
+    const current = list.find((b) => b.year === anio) || list[0] || null;
+    return {
+      depts: current ? toDepts(current) : [],
+      budgetId: current?.id ?? null,
+      year: current?.year ?? anio,
+      estado: current ? estadoDe(current) : null,
+      periods: list.map((b) => ({ id: b.id, año: b.year, estado: estadoDe(b), pptoTotal: Number(b.totalBudget || 0), ejec: Number(b.executionPct || 0) })),
+    };
+  }, [list, anio]);
+  return { ...visto, loading, error, reload, verAnio };
 }

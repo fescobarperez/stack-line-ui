@@ -12,6 +12,7 @@ import Icon from './Icon.jsx';
 import {
   createQuoteCondition, deleteQuoteCondition, listQuoteConditions, updateQuoteCondition,
 } from '../api/wave2.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 let secuencia = 0;
 // `key` estable para React: el id no existe hasta guardar y el índice cambia al reordenar.
@@ -37,6 +38,8 @@ export default function QuoteConditionsEditor({ pushToast }) {
   const [busy, setBusy] = useState(false);
   // Acordeón: solo una abierta a la vez; las nuevas nacen abiertas.
   const [abierta, setAbierta] = useState(null);
+  // Para el recorrido guiado: una condición a medias se perdería al empezarlo.
+  useTourScreen({ editandoCondicion: rows.some((c) => c.dirty || !c.id) });
   const alternar = (key) => setAbierta((cur) => (cur === key ? null : key));
 
   const cargar = () => listQuoteConditions()

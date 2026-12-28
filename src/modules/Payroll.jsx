@@ -1,5 +1,5 @@
 // Stackline — Payroll / Planilla module (Guatemala)
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import SlideIndicator from '../components/SlideIndicator.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
@@ -10,24 +10,16 @@ import StatCard from '../components/StatCard.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useTranslation } from 'react-i18next';
 import { useEmployees, usePayrollPeriods } from '../hooks/usePayroll.js';
-import { generatePayroll, closePayroll, payrollIgssReport, payrollIsrReport, createEmployee } from '../api/wave3.js';
+import { generatePayroll, closePayroll, payrollIgssReport, payrollIsrReport, createEmployee, updateEmployee } from '../api/wave3.js';
 import { hoyISO } from '../lib/fechas.js';
 import { imprimirReporte } from '../lib/imprimir.js';
-import { sessionCompany } from '../api/auth.js';
+import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { nombreMes } from '../i18n/meses.js';
-import { mesEscrito } from '../lib/encabezado.js';
+import { ajustesDeEmpresa, mesEscrito, razonSocial } from '../lib/encabezado.js';
+import { calcPayroll } from '../lib/planilla.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-// ── Constantes Guatemala ────────────────────────────────────────────────────
-const IGSS_EMP   = 0.0483;   // Decreto 295 — cuota empleado
-const IGSS_PAT   = 0.1067;   // Decreto 295 — cuota patronal
-const BON_INC    = 250;      // Decreto 78-89 — bonificación incentivo mensual
-const EXENTO_ISR = 48000;    // Q48,000 anuales exentos
-const DED_GMED   = 12000;    // Gastos médicos deducibles anuales
-const TASA_ISR_1 = 0.05;     // 5% hasta Q300,000
-const TASA_ISR_2 = 0.07;     // 7% sobre exceso de Q300,000
-const UMBRAL_ISR = 300000;
 
 const DEPARTAMENTOS = ['Operaciones', 'Administración', 'Bodega', 'Ventas', 'Contabilidad'];
 const PUESTOS_BY_DEPT = {
@@ -37,44 +29,25 @@ const PUESTOS_BY_DEPT = {
   Ventas:        ['Vendedor', 'Supervisor de ventas', 'Ejecutivo de cuenta'],
   Contabilidad:  ['Contador', 'Auxiliar contable', 'Jefe de finanzas'],
 };
-// ── Cálculo de planilla Guatemala ──────────────────────────────────────────
-function calcPayroll(emp) {
-  const base   = emp.salary;
-  const bon    = BON_INC;
-  const igssE  = base * IGSS_EMP;
-  const igssP  = base * IGSS_PAT;
-
-  // ISR en relación de dependencia (régimen general)
-  const salAnual   = base * 12;
-  const igssAnual  = igssE * 12;
-  const rentaGraba = Math.max(0, salAnual - EXENTO_ISR - igssAnual - DED_GMED);
-  let isrAnual = 0;
-  if (rentaGraba <= UMBRAL_ISR) {
-    isrAnual = rentaGraba * TASA_ISR_1;
-  } else {
-    isrAnual = UMBRAL_ISR * TASA_ISR_1 + (rentaGraba - UMBRAL_ISR) * TASA_ISR_2;
-  }
-  const isrM = isrAnual / 12;
-
-  const deducc  = igssE + isrM;
-  const neto    = base + bon - deducc;
-  const totalEmp = base + bon + igssP;
-
-  return { base, bon, igssE, igssP, isrM, deducc, neto, totalEmp,
-           isrAnual, rentaGraba };
-}
-
+/** Una lista fija más el valor que ya tenía guardado, si no está en ella. */
+const conActual = (lista, actual) => (actual && !lista.includes(actual) ? [actual, ...lista] : lista);
+const estadoPlanilla = (t, estado) => ({
+  closed: ['success', t('payroll.closed', 'Cerrada')],
+  processed: ['warning', t('payroll.notClosed', 'Sin cerrar')],
+}[estado] ?? ['warning', t('payroll.notGenerated', 'Sin generar')]);
 const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
                 'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
 // ══════════════════════════════════════════════════════════════════════════════
 export default function Payroll({ pushToast }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const { items: EMPLOYEES, reload: reloadEmployees } = useEmployees();
   const { items: PAYROLL_HISTORY, reload: reloadHistory } = usePayrollPeriods();
   const [tab, setTab] = useState('planilla');
   const [selEmp, setSelEmp] = useState(null);
   const [showEmpModal, setShowEmpModal] = useState(false);
+  const [editEmp, setEditEmp] = useState(null);
   const [showRecibo, setShowRecibo] = useState(null);
   const [showGenModal, setShowGenModal] = useState(false);
   const [genPeriod, setGenPeriod] = useState(null);   // período generado (procesado)
@@ -116,6 +89,10 @@ export default function Payroll({ pushToast }) {
 
   const periodCode = `PL-${curYear}-${String(curMonth + 1).padStart(2, '0')}`;
 
+  // La de este mes, si ya se generó.
+  const delMes = PAYROLL_HISTORY.find((p) => p.month === curMonth && p.year === curYear);
+  const yaCerrada = delMes?.status === 'closed';
+
   // Genera y procesa la planilla del mes (idempotente en backend). Deja el
   // período disponible para consultar IGSS/SAT o cerrarlo.
   const handleGenerar = async () => {
@@ -144,6 +121,23 @@ export default function Payroll({ pushToast }) {
     } finally { setGenBusy(false); }
   };
 
+  // Una de otro mes que se generó y no se cerró: se cierra desde el historial.
+  const cerrarDelHistorial = async (p) => {
+    const ok = await confirm({
+      title: t('payroll.closeOneTitle', '¿Cerrar la planilla de {{name}}?', { name: p.period }),
+      message: t('payroll.closePayrollNote', 'Al cerrarla queda fija y se registra su partida contable: los sueldos, el IGSS y el ISR por pagar.'),
+      confirmLabel: t('payroll.closePayroll', 'Cerrar planilla'),
+    });
+    if (!ok) return;
+    setGenBusy(true);
+    try {
+      await closePayroll(p.backendId);
+      pushToast && pushToast(t('payroll.planillaCerradaYEnviadaAContabilidad', 'Planilla {{periodLabel}} cerrada y enviada a contabilidad', { periodLabel: p.period }), 'success');
+    } catch (err) {
+      pushToast && pushToast(t('payroll.noSePudoCerrarLaPlanilla', 'No se pudo cerrar la planilla:') + ' ' + err.message, 'danger');
+    } finally { setGenBusy(false); reloadHistory(); }
+  };
+
   // Reportes IGSS / SAT-ISR de un período ya procesado.
   const openReport = async (periodId, type) => {
     try {
@@ -154,20 +148,44 @@ export default function Payroll({ pushToast }) {
     }
   };
 
-  const handleCreateEmployee = async (emp) => {
+  const guardarEmpleado = async (emp) => {
+    const datos = {
+      employeeCode: emp.code, name: emp.name, department: emp.dept, position: emp.pos,
+      salary: Number(emp.salary || 0), status: emp.status, hiredDate: emp.hired || null,
+      dpi: emp.dpi, nit: emp.nit, bankName: emp.banco, bankAccount: emp.cuenta,
+      // No se piden aquí, pero el ERP guarda la ficha completa.
+      branchId: editEmp?.branchId ?? null, userId: editEmp?.userId ?? null,
+    };
     try {
-      await createEmployee({
-        employeeCode: emp.code, name: emp.name, department: emp.dept, position: emp.pos,
-        salary: Number(emp.salary || 0), status: 'active', hiredDate: emp.hired || null,
-        dpi: emp.dpi, nit: emp.nit, bankName: emp.banco, bankAccount: emp.cuenta,
-      });
-      pushToast && pushToast(t('payroll.empleadoCreado', 'Empleado {{name}} creado', { name: emp.name }), 'success');
+      if (editEmp) await updateEmployee(editEmp.backendId, datos); else await createEmployee(datos);
+      pushToast && pushToast(editEmp ? t('payroll.employeeSaved', 'Cambios de {{name}} guardados', { name: emp.name })
+        : t('payroll.empleadoCreado', 'Empleado {{name}} creado', { name: emp.name }), 'success');
       setShowEmpModal(false);
+      setEditEmp(null);
       reloadEmployees();
     } catch (err) {
-      pushToast && pushToast(t('payroll.noSePudoCrearElEmpleado', 'No se pudo crear el empleado:') + ' ' + err.message, 'danger');
+      pushToast && pushToast((editEmp ? t('payroll.employeeNotSaved', 'No se pudieron guardar los cambios:')
+        : t('payroll.noSePudoCrearElEmpleado', 'No se pudo crear el empleado:')) + ' ' + err.message, 'danger');
     }
   };
+  const editarEmpleado = (e) => { setSelEmp(null); setEditEmp(e); };
+
+  // Para el recorrido guiado: por dónde va y qué puede hacer por la persona.
+  const abrirGenerar = () => { setGenPeriod(null); setShowGenModal(true); };
+  const cerrarGenerar = () => { setShowGenModal(false); setGenPeriod(null); };
+  useTourScreen({
+    busy: Boolean(showEmpModal || editEmp || showGenModal || selEmp || showRecibo || report),
+    creandoEmpleado: showEmpModal,
+    generandoPlanilla: showGenModal,
+    planillaLista: Boolean(genPeriod),
+    nuevoEmpleado: () => setShowEmpModal(true),
+    cerrarEmpleado: () => setShowEmpModal(false),
+    abrirGenerar,
+    cerrarGenerar,
+    generarPlanilla: () => { if (!genBusy) handleGenerar(); },
+    cerrarPlanilla: () => { if (!genBusy) handleCerrarPlanilla(); },
+    verPestanaPlanilla: setTab,
+  });
 
   // La planilla en pantalla, con todas sus columnas y los totales.
   const bloquesPlanilla = () => [{
@@ -208,17 +226,26 @@ export default function Payroll({ pushToast }) {
     nota: t('payroll.exportNote', 'Cálculos según Decreto 295 (IGSS) y Ley del ISR de Guatemala') };
   const recibo = (emp) => ({ titulo: tituloRecibo, filtros: [periodo, [t('payroll.headers.employee', 'Empleado'), emp.name]], firma: firmaRecibo });
 
-  // Desde "Planilla actual" (preview): asegura que el período del mes exista
-  // y esté procesado en el backend, y luego abre el reporte IGSS o SAT.
+  // Los reportes salen de la planilla ya generada. Si la del mes falta, o algo
+  // cambió desde que se generó, se pregunta antes: pedir un reporte no debe
+  // registrar una planilla sin decirlo.
   const openReportForCurrent = async (type) => {
+    const alDia = yaCerrada || (delMes?.status === 'processed' && delMes.employees === activeEmps.length
+      && Math.abs(delMes.total - summary.totalNeto) < 0.02 * (activeEmps.length + 1));
+    if (alDia) { openReport(delMes.backendId, type); return; }
+    const ok = await confirm({
+      title: delMes?.status === 'processed' ? t('payroll.generateAgainTitle', '¿Volver a generar la planilla de {{periodLabel}}?', { periodLabel })
+        : t('payroll.generateFirstTitle', 'Primero hay que generar la planilla de {{periodLabel}}', { periodLabel }),
+      message: delMes?.status === 'processed'
+        ? t('payroll.generateAgainHint', 'Hubo cambios desde que se generó. Se vuelve a calcular con los empleados activos de hoy y no se cierra.')
+        : t('payroll.generateFirstHint', 'El reporte sale de ella. Se calcula con los empleados activos de hoy y no se cierra: puedes generarla otra vez.'),
+      confirmLabel: t('payroll.generateAndSee', 'Generar y ver'),
+    });
+    if (!ok) return;
     setGenBusy(true);
     try {
-      let period = genPeriod;
-      if (!period) {
-        period = await generatePayroll({ periodCode, name: periodName, month: curMonth + 1, year: curYear });
-        setGenPeriod(period);
-        reloadHistory();
-      }
+      const period = await generatePayroll({ periodCode, name: periodName, month: curMonth + 1, year: curYear });
+      reloadHistory();
       await openReport(period.id, type);
     } catch (err) {
       pushToast && pushToast(t('payroll.noSePudoGenerarElReporte', 'No se pudo generar el reporte:') + ' ' + err.message, 'danger');
@@ -236,9 +263,9 @@ export default function Payroll({ pushToast }) {
           </div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => setShowEmpModal(true)}>{t('payroll.newEmployee', 'Nuevo empleado')}
+          <Button icon="plus" variant="accent" data-tour="pay-new" onClick={() => setShowEmpModal(true)}>{t('payroll.newEmployee', 'Nuevo empleado')}
           </Button>
-          <Button icon="receipt" variant="accent" onClick={() => { setGenPeriod(null); setShowGenModal(true); }}>{t('payroll.generatePayroll', 'Generar planilla')}
+          <Button icon="receipt" variant="accent" data-tour="pay-generate" onClick={abrirGenerar}>{t('payroll.generatePayroll', 'Generar planilla')}
           </Button>
         </div>
       </div>
@@ -261,7 +288,7 @@ export default function Payroll({ pushToast }) {
       {tab === 'planilla' && (
         <>
           {/* KPIs */}
-          <div className="stat-grid" style={{ gridTemplateColumns:'repeat(4,1fr)', marginBottom:16 }}>
+          <div className="stat-grid" data-tour="pay-figures" style={{ gridTemplateColumns:'repeat(4,1fr)', marginBottom:16 }}>
             <StatCard
               icon="cash" tone="pri"
               label={t('payroll.baseSalaries', 'Salarios base')}
@@ -290,7 +317,7 @@ export default function Payroll({ pushToast }) {
           </div>
 
           {/* Tabla planilla */}
-          <div className="card">
+          <div className="card" data-tour="pay-detail">
             <div className="card-head">
               <div>
                 <h3>{t('payroll.payrollDetail', 'Detalle de planilla')} — {periodLabel}</h3>
@@ -427,7 +454,7 @@ export default function Payroll({ pushToast }) {
             <Autocomplete value={deptFilter}
               onChange={(id) => setDeptFilter(id == null || id === '' ? 'todos' : String(id))}
               options={[{ id: 'todos', name: t('payroll.allDepartments', 'Todos los departamentos') },
-                ...DEPARTAMENTOS.map((d) => ({ id: d, name: d }))]}
+                ...[...new Set([...DEPARTAMENTOS, ...EMPLOYEES.map((e) => e.dept).filter(Boolean)])].map((d) => ({ id: d, name: d }))]}
               allowClear={false}
               emptyText={t('payroll.noDepartments', 'Sin departamentos')}
               aria-label={t('payroll.headers.department', 'Departamento')} />
@@ -471,7 +498,9 @@ export default function Payroll({ pushToast }) {
                       </td>
                       <td className="mono muted">{e.hired}</td>
                       <td>
-                        <Button icon="edit" variant="ghost" size="sm" onClick={ev => { ev.stopPropagation(); setSelEmp(e); }} />
+                        <Button icon="edit" variant="ghost" size="sm" title={t('payroll.editOne', 'Editar a {{name}}', { name: e.name })}
+                          aria-label={t('payroll.editOne', 'Editar a {{name}}', { name: e.name })}
+                          onClick={ev => { ev.stopPropagation(); editarEmpleado(e); }} />
                       </td>
                     </tr>
                   );
@@ -487,7 +516,7 @@ export default function Payroll({ pushToast }) {
 
       {/* ── TAB: HISTORIAL ── */}
       {tab === 'historial' && (
-        <div className="table-wrap">
+        <div className="table-wrap pay-history" data-tour="pay-history">
           <table className="data-table tbl-stack">
             <thead>
               <tr>
@@ -506,13 +535,17 @@ export default function Payroll({ pushToast }) {
                   <td style={{fontWeight:500}}>{p.period}</td>
                   <td className="num">{p.employees}</td>
                   <td className="num" style={{ fontWeight:500 }}>{Q(p.total)}</td>
-                  <td><StatusBadge tone="success">{t('payroll.closed', 'Cerrada')}</StatusBadge></td>
+                  <td><StatusBadge tone={estadoPlanilla(t, p.status)[0]}>{estadoPlanilla(t, p.status)[1]}</StatusBadge></td>
                   <td>
-                    <div className="row gap-6">
+                    <div className="row gap-6 pay-history-actions">
                       <Button icon="shield" variant="ghost" size="sm" onClick={() => openReport(p.backendId, 'igss')}>IGSS
                       </Button>
                       <Button icon="receipt" variant="ghost" size="sm" onClick={() => openReport(p.backendId, 'isr')}>SAT
                       </Button>
+                      {p.status === 'processed' && (
+                        <Button icon="check" variant="ghost" size="sm" disabled={genBusy} onClick={() => cerrarDelHistorial(p)}>{t('payroll.closePayroll', 'Cerrar planilla')}
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -690,7 +723,7 @@ export default function Payroll({ pushToast }) {
               <Button variant="ghost" onClick={() => setSelEmp(null)}>{t('common.close', 'Cerrar')}</Button>
               <Button icon="receipt" onClick={() => { setShowRecibo({...selEmp, calc: calcPayroll(selEmp)}); setSelEmp(null); }}>{t('payroll.viewReceipt', 'Ver recibo')}
               </Button>
-              <Button icon="edit" variant="accent">{t('common.edit', 'Editar')}</Button>
+              <Button icon="edit" variant="accent" onClick={() => editarEmpleado(selEmp)}>{t('common.edit', 'Editar')}</Button>
             </div>
           </div>
         </>
@@ -707,7 +740,8 @@ export default function Payroll({ pushToast }) {
             <div className="modal-body">
               <div className="alert" style={{marginBottom:16}}>
                 <Icon name="alert" size={13}/>
-                {t('payroll.closePayrollNote', 'Al cerrar la planilla se registrarán las partidas contables automáticamente.')}
+                {yaCerrada ? t('payroll.monthClosed', 'La planilla de este mes ya está cerrada. La ves en el historial.')
+                  : t('payroll.closePayrollNote', 'Al cerrarla queda fija y se registra su partida contable: los sueldos, el IGSS y el ISR por pagar.')}
               </div>
               <div className="detail-grid">
                 <div className="detail-row">
@@ -752,10 +786,10 @@ export default function Payroll({ pushToast }) {
                 </div>
               </div>
             )}
-            <div className="modal-foot" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <Button variant="ghost" onClick={() => { setShowGenModal(false); setGenPeriod(null); }}>{t('common.cancel', 'Cancelar')}</Button>
+            <div className="modal-foot" data-tour="gen-foot" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <Button variant="ghost" onClick={cerrarGenerar}>{genPeriod ? t('payroll.closeLater', 'Cerrarla después') : t('common.cancel', 'Cancelar')}</Button>
               {!genPeriod ? (
-                <Button icon="receipt" variant="accent" disabled={genBusy} onClick={handleGenerar}>{t('payroll.generateProcess', 'Generar y procesar')}
+                <Button icon="receipt" variant="accent" disabled={genBusy || yaCerrada || activeEmps.length === 0} onClick={handleGenerar} data-tour="gen-process">{t('payroll.generateProcess', 'Generar y procesar')}
                 </Button>
               ) : (
                 <>
@@ -763,7 +797,7 @@ export default function Payroll({ pushToast }) {
                   </Button>
                   <Button icon="receipt" onClick={() => openReport(genPeriod.id, 'isr')}>{t('payroll.satForm', 'Formulario SAT (ISR)')}
                   </Button>
-                  <Button icon="check" variant="accent" disabled={genBusy} onClick={handleCerrarPlanilla}>{t('payroll.closePayroll', 'Cerrar planilla')}
+                  <Button icon="check" variant="accent" disabled={genBusy} onClick={handleCerrarPlanilla} data-tour="gen-close">{t('payroll.closePayroll', 'Cerrar planilla')}
                   </Button>
                 </>
               )}
@@ -776,7 +810,7 @@ export default function Payroll({ pushToast }) {
       {showRecibo && (
         <div className="modal-overlay" onClick={() => setShowRecibo(null)}>
           <div style={{display:'flex', gap:20, alignItems:'flex-start'}} onClick={e => e.stopPropagation()}>
-            <ReciboSueldo emp={showRecibo} period={periodName}/>
+            <ReciboSueldo emp={showRecibo} period={periodLabel}/>
             <div style={{display:'flex', flexDirection:'column', gap:8, paddingTop:16}}>
               <Button icon="print" variant="tonal" onClick={() => imprimirReporte({ ...recibo(showRecibo), bloques: bloquesRecibo(showRecibo) })}>{t('common.print', 'Imprimir')}</Button>
               <ExportMenu nombre={`recibo-${showRecibo.id}-${periodCode}`} {...recibo(showRecibo)}
@@ -792,35 +826,47 @@ export default function Payroll({ pushToast }) {
         <ReportModal report={report} Q={Q} onClose={() => setReport(null)} />
       )}
 
-      {/* ── MODAL: Nuevo empleado ── */}
-      {showEmpModal && (
-        <NewEmployeeModal onClose={() => setShowEmpModal(false)} onSave={handleCreateEmployee} />
+      {/* ── MODAL: Nuevo empleado o cambios de uno ── */}
+      {(showEmpModal || editEmp) && (
+        <EmployeeModal key={editEmp?.backendId ?? 'nuevo'} emp={editEmp} onClose={() => { setShowEmpModal(false); setEditEmp(null); }} onSave={guardarEmpleado} />
       )}
     </div>
   );
 }
 
-// ── Nuevo empleado ────────────────────────────────────────────────────────────
-function NewEmployeeModal({ onClose, onSave }) {
+// ── Nuevo empleado, o los datos de uno que ya está ────────────────────────────
+function EmployeeModal({ emp, onClose, onSave }) {
   const { t } = useTranslation();
-  const [code, setCode]     = useState('');
-  const [name, setName]     = useState('');
-  const [dept, setDept]     = useState(DEPARTAMENTOS[0]);
-  const [pos, setPos]       = useState(PUESTOS_BY_DEPT[DEPARTAMENTOS[0]][0]);
-  const [salary, setSalary] = useState('');
-  const [hired, setHired]   = useState(hoyISO());
-  const [dpi, setDpi]       = useState('');
-  const [nit, setNit]       = useState('');
-  const [banco, setBanco]   = useState('');
-  const [cuenta, setCuenta] = useState('');
+  const [code, setCode]     = useState(emp?.id ?? '');
+  const [name, setName]     = useState(emp?.name ?? '');
+  const [dept, setDept]     = useState(emp ? emp.dept : DEPARTAMENTOS[0]);
+  const [pos, setPos]       = useState(emp ? emp.pos : PUESTOS_BY_DEPT[DEPARTAMENTOS[0]][0]);
+  const [salary, setSalary] = useState(emp ? String(emp.salary) : '');
+  const [hired, setHired]   = useState(emp ? emp.hired : hoyISO());
+  const [dpi, setDpi]       = useState(emp?.dpi ?? '');
+  const [nit, setNit]       = useState(emp?.nit ?? '');
+  const [banco, setBanco]   = useState(emp?.banco ?? '');
+  const [cuenta, setCuenta] = useState(emp?.cuenta ?? '');
+  const [status, setStatus] = useState(emp?.status ?? 'active');
   const [saving, setSaving] = useState(false);
 
-  const puestos = PUESTOS_BY_DEPT[dept] || [];
+  const puestos = conActual(PUESTOS_BY_DEPT[dept] || [], pos);
   const valid = code.trim() && name.trim() && Number(salary) > 0;
+
+  useTourScreen({
+    conEmpleado: Boolean(valid),
+    // Lo que la persona ya escribió se queda.
+    ponerEmpleado: (e) => {
+      if (!code.trim()) setCode(e.code);
+      if (!name.trim()) setName(e.name);
+      if (!(Number(salary) > 0)) setSalary(String(e.salary));
+    },
+    guardarEmpleado: () => { if (valid && !saving) submit(); },
+  });
 
   const submit = async () => {
     setSaving(true);
-    await onSave({ code: code.trim(), name: name.trim(), dept, pos, salary, hired, dpi, nit, banco, cuenta });
+    await onSave({ code: code.trim(), name: name.trim(), dept, pos, salary, hired, dpi, nit, banco, cuenta, status });
     setSaving(false);
   };
 
@@ -828,12 +874,12 @@ function NewEmployeeModal({ onClose, onSave }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" style={{ width: 560, maxHeight: '88vh', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>{t('payroll.newEmployee', 'Nuevo empleado')}</h3>
+          <h3>{emp ? t('payroll.editEmployee', 'Editar empleado') : t('payroll.newEmployee', 'Nuevo empleado')}</h3>
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="modal-body" style={{ overflow: 'auto', flex: 1 }}>
           <div className="form-grid">
-            <div className="field">
+            <div className="field" data-tour="emp-code">
               <label className="field-label">{t('payroll.employeeCode', 'Código *')}</label>
               <input className="field-input mono" placeholder="EMP-009" value={code} onChange={e => setCode(e.target.value)} />
             </div>
@@ -841,7 +887,7 @@ function NewEmployeeModal({ onClose, onSave }) {
               <label className="field-label">{t('payroll.headers.baseSalaryRequired', 'Salario base (Q) *')}</label>
               <input className="field-input mono" type="number" min="0" step="0.01" placeholder="4500.00" value={salary} onChange={e => setSalary(e.target.value)} />
             </div>
-            <div className="field span-2">
+            <div className="field span-2" data-tour="emp-name">
               <label className="field-label">{t('payroll.fullName', 'Nombre completo *')}</label>
               <input className="field-input" placeholder={t('payroll.nombreYApellidos', 'Nombre y apellidos')} value={name} onChange={e => setName(e.target.value)} />
             </div>
@@ -849,7 +895,7 @@ function NewEmployeeModal({ onClose, onSave }) {
               <label className="field-label">{t('payroll.headers.department', 'Departamento')}</label>
               <Autocomplete value={dept}
                 onChange={(id) => { const d = id == null ? '' : String(id); setDept(d); setPos((PUESTOS_BY_DEPT[d] || [''])[0]); }}
-                options={DEPARTAMENTOS.map((d) => ({ id: d, name: d }))}
+                options={conActual(DEPARTAMENTOS, emp?.dept).map((d) => ({ id: d, name: d }))}
                 allowClear={false}
                 emptyText={t('payroll.noDepartments', 'Sin departamentos')}
                 aria-label={t('payroll.headers.department', 'Departamento')} />
@@ -883,11 +929,20 @@ function NewEmployeeModal({ onClose, onSave }) {
               <label className="field-label">{t('payroll.bankAccount', 'Cuenta bancaria')}</label>
               <input className="field-input mono" placeholder="0000-000000" value={cuenta} onChange={e => setCuenta(e.target.value)} />
             </div>
+            {emp && (
+              <div className="field span-2">
+                <label className="field-label">{t('common.status', 'Estado')}</label>
+                <Autocomplete value={status} onChange={(id) => setStatus(id === 'active' ? 'active' : 'inactive')} allowClear={false}
+                  options={[{ id: 'active', name: t('common.active', 'Activo') }, { id: 'inactive', name: t('common.inactive', 'Inactivo') }]}
+                  emptyText={t('common.noMatches', 'Sin coincidencias')} aria-label={t('common.status', 'Estado')} />
+                <span className="cfg-hint">{t('payroll.inactiveHint', 'Inactivo deja de salir en las planillas que generes. Las anteriores no cambian.')}</span>
+              </div>
+            )}
           </div>
         </div>
         <div className="modal-foot">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={!valid || saving} onClick={submit}>{t('payroll.createEmployee', 'Crear empleado')}
+          <Button icon="check" variant="accent" disabled={!valid || saving} onClick={submit} data-tour="emp-save">{emp ? t('common.saveChanges', 'Guardar cambios') : t('payroll.createEmployee', 'Crear empleado')}
           </Button>
         </div>
       </div>
@@ -1011,7 +1066,10 @@ function ReportModal({ report, Q, onClose }) {
 
 // ── Recibo de sueldo ────────────────────────────────────────────────────────
 function ReciboSueldo({ emp, period }) {
+  const { t } = useTranslation();
   const c = emp.calc || calcPayroll(emp);
+  const [empresa, setEmpresa] = useState('');
+  useEffect(() => { ajustesDeEmpresa().then((a) => setEmpresa(razonSocial(a))); }, []);
   return (
     <div style={{
       width:360, background:'white', color:'#111',
@@ -1020,20 +1078,20 @@ function ReciboSueldo({ emp, period }) {
       boxShadow:'0 10px 40px rgba(0,0,0,0.18)',
     }}>
       <div style={{textAlign:'center', marginBottom:14}}>
-        <div style={{fontWeight: 500, fontSize:14, letterSpacing:'0.06em'}}>{sessionCompany()?.name}</div>
+        <div style={{fontWeight: 500, fontSize:14, letterSpacing:'0.06em'}}>{empresa}</div>
         <div style={{fontSize: 11, color:'#555', marginTop:2, lineHeight:1.5}}>
-          RECIBO DE SUELDO
+          {t('payroll.receipt.title', 'Recibo de sueldo').toUpperCase()}
         </div>
       </div>
       <div style={{borderTop:'1px dashed #bbb', margin:'10px 0'}}/>
       <div style={{display:'flex', justifyContent:'space-between', marginBottom:4}}>
-        <span style={{color:'#666'}}>Período</span><span style={{fontWeight: 500}}>{period}</span>
+        <span style={{color:'#666'}}>{t('payroll.headers.period', 'Período')}</span><span style={{fontWeight: 500}}>{period}</span>
       </div>
       <div style={{display:'flex', justifyContent:'space-between', marginBottom:4}}>
-        <span style={{color:'#666'}}>Empleado</span><span style={{fontWeight: 500, maxWidth:200, textAlign:'right'}}>{emp.name}</span>
+        <span style={{color:'#666'}}>{t('payroll.headers.employee', 'Empleado')}</span><span style={{fontWeight: 500, maxWidth:200, textAlign:'right'}}>{emp.name}</span>
       </div>
       <div style={{display:'flex', justifyContent:'space-between', marginBottom:4}}>
-        <span style={{color:'#666'}}>Puesto</span><span>{emp.pos}</span>
+        <span style={{color:'#666'}}>{t('payroll.headers.position', 'Puesto')}</span><span>{emp.pos}</span>
       </div>
       <div style={{display:'flex', justifyContent:'space-between', marginBottom:4}}>
         <span style={{color:'#666'}}>DPI</span><span>{emp.dpi}</span>
@@ -1041,10 +1099,10 @@ function ReciboSueldo({ emp, period }) {
       <div style={{borderTop:'1px dashed #bbb', margin:'10px 0'}}/>
 
       {/* Devengado */}
-      <div style={{fontWeight: 500, fontSize: 11, letterSpacing:'0.08em', marginBottom:6}}>DEVENGADO</div>
+      <div style={{fontWeight: 500, fontSize: 11, letterSpacing:'0.08em', marginBottom:6}}>{t('payroll.receipt.earned', 'Devengado').toUpperCase()}</div>
       {[
-        ['Salario base', c.base],
-        ['Bonificación incentivo', c.bon],
+        [t('payroll.headers.baseSalary', 'Salario base'), c.base],
+        [t('payroll.incentiveBonus', 'Bonificación incentivo'), c.bon],
       ].map(([l,v]) => (
         <div key={l} style={{display:'flex', justifyContent:'space-between', marginBottom:3}}>
           <span style={{color:'#444'}}>{l}</span>
@@ -1052,14 +1110,14 @@ function ReciboSueldo({ emp, period }) {
         </div>
       ))}
       <div style={{display:'flex', justifyContent:'space-between', fontWeight: 500, borderTop:'1px solid #ddd', paddingTop:4, marginTop:4, marginBottom:10}}>
-        <span>Total devengado</span><span>{Q(c.base + c.bon)}</span>
+        <span>{t('payroll.receipt.totalEarned', 'Total devengado')}</span><span>{Q(c.base + c.bon)}</span>
       </div>
 
       {/* Deducciones */}
-      <div style={{fontWeight: 500, fontSize: 11, letterSpacing:'0.08em', marginBottom:6}}>DEDUCCIONES</div>
+      <div style={{fontWeight: 500, fontSize: 11, letterSpacing:'0.08em', marginBottom:6}}>{t('payroll.receipt.deducted', 'Deducciones').toUpperCase()}</div>
       {[
-        [`IGSS empleado (4.83%)`, c.igssE],
-        [`ISR mensual retenido`, c.isrM],
+        [t('payroll.igssEmployee483', 'IGSS empleado (4.83%)'), c.igssE],
+        [t('payroll.isrMonthlyRetained', 'ISR mensual retenido'), c.isrM],
       ].map(([l,v]) => (
         <div key={l} style={{display:'flex', justifyContent:'space-between', marginBottom:3}}>
           <span style={{color:'#444'}}>{l}</span>
@@ -1067,21 +1125,21 @@ function ReciboSueldo({ emp, period }) {
         </div>
       ))}
       <div style={{display:'flex', justifyContent:'space-between', fontWeight: 500, borderTop:'1px solid #ddd', paddingTop:4, marginTop:4, marginBottom:10}}>
-        <span>Total deducciones</span><span style={{color:'#c00'}}>−{Q(c.deducc)}</span>
+        <span>{t('payroll.receipt.totalDeducted', 'Total deducciones')}</span><span style={{color:'#c00'}}>−{Q(c.deducc)}</span>
       </div>
 
       <div style={{borderTop:'2px solid #111', margin:'10px 0'}}/>
       <div style={{display:'flex', justifyContent:'space-between', fontWeight: 500, fontSize: 16}}>
-        <span>LÍQUIDO A PAGAR</span><span style={{color:'#15803d'}}>{Q(c.neto)}</span>
+        <span>{t('payroll.receipt.net', 'Líquido a pagar').toUpperCase()}</span><span style={{color:'#15803d'}}>{Q(c.neto)}</span>
       </div>
       <div style={{borderTop:'2px solid #111', margin:'10px 0'}}/>
 
       <div style={{fontSize: 11, color:'#888', marginTop:10, lineHeight:1.6}}>
-        Cuota patronal IGSS (10.67%): {Q(c.igssP)}<br/>
-        Renta gravable anual estimada: {Q(c.rentaGraba)}<br/>
-        ISR anual estimado: {Q(c.isrAnual)}<br/>
+        {t('payroll.igssEmployer1067', 'IGSS patronal (10.67%)')}: {Q(c.igssP)}<br/>
+        {t('payroll.receipt.taxable', 'Renta gravable anual estimada')}: {Q(c.rentaGraba)}<br/>
+        {t('payroll.receipt.yearlyIsr', 'ISR anual estimado')}: {Q(c.isrAnual)}<br/>
         <br/>
-        Firma empleado: _________________________
+        {t('payroll.receipt.signature', 'Firma del empleado')}: _________________________
       </div>
     </div>
   );

@@ -143,7 +143,7 @@ export default function ProjectProfitabilityPanel({ pushToast, onDatos }) {
             </div>
           )}
 
-          <div className="grid-2 rentab-grid">
+          <div className="grid-2 rentab-grid" data-tour="rep-projects">
             {tabla(porPorcentaje ? t('profitability.bestPct', 'Mejor margen %') : t('profitability.best', 'Donde más gané'), 'chart', 'var(--success)', datos.best || [])}
             {tabla(porPorcentaje ? t('profitability.worstPct', 'Peor margen %') : t('profitability.worst', 'Donde menos gané'), 'alert', 'var(--warning)', datos.worst || [])}
           </div>

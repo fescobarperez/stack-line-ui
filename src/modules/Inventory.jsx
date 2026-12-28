@@ -11,6 +11,7 @@ import React, { useState as useStateInv, useMemo as useMemoInv, useEffect as use
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { DESCRIPTION_MAX, dimensionsPayload, useProducts, useCategories } from '../hooks/useCatalog.js';
+import DatePicker from '../components/DatePicker.jsx';
 import DimensionsFields from '../components/DimensionsFields.jsx';
 import Switch from '../components/Switch.jsx';
 import SupplierPriceModal from '../components/SupplierPriceModal.jsx';
@@ -21,10 +22,11 @@ import ProductThumb, { productImageUrl } from '../components/ProductThumb.jsx';
 import ImageViewer from '../components/ImageViewer.jsx';
 import { margenPct, sobre, pctTexto } from '../lib/margen.js';
 import { useSuppliers, useBranches } from '../hooks/useMasters.js';
-import { useStockMovements, useStockLocations } from '../hooks/useOperations.js';
+import { useStockMovements, useStockLocations, useUomUnits } from '../hooks/useOperations.js';
+import { unidadesDeCompra, unidadesDeProducto } from '../lib/unidades.js';
 import { fechaISO, ultimosMeses } from '../lib/fechas.js';
 import { nombreMes } from '../i18n/meses.js';
-import { listStock, listLots, getStockAlerts } from '../api/inventory.js';
+import { createAdjustment, listStock, listLots, getStockAlerts } from '../api/inventory.js';
 import { listSettings } from '../api/wave2.js';
 import { stockEnUbicaciones, stockPorSucursal } from '../lib/branchStock.js';
 import { DEFAULT_THRESHOLDS, MOVEMENT_TYPES, needsAttention, thresholdsFrom } from '../lib/lots.js';
@@ -34,6 +36,7 @@ import StockAdjustmentForm from '../components/StockAdjustmentForm.jsx';
 import StockRelocationForm from '../components/StockRelocationForm.jsx';
 import StockLevelsEditor from '../components/StockLevelsEditor.jsx';
 import InventoryAlertsCenter from '../components/InventoryAlertsCenter.jsx';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -48,7 +51,7 @@ const ITEM_TYPES = {
   service:      { get label() { return i18n.t('inventory.servicio', 'Servicio'); },      variant: 'warning' },
 };
 
-const EMPTY_FORM = { name: '', sku: '', cat: '', unit: 'Unidad', purchaseUnit: '', purchaseFactor: '', itemType: 'sellable', supplierId: '', cost: '', price: '', stock: '', min: '', desc: '', active: true, lotControl: 'none', expCritical: '', expWarning: '', vaccine: false, height: '', width: '', depth: '', dimensionUnit: null, madeToOrder: false };
+const EMPTY_FORM = { name: '', sku: '', cat: '', unit: 'Unidad', purchaseUnit: '', purchaseFactor: '', itemType: 'sellable', supplierId: '', cost: '', price: '', stock: '', stockBranch: '', stockLot: '', stockExpiry: '', min: '', desc: '', active: true, lotControl: 'none', expCritical: '', expWarning: '', vaccine: false, height: '', width: '', depth: '', dimensionUnit: null, madeToOrder: false };
 
 function InventoryModule({ pushToast }) {
   const { t } = useTranslation();
@@ -58,6 +61,7 @@ function InventoryModule({ pushToast }) {
   const CATEGORIES = useCategories();
   const { items: SUPPLIERS } = useSuppliers();
   const { items: BRANCHES } = useBranches();
+  const { items: UNIDADES } = useUomUnits();
   // Kárdex: sin mes, los últimos movimientos; con mes, todos los de ese mes.
   const [kardex, setKardex] = useStateInv({ mes: '', buscar: '', tipo: '', sucursal: '' });
   const filtraKardex = (k) => (e) => setKardex((f) => ({ ...f, [k]: e.target.value }));
@@ -67,7 +71,7 @@ function InventoryModule({ pushToast }) {
   const STOCK_MOVEMENTS = useMemoInv(() => movementsRaw.map((m) => ({
     date: m.createdAt ? fechaISO(m.createdAt) : '',
     type: m.movementType,
-    sku: String(m.productId ?? ''),
+    sku: m.sku || '',
     name: m.productName,
     qty: Number(m.quantity || 0),
     ref: m.refId || '—',
@@ -145,7 +149,7 @@ function InventoryModule({ pushToast }) {
 
   const filtered = useMemoInv(() => {
     let p = PRODUCTS;
-    if (cat !== 'todos') p = p.filter(x => x.cat === cat);
+    if (cat !== 'todos') p = p.filter(x => String(x.cat) === cat);
     if (search) {
       const q = search.toLowerCase();
       p = p.filter(x => x.name.toLowerCase().includes(q) || x.sku.includes(search));
@@ -166,7 +170,14 @@ function InventoryModule({ pushToast }) {
   const totalStock = filtered.reduce((s, p) => s + Number(p.stock || 0), 0);
 
   // Acciones de producto (reutilizadas por la tabla y el drawer de detalle)
-  const firstCatId = () => (CATEGORIES.find(c => c.id !== 'todos') || {}).id ?? '';
+  const firstCatId = () => CATEGORIES[0]?.id ?? '';
+
+  // La existencia inicial entra a una bodega: con una sola sucursal no hay qué elegir.
+  const sucursalesActivas = BRANCHES.filter((b) => b.status === 'active');
+  const sucursalInicial = String(form.stockBranch || sucursalesActivas[0]?.id || '');
+  const llevaExistencias = form.itemType !== 'service' && !form.madeToOrder;
+  const conLotes = llevaExistencias && form.lotControl !== 'none';
+  const existenciaInicial = editingId == null && llevaExistencias ? Number(form.stock) || 0 : 0;
 
   const openNew = () => {
     setEditingId(null);
@@ -204,6 +215,13 @@ function InventoryModule({ pushToast }) {
       if (pushToast) pushToast(t('inventory.laMateriaPrimaRequiereProveedorY', 'La materia prima requiere proveedor y costo para ese proveedor'), 'danger');
       return;
     }
+    // Lo de la existencia inicial se revisa antes: así el producto no queda a medias.
+    const faltaInicial = existenciaInicial < 0 ? t('inventory.initialNegative', 'El stock inicial no puede ser negativo')
+      : !(existenciaInicial > 0) ? null
+        : !sucursalInicial ? t('inventory.initialBranch', 'Elige la sucursal donde está el stock inicial')
+          : conLotes && !form.stockLot.trim() ? t('inventory.initialLot', 'Indica el lote del stock inicial')
+            : form.lotControl === 'lot_expiry' && !form.stockExpiry ? t('inventory.initialExpiry', 'Indica el vencimiento del lote inicial') : null;
+    if (faltaInicial) { if (pushToast) pushToast(faltaInicial, 'danger'); return; }
     const payload = {
       name: form.name.trim(),
       sku: form.sku.trim(),
@@ -223,12 +241,12 @@ function InventoryModule({ pushToast }) {
       // Siempre se manda: vacío = sin descripción (el backend la quita).
       description: form.desc.trim(),
       // Lo que no lleva existencias (servicio o hecho a pedido) tampoco lleva lotes.
-      lotControl: form.itemType === 'service' || form.madeToOrder ? 'none' : form.lotControl,
+      lotControl: llevaExistencias ? form.lotControl : 'none',
       // Semáforo propio del insumo; vacío = el de la empresa.
       expiryCriticalDays: form.lotControl === 'lot_expiry' && String(form.expCritical) !== '' ? Number(form.expCritical) : null,
       expiryWarningDays: form.lotControl === 'lot_expiry' && String(form.expWarning) !== '' ? Number(form.expWarning) : null,
       // Vacuna (Salud): solo algo que lleva existencias puede aplicarse y anotarse en el carnet.
-      vaccine: form.itemType !== 'service' && !form.madeToOrder && Boolean(form.vaccine),
+      vaccine: llevaExistencias && Boolean(form.vaccine),
     };
     setSaving(true);
     try {
@@ -237,6 +255,21 @@ function InventoryModule({ pushToast }) {
         await updateProductApi(editingId, payload);
       } else {
         id = (await createProductApi(payload))?.id;
+      }
+      // El stock inicial entra como un ajuste: queda en el kárdex y en contabilidad.
+      // Si falla, el producto ya quedó guardado y se avisa solo lo del stock.
+      let stockError = null;
+      if (existenciaInicial > 0 && id != null) {
+        try {
+          await createAdjustment({
+            productId: id, branchId: Number(sucursalInicial), locationId: null, quantity: existenciaInicial,
+            batch: conLotes ? form.stockLot.trim() : null, expiry: conLotes && form.stockExpiry ? form.stockExpiry : null, lotId: null,
+            note: t('lots.adjust.reason.inicial', 'Existencia inicial'), reason: 'inicial',
+          });
+        } catch (e) {
+          stockError = e?.message || t('inventory.initialFailed', 'No se pudo registrar.');
+        }
+        if (!stockError) await recargarInventario();
       }
       // La foto va aparte: al crear hace falta el id. Si falla, el producto ya
       // quedó guardado y se avisa solo lo de la foto.
@@ -253,6 +286,7 @@ function InventoryModule({ pushToast }) {
       if (imageChange?.kind === 'set') URL.revokeObjectURL(imageChange.previewUrl);
       setImageChange(null);
       if (pushToast) pushToast(editingId != null ? t('inventory.actualizado', '"{{name}}" actualizado', { name: payload.name }) : t('inventory.creado', '"{{name}}" creado', { name: payload.name }), 'success');
+      if (stockError && pushToast) pushToast(t('inventory.initialError', 'El producto se guardó, pero su stock inicial no: {{msg}} Regístralo en «Ajustes & transferencias».', { msg: stockError }), 'danger');
       if (fotoError && pushToast) pushToast(t('productImage.err.saved', 'El producto se guardó, pero la foto no: {{msg}}', { msg: fotoError }), 'danger');
       setShowNew(false);
     } catch (err) {
@@ -343,25 +377,42 @@ function InventoryModule({ pushToast }) {
       render: (p) => lotControlLabel(p.lotControl) },
   ];
 
+  // Para el recorrido guiado (tours/inventory.js); los ajustes publican lo suyo desde su formulario.
+  useTourScreen({
+    busy: showNew || Boolean(selected) || Boolean(priceModal) || Boolean(visor),
+    creando: showNew && editingId == null,
+    conDatos: Boolean(form.name.trim() && form.sku.trim()),
+    conPrecio: Number(form.cost) > 0 && Number(form.price) > 0,
+    viendo: Boolean(selected),
+    verTab: setTab,
+    nuevoProducto: openNew,
+    llenar: (datos) => setForm((f) => ({ ...f, ...datos })),
+    cerrarNuevo: () => setShowNew(false),
+    guardarNuevo: saveProduct,
+    quitarFiltros: () => { setSearch(''); setCat('todos'); setStockFilter('all'); },
+    abrirProducto: () => { const p = filtered.find((x) => x.stock > 0) || filtered[0]; if (p) viewProduct(p); },
+    cerrarProducto: () => setSelected(null),
+  });
+
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1 className="page-title">{t('inventory.title', 'Inventario')}</h1>
-          <div className="page-subtitle">{PRODUCTS.length} {t('inventory.skusActivos', 'SKUs activos ·')} {CATEGORIES.length - 1} {t('inventory.categoriasValorCost', 'categorías · Valor cost.')} <span className="mono">{Qs(totalValueCost)}</span></div>
+          <div className="page-subtitle">{PRODUCTS.length} {t('inventory.skusActivos', 'SKUs activos ·')} {CATEGORIES.length} {t('inventory.categoriasValorCost', 'categorías · Valor cost.')} <span className="mono">{Qs(totalValueCost)}</span></div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={openNew}>{t('inventory.newProduct', 'Nuevo producto')}</Button>
+          <Button icon="plus" variant="accent" onClick={openNew} data-tour="inv-new">{t('inventory.newProduct', 'Nuevo producto')}</Button>
         </div>
       </div>
 
       {/* Stats row */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="inv-figures">
         <StatCard
           icon="box" tone="pri"
           label={t('inventory.totalSkus', 'Total SKUs')}
           value={PRODUCTS.length.toLocaleString()}
-          foot={<>{CATEGORIES.length - 1} {t('inventory.categorias', 'categorías')}</>}
+          foot={<>{CATEGORIES.length} {t('inventory.categorias', 'categorías')}</>}
         />
         <StatCard
           icon="cash" tone="ter"
@@ -412,13 +463,13 @@ function InventoryModule({ pushToast }) {
 
       {tab === 'productos' && (
         <>
-          <div className="filterbar">
+          <div className="filterbar" data-tour="inv-search">
             <div className="filterbar-search">
               <Icon name="search" size={12}/>
               <input className="input" placeholder={t('inventory.searchPlaceholder', 'Buscar SKU, código de barras o nombre…')} value={search} onChange={e=>setSearch(e.target.value)}/>
             </div>
             <Autocomplete value={cat} onChange={(id) => setCat(id == null || id === '' ? 'todos' : String(id))}
-              options={CATEGORIES.map((c) => ({ id: c.id, name: c.name }))}
+              options={[{ id: 'todos', name: t('inventory.todasLasCategorias', 'Todas las categorías') }, ...CATEGORIES.map((c) => ({ id: c.id, name: c.name }))]}
               allowClear={false}
               emptyText={t('common.noResults', 'Sin coincidencias')}
               aria-label={t('inventory.headers.category', 'Categoría')} />
@@ -434,10 +485,10 @@ function InventoryModule({ pushToast }) {
             </div>
             <div className="grow"></div>
             <span className="muted mono" style={{fontSize:11}}>{filtered.length} {t('inventory.resultados', 'resultados')}</span>
-            <Button icon="filter" size="sm">{t('common.filter', 'Filtrar')}</Button>
           </div>
 
           <DataTable
+            data-tour="inv-list"
             rowKey={(p) => p.sku}
             columns={productColumns}
             rows={filtered}
@@ -484,7 +535,7 @@ function InventoryModule({ pushToast }) {
               {ultimosMeses(12).map((m) => <option key={m} value={m}>{`${nombreMes(Number(m.slice(5)) - 1)} ${m.slice(0, 4)}`}</option>)}
             </select>
           </div>
-          <div className="card card-outlined">
+          <div className="card card-outlined" data-tour="inv-kardex">
             <table className="mtable tbl-stack" data-title-col="3">
               <thead>
                 <tr>
@@ -528,8 +579,10 @@ function InventoryModule({ pushToast }) {
       )}
 
       {tab === 'alertas' && (
-        <InventoryAlertsCenter report={alertas.report} loading={alertas.loading} error={alertas.error}
-          onReload={recargarInventario} branches={BRANCHES} locations={LOCATIONS} products={PRODUCTS} pushToast={pushToast} />
+        <div data-tour="inv-alerts">
+          <InventoryAlertsCenter report={alertas.report} loading={alertas.loading} error={alertas.error}
+            onReload={recargarInventario} branches={BRANCHES} locations={LOCATIONS} products={PRODUCTS} pushToast={pushToast} />
+        </div>
       )}
 
       {tab === 'ajustes' && (
@@ -665,7 +718,7 @@ function InventoryModule({ pushToast }) {
                 </div>
               </div>
 
-              <div className="card">
+              <div className="card" data-tour="inv-branches">
                 <div className="card-head"><h3>{t('inventory.stockByBranch', 'Stock por sucursal')}</h3></div>
                 <div className="card-body flush">
                   {stockSucursal.loading ? (
@@ -724,13 +777,13 @@ function InventoryModule({ pushToast }) {
                   product={editingId != null ? PRODUCTS.find((x) => x.id === editingId) : null}
                   value={imageChange} onChange={setImageChange} disabled={saving} />
               </div>
-              <div className="field" style={{gridColumn:'1 / -1'}}><label>{t('inventory.nombreDelProducto', 'Nombre del producto')}</label>
+              <div className="field" style={{gridColumn:'1 / -1'}} data-tour="inv-name"><label>{t('inventory.nombreDelProducto', 'Nombre del producto')}</label>
                 <input placeholder={t('inventory.ejCocaCola600ml', 'Ej. Coca-Cola 600ml')} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}/></div>
               <div className="field"><label>{t('inventory.codigoDeBarrasSku', 'Código de barras / SKU')}</label>
                 <input placeholder="7501..." value={form.sku} onChange={e => setForm(f => ({ ...f, sku: e.target.value }))}/></div>
-              <div className="field"><label>{t('inventory.headers.category', 'Categoría')}</label>
+              <div className="field" data-tour="inv-category"><label>{t('inventory.headers.category', 'Categoría')}</label>
                 <Autocomplete value={form.cat} onChange={(id) => setForm((f) => ({ ...f, cat: id == null ? '' : String(id) }))}
-                  options={CATEGORIES.filter((c) => c.id !== 'todos').map((c) => ({ id: c.id, name: c.name }))}
+                  options={CATEGORIES.map((c) => ({ id: c.id, name: c.name }))}
                   allowClear={false}
                   emptyText={t('common.noResults', 'Sin coincidencias')}
                   aria-label={t('inventory.headers.category', 'Categoría')} />
@@ -753,7 +806,7 @@ function InventoryModule({ pushToast }) {
               <div className="field"><label>{t('inventory.unidadDeMedida', 'Unidad de medida')}</label>
                 <Autocomplete value={form.unit}
                   onChange={(id) => setForm(f => ({ ...f, unit: id == null ? '' : String(id) }))}
-                  options={[{ id: 'Unidad', name: t('inventory.unidad', 'Unidad') }, { id: 'Paquete', name: t('inventory.paquete', 'Paquete') }, { id: 'Kg', name: 'Kg' }, { id: 'Libra', name: t('inventory.libra', 'Libra') }, { id: 'Litro', name: t('inventory.litro', 'Litro') }]}
+                  options={unidadesDeProducto(UNIDADES, form.unit, t)}
                   allowClear={false}
                   emptyText={t('common.noMatches', 'Sin coincidencias')}
                   aria-label={t('inventory.unidadDeMedida', 'Unidad de medida')} />
@@ -763,8 +816,11 @@ function InventoryModule({ pushToast }) {
                   Vacío es el caso normal —comprar y guardar en lo mismo—. */}
               <div className="field-row" style={{ gridColumn: '1 / -1' }}>
                 <div className="field"><label>{t('inventory.unidadDeCompra', 'Unidad de compra')}</label>
-                  <input value={form.purchaseUnit} placeholder={t('inventory.paqueteCaja', 'Paquete, Caja…')}
+                  <input value={form.purchaseUnit} placeholder={t('inventory.paqueteCaja', 'Paquete, Caja…')} list="inv-purchase-units" maxLength={40}
                     onChange={e => setForm(f => ({ ...f, purchaseUnit: e.target.value }))} />
+                  <datalist id="inv-purchase-units">
+                    {unidadesDeCompra(UNIDADES, { unit: form.unit }, t).map((u) => <option key={u.id} value={u.id} />)}
+                  </datalist>
                 </div>
                 <div className="field">
                   <label>{form.purchaseUnit
@@ -787,15 +843,28 @@ function InventoryModule({ pushToast }) {
                   emptyText={t('purchases.noSuppliers', 'Sin proveedores')}
                   aria-label={t('inventory.headers.supplier', 'Proveedor')} />
               </div>
-              <div className="field"><label>{t('inventory.costoUnitarioQ', 'Costo unitario (Q)')}</label>
+              <div className="field" data-tour="inv-cost"><label>{t('inventory.costoUnitarioQ', 'Costo unitario (Q)')}</label>
                 <input type="number" placeholder="0.00" value={form.cost} onChange={e => setForm(f => ({ ...f, cost: e.target.value }))}/></div>
-              <div className="field"><label>{t('inventory.precioVentaQ', 'Precio venta (Q)')}</label>
+              <div className="field" data-tour="inv-price"><label>{t('inventory.precioVentaQ', 'Precio venta (Q)')}</label>
                 <input type="number" placeholder="0.00" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))}/></div>
-              <div className="field"><label>{t('inventory.stockInicial', 'Stock inicial')}</label>
-                <input type="number" placeholder="0" value={form.stock} onChange={e => setForm(f => ({ ...f, stock: e.target.value }))} disabled={editingId != null}/></div>
+              {llevaExistencias && (
+                <div className="field"><label htmlFor="inv-stock">{editingId != null ? t('inventory.currentStock', 'Existencia actual') : t('inventory.stockInicial', 'Stock inicial')}</label>
+                  <input id="inv-stock" type="number" min="0" step="any" placeholder="0" value={form.stock} onChange={e => setForm(f => ({ ...f, stock: e.target.value }))} disabled={editingId != null}/>
+                  {editingId != null && <span className="cfg-hint">{t('inventory.currentStockHint', 'Se corrige con un ajuste, para que quede en el kárdex.')}</span>}
+                </div>
+              )}
               <div className="field"><label>{t('inventory.stockMinimo', 'Stock mínimo')}</label>
                 <input type="number" placeholder="0" value={form.min} onChange={e => setForm(f => ({ ...f, min: e.target.value }))}/></div>
-              {form.itemType !== 'service' && !form.madeToOrder && (
+              {existenciaInicial > 0 && sucursalesActivas.length > 1 && (
+                <div className="field"><label>{t('inventory.initialWhere', 'Sucursal del stock inicial')}</label>
+                  <Autocomplete value={sucursalInicial} onChange={(id) => setForm((f) => ({ ...f, stockBranch: id == null ? '' : String(id) }))}
+                    options={sucursalesActivas.map((b) => ({ id: b.id, name: b.name }))}
+                    allowClear={false}
+                    emptyText={t('common.noBranches', 'Sin sucursales')}
+                    aria-label={t('inventory.initialWhere', 'Sucursal del stock inicial')} />
+                </div>
+              )}
+              {llevaExistencias && (
                 <div className="field">
                   <label>{t('lots.control.label', 'Control de lotes')}</label>
                   <Autocomplete value={form.lotControl || 'none'}
@@ -816,7 +885,17 @@ function InventoryModule({ pushToast }) {
                   </span>
                 </div>
               )}
-              {form.itemType !== 'service' && !form.madeToOrder && form.lotControl === 'lot_expiry' && (
+              {existenciaInicial > 0 && conLotes && (
+                <div className="field"><label htmlFor="inv-stock-lot">{t('inventory.initialLotLabel', 'Lote del stock inicial')}</label>
+                  <input id="inv-stock-lot" className="mono" maxLength={40} value={form.stockLot} placeholder={t('lots.lotPlaceholder', 'Código del lote')}
+                    onChange={e => setForm(f => ({ ...f, stockLot: e.target.value }))} /></div>
+              )}
+              {existenciaInicial > 0 && form.lotControl === 'lot_expiry' && (
+                <div className="field"><label>{t('inventory.initialExpiryLabel', 'Vencimiento del lote inicial')}</label>
+                  <DatePicker value={form.stockExpiry} onChange={(v) => setForm((f) => ({ ...f, stockExpiry: v || '' }))}
+                    placeholder={t('lots.expires', 'Vence')} aria-label={t('inventory.initialExpiryLabel', 'Vencimiento del lote inicial')} /></div>
+              )}
+              {llevaExistencias && form.lotControl === 'lot_expiry' && (
                 <>
                   <div className="field">
                     <label>{t('lots.config.criticalDays', 'Vence pronto (días)')}</label>
@@ -835,7 +914,7 @@ function InventoryModule({ pushToast }) {
                   </span>
                 </>
               )}
-              {saludActivo && form.itemType !== 'service' && !form.madeToOrder && (
+              {saludActivo && llevaExistencias && (
                 <div className="field grid-span-all">
                   <Switch checked={form.vaccine} onChange={(v) => setForm(f => ({ ...f, vaccine: v }))}>
                     {t('vaccineProduct.label', 'Es vacuna')}
@@ -859,7 +938,7 @@ function InventoryModule({ pushToast }) {
             </div>
             <div className="modal-foot">
               <Button onClick={() => setShowNew(false)} disabled={saving}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" onClick={saveProduct} disabled={saving}>{saving ? t('common.saving', 'Guardando…') : (editingId != null ? t('common.saveChanges', 'Guardar cambios') : t('inventory.newProduct', 'Nuevo producto'))}
+              <Button icon="check" variant="accent" onClick={saveProduct} disabled={saving} data-tour="inv-save">{saving ? t('common.saving', 'Guardando…') : (editingId != null ? t('common.saveChanges', 'Guardar cambios') : t('inventory.newProduct', 'Nuevo producto'))}
               </Button>
             </div>
           </div>

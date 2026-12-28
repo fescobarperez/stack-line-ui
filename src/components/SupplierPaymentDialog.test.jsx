@@ -60,6 +60,23 @@ describe('SupplierPaymentDialog', () => {
     expect(createSupplierPayment).toHaveBeenCalledWith(expect.objectContaining({ method: 'transferencia', bankAccountId: 2, cashAccountId: null }));
   });
 
+  it('de una cuenta en dólares pide cuántos salieron, y al cambiar de cuenta ya no', async () => {
+    listSupplierPaymentAccounts.mockResolvedValue({ ...CUENTAS, banks: [...CUENTAS.banks, { id: 3, name: 'Citi (USD)', currency: 'USD' }] });
+    const { pushToast, onDone } = await montar();
+    await elegir('Método de pago', 'Transferencia');
+    await elegir('Cuenta bancaria', 'Citi (USD)');
+    fireEvent.click(boton());
+    expect(pushToast).toHaveBeenCalledWith('Escribe cuánto salió de la cuenta, en USD', 'danger');
+    fireEvent.change(screen.getByLabelText('Salió del banco (USD) *'), { target: { value: '20' } });
+    expect(screen.getByText('A un cambio de Q 7.50 por USD.')).toBeTruthy();
+    await elegir('Cuenta bancaria', 'Banrural');
+    expect(screen.queryByLabelText('Salió del banco (USD) *')).toBeNull();
+    await elegir('Cuenta bancaria', 'Citi (USD)');
+    fireEvent.click(boton());
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(createSupplierPayment).toHaveBeenCalledWith(expect.objectContaining({ amount: 150, bankAccountId: 3, bankAmount: 20 }));
+  });
+
   it('no deja pagar más de lo que se debe', async () => {
     await montar();
     fireEvent.change(screen.getByLabelText('Monto a pagar (Q)'), { target: { value: '150.01' } });

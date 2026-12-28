@@ -13,6 +13,7 @@ import JournalTemplateEditor from '../components/JournalTemplateEditor.jsx';
 import PostingRulesTable from '../components/PostingRulesTable.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { usePostingTemplates } from '../hooks/usePostingTemplates.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 export default function PostingTemplates({ pushToast }) {
   const { t } = useTranslation();
@@ -42,6 +43,15 @@ export default function PostingTemplates({ pushToast }) {
       : <StatusBadge>{t('postingTemplates.inactiveBadge', 'Inactiva')}</StatusBadge>) },
   ];
 
+  // Para el recorrido guiado (tours/postingtemplates.js).
+  useTourScreen({
+    busy: Boolean(editor),
+    armandoPlantilla: Boolean(editor),
+    verPestana: setTab,
+    nuevaPlantilla: () => setEditor({ template: null }),
+    cerrarPlantilla: () => setEditor(null),
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -54,7 +64,7 @@ export default function PostingTemplates({ pushToast }) {
         {tab === 'plantillas' && (
           <div className="page-head-actions">
             <Button icon="plus" variant="accent" disabled={datos.useCases.length === 0}
-              onClick={() => setEditor({ template: null })}>
+              onClick={() => setEditor({ template: null })} data-tour="pt-new">
               {t('postingTemplates.new', 'Nueva plantilla')}
             </Button>
           </div>
@@ -78,18 +88,20 @@ export default function PostingTemplates({ pushToast }) {
 
       {tab === 'plantillas' && (
         <>
-          <DataTable
-            rowKey={(p) => p.id}
-            columns={columns}
-            rows={datos.templates}
-            loading={datos.loading && datos.templates.length === 0}
-            density="compact"
-            pageSize={12}
-            onEdit={(p) => setEditor({ template: p })}
-            onRefresh={datos.reload}
-            emptyIcon="receipt"
-            empty={t('postingTemplates.empty', 'Sin plantillas de partidas')}
-          />
+          <div data-tour="pt-list">
+            <DataTable
+              rowKey={(p) => p.id}
+              columns={columns}
+              rows={datos.templates}
+              loading={datos.loading && datos.templates.length === 0}
+              density="compact"
+              pageSize={12}
+              onEdit={(p) => setEditor({ template: p })}
+              onRefresh={datos.reload}
+              emptyIcon="receipt"
+              empty={t('postingTemplates.empty', 'Sin plantillas de partidas')}
+            />
+          </div>
           <div className="cfg-hint" style={{ marginTop: 12 }}>
             {t('postingTemplates.maintHint', 'Una plantilla dice qué cuentas mueve una partida automática, en qué lado y con qué monto de la operación (total, base, IVA…). Se ejecuta sola en el caso de uso donde la asocies. Una plantilla asociada no se borra; una que ya generó partidas se desactiva en vez de borrarse.')}
           </div>
@@ -98,13 +110,15 @@ export default function PostingTemplates({ pushToast }) {
 
       {tab === 'asociacion' && (
         <>
-          <PostingRulesTable
-            rules={datos.rules}
-            templates={datos.templates}
-            pushToast={pushToast}
-            onChanged={datos.reload}
-            onRefresh={datos.reload}
-          />
+          <div data-tour="pt-rules">
+            <PostingRulesTable
+              rules={datos.rules}
+              templates={datos.templates}
+              pushToast={pushToast}
+              onChanged={datos.reload}
+              onRefresh={datos.reload}
+            />
+          </div>
           <div className="cfg-hint" style={{ marginTop: 12 }}>
             {t('postingRules.maintHint', 'Cada operación del sistema que contabiliza sola usa la plantilla que le asocies aquí. Si un caso de uso no tiene plantilla activa, la operación se bloquea con un aviso, para que ninguna venta quede sin su partida.')}
           </div>

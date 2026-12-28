@@ -1,5 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '../i18n/index.js';
 import i18n from 'i18next';
@@ -13,12 +14,19 @@ vi.mock('../api/catalog.js', () => ({
   createCategory: vi.fn(),
   updateCategory: vi.fn(),
 }));
-vi.mock('../api/wave2.js', () => ({
+vi.mock('../api/wave2.js', async (original) => ({
+  ...(await original()),
   listChargeCategories: vi.fn().mockResolvedValue([]),
+  listSettings: vi.fn().mockResolvedValue([]),
   createChargeCategory: vi.fn(),
   updateChargeCategory: vi.fn(),
 }));
-vi.mock('../api/pos.js', () => ({
+vi.mock('../api/org.js', () => ({
+  listEstablishments: vi.fn().mockResolvedValue([]), getCompany: vi.fn().mockResolvedValue(null),
+  createBranch: vi.fn(), updateBranch: vi.fn(),
+}));
+vi.mock('../api/pos.js', async (original) => ({
+  ...(await original()),
   listCashPoints: vi.fn().mockResolvedValue([]),
   createCashPoint: vi.fn(),
   updateCashPoint: vi.fn(),
@@ -37,7 +45,7 @@ const CATEGORIAS = [
 ];
 
 async function abrirCategorias() {
-  render(<MaintenanceModule pushToast={vi.fn()} />);
+  render(<MemoryRouter><MaintenanceModule pushToast={vi.fn()} /></MemoryRouter>);
   fireEvent.click(screen.getByRole('button', { name: 'Inventario' }));
   return screen.findByText('Pergola 1 agua');
 }

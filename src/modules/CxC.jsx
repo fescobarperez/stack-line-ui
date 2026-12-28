@@ -11,6 +11,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { useAging, usePayments } from '../hooks/useOperations.js';
 import { printReceipt } from '../lib/receipt.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
 
@@ -38,10 +39,19 @@ export default function CxC({ pushToast }) {
   const invoices = aging.invoices || [];
   const clientAging = aging.byClient || [];
 
+  const q = search.trim().toLowerCase();
   const filtered = invoices.filter((i) =>
-    !search || i.clientName?.toLowerCase().includes(search.toLowerCase()) || (i.docNumber || '').includes(search));
+    !q || i.clientName?.toLowerCase().includes(q) || i.docNumber?.toLowerCase().includes(q));
 
   const cobrado = payments.reduce((s, p) => s + Number(p.amount || 0), 0);
+
+  useTourScreen({
+    busy: Boolean(payModal),
+    cobrando: Boolean(payModal),
+    verPestana: setTab,
+    cobrarDocumento: () => setPayModal(filtered[0] ?? null),
+    cerrarCobro: () => setPayModal(null),
+  });
 
   return (
     <div className="page">
@@ -56,7 +66,7 @@ export default function CxC({ pushToast }) {
       </div>
 
       {/* Stats */}
-      <div className="stat-grid stats-row con-montos">
+      <div className="stat-grid stats-row con-montos" data-tour="cxc-figures">
         <StatCard
           icon="card" tone="pri"
           label={t('cxc.totalCxc', 'Total CxC')}
@@ -106,7 +116,7 @@ export default function CxC({ pushToast }) {
 
       {tab === 'aging' && (
         <>
-          <div className="aging-buckets">
+          <div className="aging-buckets" data-tour="cxc-aging">
             {BUCKET_ORDER.map((b) => (
               <StatCard key={b} icon={BUCKET_ICON[b]} label={BUCKET_LABEL[b]}
                 value={Q(summary[b]?.total || 0)} foot={t('cxc.doc', '{{valor}} doc.', { valor: summary[b]?.count || 0 })} />
@@ -150,7 +160,7 @@ export default function CxC({ pushToast }) {
             </div>
           </div>
 
-          <DataTable
+          <DataTable data-tour="cxc-documents"
             rowKey={(inv) => inv.saleId}
             rows={filtered}
             empty={t('cxc.sinDocumentos', 'Sin documentos')}
@@ -177,7 +187,7 @@ export default function CxC({ pushToast }) {
       )}
 
       {tab === 'payments' && (
-        <DataTable
+        <DataTable data-tour="cxc-payments"
           rowKey={(p) => p.id}
           rows={payments}
           empty={t('cxc.noPayments', 'Sin cobros registrados')}

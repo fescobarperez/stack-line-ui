@@ -11,15 +11,20 @@ import DataTable from '../components/DataTable.jsx';
 import AccountingPeriods from '../components/AccountingPeriods.jsx';
 import AccountStatusDialog from '../components/AccountStatusDialog.jsx';
 import InventoryCheck from '../components/InventoryCheck.jsx';
+import ReverseEntryDialog from '../components/ReverseEntryDialog.jsx';
 import StatCard from '../components/StatCard.jsx';
 import HistorialParcial from '../components/HistorialParcial.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useAccounts, useJournalEntries, usePeriodList } from '../hooks/useAccounting.js';
-import { createAccount, createJournalEntry, enableAccount, getAccountUsage, updateAccount } from '../api/accounting.js';
+import { useCostCenters } from '../hooks/useMasters.js';
+import { createAccount, createJournalEntry, enableAccount, getAccountUsage, reverseJournalEntry, updateAccount } from '../api/accounting.js';
+import { sessionUser } from '../api/auth.js';
 import { textoUso, usosDe, usosQueExigenDetalle } from '../lib/accountUsage.js';
 import { aceptaPartidas, admiteSubcuentas, cuentasFueraDelArbol, estaSuspendida, nuevaSubcuenta, padresPosibles, problemaDelArbol, siguienteCodigo } from '../lib/accountTree.js';
 import { hoyISO } from '../lib/fechas.js';
+import { hasPerm } from '../lib/patients.js';
 import { periodoDe, problemaDeFecha } from '../lib/periods.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 import { estadoDe } from '../lib/estados.js';
 
@@ -120,10 +125,10 @@ export function AccountModal({ accounts, account = null, parent = null, onSave, 
     setForm(next);
   };
 
-  const cambiarPadre = (id) => {
-    const code = id == null ? '' : String(id);
+  const cambiarPadre = (id) => colgarDe(id == null ? '' : String(id), form.level);
+  const colgarDe = (code, level) => {
     const p = code ? accounts.find(a => a.code === code) ?? null : null;
-    const next = { ...form, parentCode: code };
+    const next = { ...form, level, parentCode: code };
     if (!editando) {
       if (form.code === '' || form.code === codigoSugerido) {
         const sugerido = p ? siguienteCodigo(p, accounts) : '';
@@ -136,11 +141,22 @@ export function AccountModal({ accounts, account = null, parent = null, onSave, 
   };
 
   const handleSubmit = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     setIntentado(true);
     if (!form.code.trim() || !form.name.trim() || problema || repetida) return;
     onSave({ ...form, parentId: padre?.id ?? null });
   };
+
+  useTourScreen({
+    conPadre: !problema,
+    conNombre: Boolean(form.code.trim() && form.name.trim()) && !repetida,
+    ponerPadre: (code) => { const p = accounts.find(a => a.code === code); if (p) colgarDe(p.code, String(p.level + 1)); },
+    // Respeta lo que ya se escribió, salvo un código que no se pueda usar.
+    ponerNombre: ({ name, code }) => setForm(f => ({
+      ...f, name: f.name.trim() ? f.name : name, code: f.code.trim() && !repetida ? f.code : padre ? siguienteCodigo(padre, accounts) : code,
+    })),
+    guardarCuenta: () => handleSubmit(),
+  });
 
   const niveles = [
     { id: '1', name: t('accounting.level1', '1 — Clase') },
@@ -172,7 +188,7 @@ export function AccountModal({ accounts, account = null, parent = null, onSave, 
           <div className="modal-body">
             <div className="form-grid">
               {!parent && (<>
-                <div className="field">
+                <div className="field" data-tour="acc-level">
                   <label className="field-label">{t('accounting.level', 'Nivel')}</label>
                   <Autocomplete value={form.level} onChange={cambiarNivel}
                     options={niveles}
@@ -180,7 +196,7 @@ export function AccountModal({ accounts, account = null, parent = null, onSave, 
                     emptyText={t('common.noMatches', 'Sin coincidencias')}
                     aria-label={t('accounting.level', 'Nivel')} />
                 </div>
-                <div className="field">
+                <div className="field" data-tour="acc-parent">
                   <label className="field-label">
                     {esRaiz ? t('accounting.parentAccount', 'Cuenta padre') : t('accounting.parentAccountRequired', 'Cuenta padre *')}
                   </label>
@@ -208,7 +224,7 @@ export function AccountModal({ accounts, account = null, parent = null, onSave, 
                   </div>
                 </div>
               )}
-              <div className="field">
+              <div className="field" data-tour="acc-code">
                 <label className="field-label" htmlFor={`${idCampo}-code`}>{t('accounting.codeRequired', 'Código *')}</label>
                 <input id={`${idCampo}-code`} className="field-input mono" placeholder={t('accounting.ej110104', 'Ej: 110104')} value={form.code}
                   onChange={e => set('code', e.target.value)} required />
@@ -222,7 +238,7 @@ export function AccountModal({ accounts, account = null, parent = null, onSave, 
                   emptyText={t('common.noMatches', 'Sin coincidencias')}
                   aria-label={t('accounting.normalBalance', 'Saldo normal')} />
               </div>
-              <div className="field span-2">
+              <div className="field span-2" data-tour="acc-name">
                 <label className="field-label" htmlFor={`${idCampo}-name`}>{t('accounting.nameRequired', 'Nombre *')}</label>
                 <input id={`${idCampo}-name`} className="field-input" value={form.name} onChange={e => set('name', e.target.value)} required autoFocus={!!parent} />
               </div>
@@ -257,7 +273,7 @@ export function AccountModal({ accounts, account = null, parent = null, onSave, 
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit">
+            <Button icon="check" variant="accent" type="submit" data-tour="acc-create">
               {editando ? t('common.save', 'Guardar') : t('accounting.createAccount', 'Crear cuenta')}
             </Button>
           </div>
@@ -277,18 +293,19 @@ function textoFecha(t, p) {
 }
 
 // ── Modal: Nueva partida manual ───────────────────────────────────────────────
-function NewEntryModal({ accounts, periods, onSave, onClose }) {
+const LINEA = { accountCode: '', debit: '', credit: '', description: '', costCenterId: '' };
+
+function NewEntryModal({ accounts, periods, centers, onSave, onClose }) {
   const { t } = useTranslation();
   const leafAccounts = accounts.filter(aceptaPartidas);
   const [form, setForm] = useState({ date: hoyISO(), description: '', reference: '' });
-  const [lines, setLines] = useState([
-    { accountCode: '', debit: '', credit: '', description: '' },
-    { accountCode: '', debit: '', credit: '', description: '' },
-  ]);
+  const [lines, setLines] = useState([LINEA, LINEA]);
+  // Sin centros creados, la columna sobra.
+  const activos = centers.filter(c => c.active);
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const setLine = (idx, k, v) => setLines(prev => prev.map((l, i) => i === idx ? { ...l, [k]: v } : l));
-  const addLine = () => setLines(prev => [...prev, { accountCode: '', debit: '', credit: '', description: '' }]);
+  const addLine = () => setLines(prev => [...prev, LINEA]);
   const removeLine = (idx) => setLines(prev => prev.filter((_, i) => i !== idx));
 
   const totalDebit  = lines.reduce((s, l) => s + (parseFloat(l.debit)  || 0), 0);
@@ -299,14 +316,32 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
   const problema    = problemaDeFecha(periods, form.date);
 
   const handleSubmit = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     if (!balanced || !form.description || !form.date || problema) return;
     onSave({ ...form, lines, totalDebit, totalCredit });
   };
 
+  useTourScreen({
+    conConcepto: Boolean(form.description.trim() && form.date) && !problema,
+    partidaCuadra: balanced && lines.every(l => l.accountCode || !(parseFloat(l.debit) || parseFloat(l.credit))),
+    ponerConcepto: (texto) => setForm(f => ({ ...f, description: f.description.trim() ? f.description : texto, date: f.date && !problema ? f.date : hoyISO() })),
+    // Dos líneas que cuadran, con las cuentas y el monto que ya se hayan puesto.
+    ponerLineas: ({ cargos, abono, monto }) => {
+      const hay = (code) => leafAccounts.some(a => a.code === code);
+      const [una, otra] = lines;
+      const alReves = parseFloat(una.credit) > 0 && !(parseFloat(una.debit) > 0);
+      const cargo = (alReves ? otra : una).accountCode || cargos.find(hay);
+      const contra = [(alReves ? una : otra).accountCode, abono, ...cargos].find(c => c && c !== cargo && hay(c));
+      const total = String(Math.max(totalDebit, totalCredit) || monto);
+      const [delCargo, deLaContra] = alReves ? [otra, una] : [una, otra];
+      setLines([{ ...delCargo, accountCode: cargo, debit: total, credit: '' }, { ...deLaContra, accountCode: contra, debit: '', credit: total }]);
+    },
+    registrarPartida: () => handleSubmit(),
+  });
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 760 }} onClick={e => e.stopPropagation()}>
+      <div className="modal" style={{ maxWidth: activos.length ? 920 : 760 }} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>{t('accounting.newEntryTitle', 'Nueva partida de diario (manual)')}</h3>
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
@@ -314,7 +349,7 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
             <div className="form-grid" style={{ marginBottom: 16 }}>
-              <div className="field">
+              <div className="field" data-tour="ent-date">
                 <label className="field-label">{t('accounting.dateRequired', 'Fecha *')}</label>
                 <DatePicker value={form.date} onChange={(iso) => set('date', iso)}
                   aria-label={t('common.date', 'Fecha')} />
@@ -326,7 +361,7 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
                     : periodo?.name ?? (form.date ? t('accounting.periodAuto', 'Se abre al guardar') : '—')}
                 </div>
               </div>
-              <div className="field span-2">
+              <div className="field span-2" data-tour="ent-description">
                 <label className="field-label">{t('accounting.descriptionRequired', 'Descripción *')}</label>
                 <input className="field-input" value={form.description} onChange={e => set('description', e.target.value)} required placeholder={t('accounting.descriptionPlaceholder', 'Concepto de la partida...')} />
               </div>
@@ -336,14 +371,15 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
               </div>
             </div>
 
-            <table className="data-table tbl-stack" style={{ marginBottom: 8 }}>
+            <table className={`data-table tbl-stack entry-lines ${activos.length ? 'with-centers' : ''}`} data-tour="ent-lines">
               <thead>
                 <tr>
-                  <th style={{ width: '35%' }}>{t('accounting.account', 'Cuenta')}</th>
-                  <th className="right" style={{ width: 130 }}>{t('accounting.debitCol', 'Débito')}</th>
-                  <th className="right" style={{ width: 130 }}>{t('accounting.creditCol', 'Crédito')}</th>
+                  <th>{t('accounting.account', 'Cuenta')}</th>
+                  <th className="right">{t('accounting.debitCol', 'Débito')}</th>
+                  <th className="right">{t('accounting.creditCol', 'Crédito')}</th>
                   <th>{t('accounting.note', 'Nota')}</th>
-                  <th style={{ width: 36 }}></th>
+                  {activos.length > 0 && <th>{t('accounting.costCenter', 'Centro de costo')}</th>}
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -365,9 +401,18 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
                         value={line.credit} onChange={e => setLine(idx, 'credit', e.target.value)} placeholder="0.00" />
                     </td>
                     <td>
-                      <input className="field-input" style={{ fontSize: 12 }} value={line.description}
+                      <input className="field-input" maxLength={200} value={line.description} aria-label={t('accounting.note', 'Nota')}
                         onChange={e => setLine(idx, 'description', e.target.value)} />
                     </td>
+                    {activos.length > 0 && (
+                      <td>
+                        <Autocomplete value={line.costCenterId} onChange={(id) => setLine(idx, 'costCenterId', id == null ? '' : String(id))}
+                          options={activos.map((c) => ({ id: c.id, name: `${c.code} · ${c.name}` }))}
+                          placeholder={t('accounting.noCostCenter', 'Ninguno')}
+                          emptyText={t('common.noMatches', 'Sin coincidencias')}
+                          aria-label={t('accounting.costCenter', 'Centro de costo')} />
+                      </td>
+                    )}
                     <td>
                       {lines.length > 2 && (
                         <button type="button" className="icon-btn" onClick={() => removeLine(idx)}>
@@ -383,7 +428,7 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
                   <td style={{ padding: '8px 12px', fontWeight: 500, color: 'var(--muted)' }}>{t('accounting.totals', 'TOTALES')}</td>
                   <td className="right mono" style={{ fontWeight: 500, padding: '8px 12px', color: totalDebit> 0 ? 'var(--text)' : 'var(--muted)' }}>{fmt(totalDebit)}</td>
                   <td className="right mono" style={{ fontWeight: 500, padding: '8px 12px', color: totalCredit> 0 ? 'var(--text)' : 'var(--muted)' }}>{fmt(totalCredit)}</td>
-                  <td colSpan={2}>
+                  <td colSpan={activos.length ? 3 : 2}>
                     {totalDebit > 0 && (
                       <span className={`badge-m3 ${balanced ? 'success' : 'danger'}`}>
                         {balanced ? t('accounting.balanced', 'Balanceada') : `${t('accounting.difference', 'Diferencia')}: ${fmt(Math.abs(totalDebit - totalCredit))}`}
@@ -398,7 +443,7 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit" disabled={!balanced || !form.date || !!problema}>{t('accounting.registerEntry', 'Registrar partida')}
+            <Button icon="check" variant="accent" type="submit" disabled={!balanced || !form.date || !!problema} data-tour="ent-save">{t('accounting.registerEntry', 'Registrar partida')}
             </Button>
           </div>
         </form>
@@ -408,9 +453,25 @@ function NewEntryModal({ accounts, periods, onSave, onClose }) {
 }
 
 // ── Panel detalle de comprobante ──────────────────────────────────────────────
-function EntryDetail({ entry, onClose, onReverse }) {
+/** Por qué una partida no se revierte desde aquí, o null si sí se puede. */
+function porQueNoSeRevierte(t, e) {
+  if (e.type === 'closing') return t('accounting.undo.closing', 'Es el cierre del año: se deshace al reabrir su período.');
+  if (e.sourceType === 'bank_transfer') return t('accounting.undo.transfer', 'Viene de una transferencia entre cuentas. Para deshacerla, registra otra en sentido contrario.');
+  if (e.sourceType === 'bank_movement') return t('accounting.undo.bankMovement', 'Viene de una comisión, un interés u otro movimiento del banco. Para deshacerla, anota el contrario en Bancos y Cuentas.');
+  if (e.sourceType === 'bank_opening') return t('accounting.undo.bankOpening', 'Es el saldo inicial de una cuenta bancaria. Si no iba, corrígelo con una partida manual al revés.');
+  if (e.sourceType === 'cash_shift') return t('accounting.undo.cashShift', 'Es la diferencia de un cierre de caja. Si no iba, corrígela con una partida manual al revés.');
+  if (e.sourceType === 'project_cost') return t('accounting.undo.projectCost', 'Es un gasto de un proyecto. Bórralo ahí y su partida se deshace sola.');
+  if (e.type !== 'manual' || e.sourceType) return t('accounting.undo.auto', 'La hizo el sistema. Para deshacerla, anula el documento de donde salió.');
+  return null;
+}
+
+/** `original`: la que esta deshace. `reversion`: la que la deshizo. Los dos son números de comprobante. */
+function EntryDetail({ entry, centers, original, reversion, puedeRevertir, onOpen, onClose, onReverse }) {
   const { t } = useTranslation();
   const estado = estadoDe('partida', entry.status, t);
+  const vigente = entry.status === 'posted' && !original;
+  const impedimento = vigente ? porQueNoSeRevierte(t, entry) : null;
+  const centro = (id) => centers.find(c => c.id === id)?.name;
   return (
     <div className="drawer">
       <div className="drawer-head">
@@ -419,14 +480,14 @@ function EntryDetail({ entry, onClose, onReverse }) {
           <div className="muted" style={{ fontSize: 12 }}>{fmtDate(entry.date)} · {TYPE_LABEL[entry.type]}</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          {entry.status === 'posted' && (
+          {vigente && !impedimento && puedeRevertir && (
             <Button style={{ color: 'var(--danger)' }} onClick={() => onReverse(entry)}>{t('accounting.reverse', 'Revertir')}</Button>
           )}
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
       </div>
 
-      <div className="drawer-body" style={{ overflowY: 'auto' }}>
+      <div className="drawer-body" style={{ overflowY: 'auto' }} data-tour="acc-voucher">
         <div className="detail-grid" style={{ marginBottom: 16 }}>
           <div className="detail-row">
             <span className="detail-label">{t('common.description', 'Descripción')}</span>
@@ -442,13 +503,19 @@ function EntryDetail({ entry, onClose, onReverse }) {
             <span className="detail-label">{t('common.status', 'Estado')}</span>
             <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>
           </div>
+          {(original || reversion) && (
+            <div className="detail-row">
+              <span className="detail-label">{original ? t('accounting.reversalOf', 'Deshace la partida') : t('accounting.reversedWith', 'Se deshizo con')}</span>
+              <Button variant="ghost" size="sm" onClick={() => onOpen(original ?? reversion)}>#{original ?? reversion}</Button>
+            </div>
+          )}
           <div className="detail-row">
             <span className="detail-label">{t('accounting.totalDebit', 'Total débito')}</span>
             <span className="mono" style={{ fontWeight: 500 }}>{fmt(entry.totalDebit)}</span>
           </div>
         </div>
 
-        <table className="data-table tbl-stack">
+        <table className="data-table tbl-stack voucher-lines">
           <thead>
             <tr>
               <th>{t('accounting.account', 'Cuenta')}</th>
@@ -461,7 +528,13 @@ function EntryDetail({ entry, onClose, onReverse }) {
             {entry.lines.map((line, idx) => (
               <tr key={idx}>
                 <td className="mono">{line.accountCode}</td>
-                <td>{line.name}</td>
+                <td>
+                  <div>
+                    {line.name}
+                    {line.description && line.description !== entry.description && <div className="body-small muted">{line.description}</div>}
+                    {centro(line.costCenterId) && <div className="body-small muted">{t('accounting.costCenter', 'Centro de costo')}: {centro(line.costCenterId)}</div>}
+                  </div>
+                </td>
                 <td className="right mono">
                   {line.debit > 0 ? <span style={{ color: 'var(--accent)', fontWeight: 500 }}>{fmt(line.debit)}</span> : <span className="muted">—</span>}
                 </td>
@@ -473,12 +546,13 @@ function EntryDetail({ entry, onClose, onReverse }) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={2} style={{ padding: '8px 12px', fontWeight: 500, color: 'var(--muted)', textAlign: 'right' }}>{t('accounting.totals', 'TOTALES')}</td>
+              <td colSpan={2} style={{ fontWeight: 500, color: 'var(--muted)', textAlign: 'right' }}>{t('accounting.totals', 'TOTALES')}</td>
               <td className="right mono" style={{ fontWeight: 500 }}>{fmt(entry.totalDebit)}</td>
               <td className="right mono" style={{ fontWeight: 500 }}>{fmt(entry.totalCredit)}</td>
             </tr>
           </tfoot>
         </table>
+        {impedimento && <div className="cfg-note info voucher-note"><Icon name="info" size={16} />{impedimento}</div>}
       </div>
     </div>
   );
@@ -491,6 +565,8 @@ export default function Accounting({ pushToast }) {
   const { items: apiAccounts, reload: reloadAccounts } = useAccounts();
   const { items: apiEntries, reload: reloadEntries, ...historial } = useJournalEntries();
   const { items: periods, reload: reloadPeriods } = usePeriodList();
+  const { items: centers } = useCostCenters();
+  const puedeRevertir = useMemo(() => hasPerm(sessionUser()?.perms || ['*'], 'accounting', 'editar'), []);
   const [creatingPeriod, setCreatingPeriod] = useState(false);
   const [tab, setTab]         = useState('plan');
   const [search, setSearch]   = useState('');
@@ -502,11 +578,11 @@ export default function Accounting({ pushToast }) {
   // Eliminar o suspender: { account, action }.
   const [statusDialog, setStatusDialog] = useState(null);
   const [showNewEntry, setShowNewEntry]     = useState(false);
+  const [reversing, setReversing]           = useState(null);   // la partida que se va a revertir
   const [accounts, setAccounts]   = useState(apiAccounts);
-  const [entries, setEntries]     = useState(apiEntries);
-  // Sincroniza las listas locales cuando llegan datos del backend.
+  const entries = apiEntries;
+  // Sincroniza la lista local cuando llegan datos del backend.
   useEffect(() => { setAccounts(apiAccounts); }, [apiAccounts]);
-  useEffect(() => { setEntries(apiEntries); }, [apiEntries]);
   const [entrySearch, setEntrySearch] = useState('');
   const [entryType, setEntryType]     = useState('all');
 
@@ -528,6 +604,11 @@ export default function Accounting({ pushToast }) {
 
   // El de hoy; abrir enero en diciembre no lo vuelve el actual.
   const openPeriod = periodoDe(periods, hoyISO()) ?? periods.find(p => p.status === 'open');
+  // Las cuenta el ERP: aquí puede que no estén cargadas todas. El desglose solo
+  // sale cuando sí están.
+  const delPeriodo = entries.filter(e => openPeriod && e.periodId === openPeriod.id);
+  const enElPeriodo = openPeriod?.entries ?? delPeriodo.length;
+  const deTipo = (tipo) => delPeriodo.filter(e => e.type === tipo).length;
   const totalAutoDebits = entries.filter(e => e.type === 'auto').reduce((s, e) => s + e.totalDebit, 0);
 
   const cerrarCuenta = () => { setShowNewAccount(false); setEditingAccount(null); setParentAccount(null); };
@@ -585,6 +666,8 @@ export default function Accounting({ pushToast }) {
         accountId: accounts.find(a => a.code === l.accountCode)?.id ?? null,
         debit: parseFloat(l.debit) || 0,
         credit: parseFloat(l.credit) || 0,
+        description: l.description.trim() || null,
+        costCenterId: l.costCenterId ? Number(l.costCenterId) : null,
       }));
     if (lines.some(l => l.accountId == null)) {
       pushToast?.(t('accounting.unknownAccount', 'Hay renglones con una cuenta que no existe'), 'danger');
@@ -607,13 +690,31 @@ export default function Accounting({ pushToast }) {
     }
   };
 
-  const handleReverse = (entry) => {
-    setEntries(prev => prev.map(e => e.id === entry.id ? { ...e, status: 'reversed' } : e));
-    setSelected(null);
-    pushToast?.(t('accounting.comprobanteRevertido', 'Comprobante #{{id}} revertido', { id: entry.id }), '');
+  const handleReverse = async (motivo) => {
+    try {
+      const contraria = await reverseJournalEntry(reversing.id, motivo);
+      await Promise.all([reloadEntries(), reloadPeriods()]);
+      setReversing(null);
+      pushToast?.(t('accounting.entryReversed', 'Comprobante #{{id}} revertido con el #{{nuevo}}', { id: reversing.id, nuevo: contraria.id }), 'success');
+    } catch (err) {
+      pushToast?.(t('accounting.reverseFailed', 'No se pudo revertir: ') + err.message, 'danger');
+    }
   };
 
   const selectedEntry = selected ? entries.find(e => e.id === selected.id) : null;
+
+  // Para el recorrido guiado (tours/accounting.js).
+  useTourScreen({
+    busy: Boolean(showNewAccount || editingAccount || parentAccount || statusDialog || showNewEntry || reversing || creatingPeriod || selected),
+    creandoCuenta: showNewAccount,
+    creandoPartida: showNewEntry,
+    verPestana: (cual) => { setSelected(null); setTab(cual); },
+    nuevaCuenta: () => setShowNewAccount(true),
+    cerrarCuenta,
+    nuevaPartida: () => setShowNewEntry(true),
+    cerrarPartida: () => setShowNewEntry(false),
+    verVenta: () => { setTab('partidas'); setSelected(entries.find(e => e.type === 'auto' && e.lines.length > 2) ?? null); },
+  });
 
   return (
     <div className="page">
@@ -621,16 +722,16 @@ export default function Accounting({ pushToast }) {
         <div>
           <h1 className="page-title">{t('accounting.title', 'Contabilidad')}</h1>
           <div className="page-subtitle">
-            {t('accounting.activePeriod', 'Período activo')}: <strong>{openPeriod?.name || '—'}</strong> · {entries.length} {t('accounting.vouchers', 'comprobantes')}
+            {t('accounting.activePeriod', 'Período activo')}: <strong>{openPeriod?.name || '—'}</strong> · {enElPeriodo} {t('accounting.vouchers', 'comprobantes')}
           </div>
         </div>
         <div className="page-head-actions">
           {tab === 'plan' && (
-            <Button icon="plus" variant="accent" onClick={() => setShowNewAccount(true)}>{t('accounting.newAccount', 'Nueva cuenta')}
+            <Button icon="plus" variant="accent" onClick={() => setShowNewAccount(true)} data-tour="acc-new">{t('accounting.newAccount', 'Nueva cuenta')}
             </Button>
           )}
           {tab === 'partidas' && (
-            <Button icon="plus" variant="accent" onClick={() => setShowNewEntry(true)}>{t('accounting.newEntry', 'Nueva partida')}
+            <Button icon="plus" variant="accent" onClick={() => setShowNewEntry(true)} data-tour="acc-new">{t('accounting.newEntry', 'Nueva partida')}
             </Button>
           )}
           {tab === 'periodos' && (
@@ -641,12 +742,13 @@ export default function Accounting({ pushToast }) {
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="acc-figures">
         <StatCard
           icon="receipt" tone="pri"
           label={t('accounting.statVouchers', 'Comprobantes (período)')}
-          value={entries.length}
-          foot={`${entries.filter(e => e.type === 'auto').length} ${t('accounting.automatic', 'automáticas')} · ${entries.filter(e => e.type === 'manual').length} ${t('accounting.manual', 'manuales')}`}
+          value={enElPeriodo}
+          foot={delPeriodo.length === enElPeriodo
+            ? `${deTipo('auto')} ${t('accounting.automatic', 'automáticas')} · ${deTipo('manual')} ${t('accounting.manual', 'manuales')}` : openPeriod?.name}
         />
         <StatCard
           icon="cash" tone="ter"
@@ -716,7 +818,7 @@ export default function Accounting({ pushToast }) {
               </div>
             </div>
           )}
-          <div className="table-wrap">
+          <div className="table-wrap" data-tour="acc-plan">
             <table className="data-table tbl-stack">
               <thead>
                 <tr>
@@ -821,35 +923,37 @@ export default function Accounting({ pushToast }) {
               aria-label={t('accounting.tipoDePartida', 'Tipo de partida')} />
             <span className="muted" style={{ fontSize: 12 }}>{t('accounting.voucherTotal', '{{count}} comprobantes', { count: filteredEntries.length })}</span>
           </div>
-          <DataTable
-            columns={[
-              { key: 'id', header: '#', width: 70, mono: true, sortable: true,
-                render: (e) => `#${e.id}` },
-              { key: 'date', header: t('common.date', 'Fecha'), mono: true, sortable: true,
-                render: (e) => fmtDate(e.date) },
-              { key: 'description', header: t('common.description', 'Descripción'), sortable: true },
-              { key: 'reference', header: t('common.reference', 'Referencia'), mono: true,
-                render: (e) => e.reference || '—' },
-              { key: 'type', header: t('common.type', 'Tipo'), sortable: true,
-                render: (e) => (
-                  <span className={`badge-m3 ${e.type === 'auto' ? 'info' : 'neutral'}`}>
-                    {TYPE_LABEL[e.type]}
-                  </span>
-                ) },
-              { key: 'totalDebit', header: t('common.total', 'Total'), align: 'right', sortable: true,
-                render: (e) => <span className="num">{fmt(e.totalDebit)}</span> },
-              { key: 'status', header: t('common.status', 'Estado'), sortable: true,
-                render: (e) => { const s = estadoDe('partida', e.status, t); return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>; } },
-            ]}
-            rows={filteredEntries}
-            rowKey={(e) => e.id}
-            pageSize={15}
-            onRowClick={setSelected}
-            onRefresh={reloadEntries}
-            empty={t('accounting.noEntries', 'Sin partidas')}
-            emptyIcon="receipt"
-            totals={{ totalDebit: <span className="num">{fmt(filteredEntries.reduce((a, e) => a + Number(e.totalDebit || 0), 0))}</span> }}
-          />
+          <div data-tour="acc-entries">
+            <DataTable
+              columns={[
+                { key: 'id', header: '#', width: 70, mono: true, sortable: true,
+                  render: (e) => `#${e.id}` },
+                { key: 'date', header: t('common.date', 'Fecha'), mono: true, sortable: true,
+                  render: (e) => fmtDate(e.date) },
+                { key: 'description', header: t('common.description', 'Descripción'), sortable: true },
+                { key: 'reference', header: t('common.reference', 'Referencia'), mono: true,
+                  render: (e) => e.reference || '—' },
+                { key: 'type', header: t('common.type', 'Tipo'), sortable: true,
+                  render: (e) => (
+                    <span className={`badge-m3 ${e.type === 'auto' ? 'info' : 'neutral'}`}>
+                      {TYPE_LABEL[e.type]}
+                    </span>
+                  ) },
+                { key: 'totalDebit', header: t('common.total', 'Total'), align: 'right', sortable: true,
+                  render: (e) => <span className="num">{fmt(e.totalDebit)}</span> },
+                { key: 'status', header: t('common.status', 'Estado'), sortable: true,
+                  render: (e) => { const s = estadoDe('partida', e.status, t); return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>; } },
+              ]}
+              rows={filteredEntries}
+              rowKey={(e) => e.id}
+              pageSize={15}
+              onRowClick={setSelected}
+              onRefresh={reloadEntries}
+              empty={t('accounting.noEntries', 'Sin partidas')}
+              emptyIcon="receipt"
+              totals={{ totalDebit: <span className="num">{fmt(filteredEntries.reduce((a, e) => a + Number(e.totalDebit || 0), 0))}</span> }}
+            />
+          </div>
         </>
       )}
 
@@ -872,9 +976,13 @@ export default function Accounting({ pushToast }) {
           /* Solo cierra si el clic cayo en el fondo: sin esta guarda,
              un clic dentro del panel burbujea hasta aqui y lo cierra. */
           onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
-          <EntryDetail entry={selectedEntry} onClose={() => setSelected(null)} onReverse={handleReverse} />
+          <EntryDetail entry={selectedEntry} centers={centers} puedeRevertir={puedeRevertir}
+            original={selectedEntry.reversesEntryId} reversion={entries.find(e => e.reversesEntryId === selectedEntry.id)?.id}
+            onOpen={(id) => setSelected({ id })} onClose={() => setSelected(null)} onReverse={setReversing} />
         </div>
       )}
+
+      {reversing && <ReverseEntryDialog entry={reversing} onConfirm={handleReverse} onClose={() => setReversing(null)} />}
 
       {(showNewAccount || editingAccount || parentAccount) && (
         <AccountModal accounts={accounts} account={editingAccount} parent={parentAccount}
@@ -888,7 +996,7 @@ export default function Accounting({ pushToast }) {
       )}
 
       {showNewEntry && (
-        <NewEntryModal accounts={accounts} periods={periods} onSave={handleNewEntry} onClose={() => setShowNewEntry(false)} />
+        <NewEntryModal accounts={accounts} periods={periods} centers={centers} onSave={handleNewEntry} onClose={() => setShowNewEntry(false)} />
       )}
     </div>
   );

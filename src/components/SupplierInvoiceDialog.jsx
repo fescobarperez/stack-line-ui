@@ -12,6 +12,7 @@ import Icon from './Icon.jsx';
 import { createPurchaseInvoice, getSupplierInvoiceForm } from '../api/wave2.js';
 import { useSuppliers } from '../hooks/useMasters.js';
 import { hoyISO } from '../lib/fechas.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import { diasDePlazo, ivaIncluido, repartirFactura, sumarDias, totalDeOrden } from '../lib/facturaProveedor.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -74,7 +75,7 @@ export default function SupplierInvoiceDialog({ orden = null, onDone, onClose, p
   };
 
   const guardar = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     if (!valido || guardando) return;
     setGuardando(true);
     try {
@@ -94,6 +95,16 @@ export default function SupplierInvoiceDialog({ orden = null, onDone, onClose, p
     }
   };
 
+  useTourScreen({
+    conProveedor: Boolean(f.supplierId && f.docNumber.trim()),
+    conTotal: hayMonto && !ivaMal,
+    ponerProveedor: () => setF((x) => ({
+      ...x, supplierId: x.supplierId || (proveedores[0]?.id ?? ''), docNumber: x.docNumber.trim() || 'EJ-F-1050',
+    })),
+    ponerTotal: () => { setTocado((x) => ({ ...x, total: true, iva: false })); setF((x) => ({ ...x, total: '1120.00' })); },
+    registrarFactura: guardar,
+  });
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <form className="modal" style={{ width: 560 }} onClick={(e) => e.stopPropagation()} onSubmit={guardar}>
@@ -108,7 +119,7 @@ export default function SupplierInvoiceDialog({ orden = null, onDone, onClose, p
             </div>
           )}
           <div className="form-grid">
-            <div className="field span-2">
+            <div className="field span-2" data-tour="cxp-supplier">
               <label>{t('common.supplier', 'Proveedor')} *</label>
               <Autocomplete value={f.supplierId} onChange={elegirProveedor} disabled={!!orden?.supplierId}
                 options={proveedores.map((s) => ({ id: s.id, name: s.name }))}
@@ -126,7 +137,7 @@ export default function SupplierInvoiceDialog({ orden = null, onDone, onClose, p
                 emptyText={t('supplierInvoice.noPendingOrders', 'No hay órdenes por facturar')}
                 aria-label={t('supplierInvoice.order', 'Orden de compra (si aplica)')} />
             </div>
-            <div className="field span-2">
+            <div className="field span-2" data-tour="cxp-number">
               <label htmlFor="factura-numero">{t('supplierInvoice.number', 'Número de factura')} *</label>
               <input id="factura-numero" className="mono" maxLength={40} value={f.docNumber}
                 onChange={(e) => setF((x) => ({ ...x, docNumber: e.target.value }))} autoFocus />
@@ -135,11 +146,11 @@ export default function SupplierInvoiceDialog({ orden = null, onDone, onClose, p
               <label>{t('cxp.fechaEmision', 'Fecha emisión')}</label>
               <DatePicker value={f.invoiceDate} onChange={(v) => setF((x) => ({ ...x, invoiceDate: v || '' }))} />
             </div>
-            <div className="field">
+            <div className="field" data-tour="cxp-due">
               <label>{t('cxp.vencimiento', 'Vencimiento')}</label>
               <DatePicker value={vence} onChange={(v) => { setTocado((x) => ({ ...x, vence: true })); setF((x) => ({ ...x, dueDate: v || '' })); }} />
             </div>
-            <div className="field">
+            <div className="field" data-tour="cxp-total">
               <label htmlFor="factura-total">{t('supplierInvoice.total', 'Total de la factura (Q)')} *</label>
               <input id="factura-total" type="number" min="0.01" step="0.01" placeholder="0.00" value={total}
                 onChange={(e) => { setTocado((x) => ({ ...x, total: true })); setF((x) => ({ ...x, total: e.target.value })); }} />
@@ -188,7 +199,7 @@ export default function SupplierInvoiceDialog({ orden = null, onDone, onClose, p
         </div>
         <div className="modal-foot">
           <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" type="submit" disabled={!valido || guardando}>{t('supplierInvoice.save', 'Registrar factura')}</Button>
+          <Button icon="check" variant="accent" type="submit" disabled={!valido || guardando} data-tour="cxp-save">{t('supplierInvoice.save', 'Registrar factura')}</Button>
         </div>
       </form>
     </div>

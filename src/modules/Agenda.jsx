@@ -26,12 +26,14 @@ import AgendaConfig from '../components/salud/AgendaConfig.jsx';
 import EncounterEditor from '../components/salud/EncounterEditor.jsx';
 import ChargeDialog from '../components/salud/ChargeDialog.jsx';
 import { useLayout } from '../hooks/useLayout.js';
+import { useUltimoPedido } from '../hooks/useUltimoPedido.js';
 import { sessionUser } from '../api/auth.js';
 import {
   listProfessionals, listResources, listAppointmentTypes, listAppointments, listBlocks, deleteBlock, openEncounter, getAppointment,
 } from '../api/salud.js';
 import { hasPerm } from '../lib/patients.js';
 import { supplyPerms } from '../lib/supplies.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import {
   STATUS, WEEKDAYS, addDays, addMonths, colorFor, daysOf, gtDate, gtTime, isActive, minToHhmm, monthOf, rangeOf, todayGt,
   visibleHours, weekdayOf,
@@ -51,6 +53,7 @@ function usePerms() {
       cobroVer: hasPerm(perms, 'salud_billing', 'ver'),
       cobroCrear: hasPerm(perms, 'salud_billing', 'crear'),
       cobroEditar: hasPerm(perms, 'salud_billing', 'editar'),
+      facturaAnular: hasPerm(perms, 'billing', 'eliminar'),
       // Insumos de la cita: los ve quien los registra y quien cobra.
       insumosVer: supplyPerms(perms).ver,
     };
@@ -115,15 +118,19 @@ export default function Agenda({ pushToast }) {
   useEffect(() => { cargarCatalogos(); }, [cargarCatalogos]);
 
   const activos = useMemo(() => catalogs.professionals.filter((p) => p.configured && p.active), [catalogs.professionals]);
-  // En semana (y en el teléfono) se ve un profesional a la vez: el elegido o el primero.
-  const unProfesional = view === 'week';
+  // El teléfono enseña la lista de un día y no deja elegir vista: ahí siempre es «día».
+  const vista = telefono ? 'day' : view;
+  // En semana se ve un profesional a la vez: el elegido o el primero.
+  const unProfesional = vista === 'week';
   // En mes, como en día: todos los profesionales o el elegido.
-  const enMes = view === 'month';
+  const enMes = vista === 'month';
   const profSemana = activos.find((p) => String(p.userId) === String(professionalId)) || activos[0];
-  const dias = daysOf(view, date);
+  const dias = daysOf(vista, date);
   const rango = rangeOf(dias);
 
+  const nuevoPedido = useUltimoPedido();
   const cargar = useCallback(async () => {
+    const vale = nuevoPedido();
     setLoading(true);
     try {
       const filtroProf = unProfesional ? profSemana?.userId : (professionalId || undefined);
@@ -131,12 +138,14 @@ export default function Agenda({ pushToast }) {
         listAppointments({ from: rango.from, to: rango.to, professionalId: filtroProf }),
         listBlocks(rango.from, rango.to),
       ]);
+      if (!vale()) return;
       setData({ appointments, blocks });
     } catch (err) {
+      if (!vale()) return;
       setData({ appointments: [], blocks: [] });
       pushToast?.(t('agenda.loadFailed', 'No se pudo cargar la agenda: ') + err.message, 'danger');
     } finally {
-      setLoading(false);
+      if (vale()) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rango.from, rango.to, professionalId, unProfesional, profSemana?.userId]);
@@ -189,6 +198,22 @@ export default function Agenda({ pushToast }) {
     cargar();
   };
 
+  useTourScreen({
+    busy: tab !== 'agenda' || Boolean(selected || newDialog || encuentro || cobro || blockDialog),
+    puedeAgendar: perms.crear,
+    puedeRecibir: perms.editar,
+    puedeAtender: perms.clinicoCrear,
+    puedeCobrar: perms.cobroVer && perms.cobroCrear,
+    agendando: Boolean(newDialog),
+    viendoCita: Boolean(selected),
+    porLlegar: Boolean(selected?.nextStatuses?.includes('en_sala')),
+    nuevaCita: () => setNewDialog({ date }),
+    cerrarNueva: () => setNewDialog(null),
+    verHoy: () => setDate(hoy),
+    abrirCita: (id) => setSelected(data.appointments.find((a) => a.id === id) ?? null),
+    cerrarCita: () => setSelected(null),
+  });
+
   const sinConfigurar = catalogs.loaded && (activos.length === 0 || catalogs.types.filter((x) => x.active).length === 0);
 
   return (
@@ -204,7 +229,7 @@ export default function Agenda({ pushToast }) {
               <Button icon="lock" variant="ghost" onClick={() => setBlockDialog(true)}>{t('agenda.block.button', 'Bloquear horario')}</Button>
             )}
             {perms.crear && (
-              <Button icon="plus" variant="accent" disabled={sinConfigurar} onClick={() => setNewDialog({ date })}>
+              <Button icon="plus" variant="accent" disabled={sinConfigurar} onClick={() => setNewDialog({ date })} data-tour="age-new">
                 {t('agenda.newAppointment', 'Nueva cita')}
               </Button>
             )}
@@ -237,7 +262,7 @@ export default function Agenda({ pushToast }) {
             </div>
           )}
 
-          <div className="stat-grid stats-row">
+          <div className="stat-grid stats-row" data-tour="age-figures">
             <StatCard icon="calendar" tone="pri" label={t('agenda.kpis.today', 'Citas del día')} value={resumen.total} />
             <StatCard icon="clock" tone="ter" label={t('agenda.kpis.toConfirm', 'Por confirmar')} value={resumen.porConfirmar}
               valueColor={resumen.porConfirmar ? 'var(--warning)' : undefined} />
@@ -290,7 +315,7 @@ export default function Agenda({ pushToast }) {
                 { key: 'status', header: t('common.status', 'Estado'), card: 'badge',
                   render: (a) => <StatusBadge tone={STATUS[a.status]?.badge}>{t(`agenda.status.${a.status}`, STATUS[a.status]?.label)}</StatusBadge> },
               ]}
-              rows={delDia} rowKey={(a) => a.id} loading={loading} onRowClick={setSelected}
+              rows={delDia} rowKey={(a) => a.id} loading={loading} onRowClick={setSelected} data-tour="age-today"
               empty={t('agenda.emptyDay', 'Sin citas este día')} emptyIcon="calendar"
             />
           ) : columnas.length === 0 ? (
@@ -363,7 +388,7 @@ export default function Agenda({ pushToast }) {
       )}
 
       {cobro && (
-        <ChargeDialog appointmentId={cobro} canVoid={perms.cobroEditar} canCourtesy={perms.cobroEditar} pushToast={pushToast}
+        <ChargeDialog appointmentId={cobro} canVoid={perms.cobroEditar} canVoidInvoice={perms.facturaAnular} canCourtesy={perms.cobroEditar} pushToast={pushToast}
           onClose={() => setCobro(null)}
           onDone={async () => {
             setCobro(null);

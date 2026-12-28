@@ -12,6 +12,7 @@ import { usePeriods, useLedgerTrialBalance, useAccountLedger } from '../hooks/us
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import { periodoEscrito } from '../lib/encabezado.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (v) => `Q ${Math.abs(Number(v) || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const ZERO_TOTALS = { openingDebit: 0, openingCredit: 0, periodDebit: 0, periodCredit: 0, closingDebit: 0, closingCredit: 0 };
@@ -40,10 +41,8 @@ export default function Ledger({ pushToast }) {
   const { data: acc, loading: accLoading } = useAccountLedger(tab === 'ledger' ? selectedAccountId : null, periodId);
 
   const period = periods.find((p) => p.id === periodId);
-  const visibleRows = useMemo(
-    () => rows.filter((r) => showZero || r.periodDebit > 0 || r.periodCredit > 0 || r.openingDebit > 0 || r.openingCredit > 0),
-    [rows, showZero],
-  );
+  const conSaldo = (r) => r.periodDebit > 0 || r.periodCredit > 0 || r.openingDebit > 0 || r.openingCredit > 0;
+  const visibleRows = useMemo(() => rows.filter((r) => showZero || conSaldo(r)), [rows, showZero]);
   const accountsWithMovs = rows.filter((r) => r.periodDebit > 0 || r.periodCredit > 0).length;
   const diff = Math.abs((totals.closingDebit || 0) - (totals.closingCredit || 0));
 
@@ -72,6 +71,16 @@ export default function Ledger({ pushToast }) {
   }]);
   const enBalance = tab === 'trial';
 
+  const verCuenta = (id) => { setSelectedAccountId(id); setTab('ledger'); };
+  // Para el recorrido guiado (tours/ledger.js). Aquí no se captura nada: nunca hay trabajo a medias.
+  useTourScreen({
+    busy: false,
+    sinDatos: !tbLoading && Boolean(tb) && !rows.some(conSaldo),
+    enMayor: tab === 'ledger',
+    verPestana: setTab,
+    verCuenta: () => verCuenta((rows.find((r) => r.periodDebit > 0 || r.periodCredit > 0) ?? visibleRows[0] ?? rows[0])?.accountId ?? null),
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -83,12 +92,14 @@ export default function Ledger({ pushToast }) {
           </div>
         </div>
         <div className="page-head-actions">
-          <Autocomplete value={periodId ?? ''} onChange={(id) => setPeriodId(id ? Number(id) : null)}
-            options={periods.map((p2) => ({ id: p2.id, name: p2.name }))}
-            placeholder={t('financials.allPeriods', 'Todos los períodos')}
-            emptyText={t('accounting.noPeriods', 'Sin períodos')}
-            aria-label={t('accounting.period', 'Período')} />
-          <ExportMenu disabled={enBalance ? tbLoading || !tb : accLoading || !acc}
+          <div data-tour="led-period">
+            <Autocomplete value={periodId ?? ''} onChange={(id) => setPeriodId(id ? Number(id) : null)}
+              options={periods.map((p2) => ({ id: p2.id, name: p2.name }))}
+              placeholder={t('financials.allPeriods', 'Todos los períodos')}
+              emptyText={t('accounting.noPeriods', 'Sin períodos')}
+              aria-label={t('accounting.period', 'Período')} />
+          </div>
+          <ExportMenu data-tour="led-export" disabled={enBalance ? tbLoading || !tb : accLoading || !acc}
             nombre={`${enBalance ? 'balance-de-comprobacion' : `mayor-${acc?.code ?? ''}`}-${nombrePeriodo}-${hoyISO()}`}
             titulo={enBalance ? t('ledger.tabs.trial', 'Balance de Comprobación') : t('ledger.tabs.ledger', 'Mayor General')}
             filtros={[
@@ -101,7 +112,7 @@ export default function Ledger({ pushToast }) {
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="led-figures">
         <StatCard
           icon="receipt" tone="pri"
           label={t('ledger.period', 'Período')}
@@ -145,7 +156,7 @@ export default function Ledger({ pushToast }) {
             </div>
           </div>
 
-          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }} data-tour="led-trial">
             <div className="tbl-wrap"><table className="tbl tbl-stack" data-title-col="1">
               <thead>
                 <tr>
@@ -165,7 +176,7 @@ export default function Ledger({ pushToast }) {
                 {visibleRows.map((r) => {
                   const cell = (v, bold) => <td className="num" style={{ fontWeight: bold && v> 0 ? 700 : 400 }}>{v > 0.005 ? Q(v) : <span className="muted">—</span>}</td>;
                   return (
-                    <tr key={r.accountId ?? r.code} style={{ cursor: 'pointer' }} onClick={() => { setSelectedAccountId(r.accountId); setTab('ledger'); }} title={t('ledger.viewInLedger', 'Ver en Mayor General')}>
+                    <tr key={r.accountId ?? r.code} style={{ cursor: 'pointer' }} onClick={() => verCuenta(r.accountId)} title={t('ledger.viewInLedger', 'Ver en Mayor General')}>
                       <td><span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{r.code}</span></td>
                       <td>{r.name}</td>
                       {cell(r.openingDebit)}{cell(r.openingCredit)}{cell(r.periodDebit)}{cell(r.periodCredit)}{cell(r.closingDebit, true)}{cell(r.closingCredit, true)}
@@ -214,7 +225,7 @@ export default function Ledger({ pushToast }) {
             </div>
           </div>
 
-          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }} data-tour="led-account">
             <div className="tbl-wrap"><table className="tbl tbl-stack">
               <thead>
                 <tr>

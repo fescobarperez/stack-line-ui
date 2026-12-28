@@ -21,7 +21,7 @@ const fecha = (iso) => {
 };
 
 const PK_BADGE = { activo: 'info', agotado: 'neutral', anulado: 'danger' };
-const CR_LABEL = { anticipo: 'Anticipo recibido', aplicado: 'Aplicado a cita', reverso: 'Devuelto (cobro anulado)' };
+const CR_LABEL = { anticipo: 'Anticipo recibido', aplicado: 'Aplicado a cita', reverso: 'Devuelto (cobro anulado)', devuelto: 'Devuelto al paciente' };
 
 function PayChips({ value, onChange }) {
   const { t } = useTranslation();

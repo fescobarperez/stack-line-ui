@@ -16,6 +16,7 @@ import { createStockCount, saveStockCountCounts, closeStockCount, getStockCount 
 import { hoyISO } from '../lib/fechas.js';
 import { ultimoConteo } from '../lib/indicadores.js';
 import { fechaCorta } from '../lib/lots.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 const Q = v => `Q ${v.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -121,6 +122,26 @@ export default function StockCount({ pushToast }) {
   const activeSessions    = sessions.filter(s => ['in_progress', 'review', 'scheduled'].includes(s.status));
   const historySessions   = sessions.filter(s => ['completed', 'cancelled'].includes(s.status));
 
+  // Para el recorrido guiado (tours/stockcount.js); la sesión nueva publica lo suyo desde su diálogo.
+  useTourScreen({
+    busy: newModal || Boolean(selected),
+    creando: newModal,
+    viendo: Boolean(selected),
+    todoContado: Boolean(selected) && sessionProgress(selected).pct === 100,
+    enRevision: selected?.status === 'review',
+    nuevaSesion: () => setNewModal(true),
+    cancelarSesion: () => setNewModal(false),
+    abrirSesion: () => { setSelected(activeSessions[0] ?? null); setLineFilter('all'); },
+    cerrarSesion: () => setSelected(null),
+    // Uno con diferencia, para ver cómo se marca.
+    contarTodo: () => setSelected((s) => s && {
+      ...s, lines: s.lines.map((l, i) => ({ ...l, countedQty: l.countedQty ?? Math.max(0, l.systemQty - (i === 0 ? 1 : 0)) })),
+    }),
+    finalizar: () => finalizeCount(selected),
+    aplicar: () => applyAdjustments(selected),
+    verHistorial: () => { setSelected(null); setTab('history'); },
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -129,13 +150,13 @@ export default function StockCount({ pushToast }) {
           <div className="page-subtitle">{t('stockcount.sesionesDeConteoVerificacionDeStock', 'Sesiones de conteo · verificación de stock · ajustes por diferencia')}</div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => setNewModal(true)}>{t('stockcount.newSession', 'Nueva sesión')}
+          <Button icon="plus" variant="accent" onClick={() => setNewModal(true)} data-tour="count-new">{t('stockcount.newSession', 'Nueva sesión')}
           </Button>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="count-figures">
         <StatCard
           icon="box" tone="pri"
           label={t('stockcount.sesionesActivas', 'Sesiones activas')}
@@ -184,7 +205,7 @@ export default function StockCount({ pushToast }) {
             <Button icon="plus" variant="accent" onClick={() => setNewModal(true)}>{t('stockcount.newSession', 'Nueva sesión')}</Button>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-tour="count-sessions">
             {activeSessions.map(s => {
               const prog = sessionProgress(s);
               const disc = sessionDiscrepancies(s.lines);
@@ -228,7 +249,7 @@ export default function StockCount({ pushToast }) {
       )}
 
       {tab === 'history' && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }} data-tour="count-history">
           <div className="tbl-wrap"><table className="tbl tbl-stack">
             <thead>
               <tr>
@@ -253,7 +274,7 @@ export default function StockCount({ pushToast }) {
                   <td>{nombreCategoria(s)}</td>
                   <td className="muted">{s.responsible}</td>
                   <td className="muted">{s.date}</td>
-                  <td className="num">{s.lines.length || '35'}</td>
+                  <td className="num">{s.lines.length}</td>
                   <td className="num" style={{ color: (s.discrepancies || 0)> 0 ? 'var(--danger)' : undefined }}>
                     {s.discrepancies ?? 0}
                   </td>
@@ -309,7 +330,7 @@ export default function StockCount({ pushToast }) {
               )}
 
               {/* Tabla de líneas */}
-              <div className="count-lines" style={{ flex: 1, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--r-lg)' }}>
+              <div className="count-lines" data-tour="count-lines" style={{ flex: 1, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--r-lg)' }}>
                 <table className="tbl-stack count-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ background: 'var(--surface-2)', position: 'sticky', top: 0 }}>
@@ -400,7 +421,7 @@ export default function StockCount({ pushToast }) {
                 const disc = sessionDiscrepancies(selected.lines);
                 const impactQ = disc.reduce((s, l) => s + Math.abs(l.countedQty - l.systemQty) * l.cost, 0);
                 return (
-                  <div style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--r-lg)', padding: '12px 16px' }}>
+                  <div data-tour="count-summary" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--r-lg)', padding: '12px 16px' }}>
                     <div style={{ fontWeight: 500, fontSize: 14, marginBottom: 8 }}>{t('stockcount.resumenDeAjustes', 'Resumen de ajustes')}</div>
                     <div style={{ display: 'flex', gap: 24, fontSize: 14 }}>
                       <div>
@@ -427,20 +448,20 @@ export default function StockCount({ pushToast }) {
 
             {/* Footer */}
             {selected.status !== 'completed' && (
-              <div className="drawer-foot">
+              <div className="drawer-foot count-foot">
                 {selected.status === 'in_progress' && (
                   <>
                     <span className="muted" style={{ fontSize: 12 }}>
                       {sessionProgress(selected).total - sessionProgress(selected).done} {t('stockcount.productosSinContar', 'productos sin contar')}
                     </span>
-                    <Button icon="check" variant="accent" disabled={sessionProgress(selected).pct < 100} onClick={() => finalizeCount(selected)}>{t('stockcount.finalizarConteo', 'Finalizar conteo')}
+                    <Button icon="check" variant="accent" disabled={sessionProgress(selected).pct < 100} onClick={() => finalizeCount(selected)} data-tour="count-finish">{t('stockcount.finalizarConteo', 'Finalizar conteo')}
                     </Button>
                   </>
                 )}
                 {selected.status === 'review' && (
                   <>
                     <Button variant="ghost" onClick={() => setSelected(null)}>{t('common.cancel', 'Cancelar')}</Button>
-                    <Button icon="check" variant="accent" onClick={() => applyAdjustments(selected)}>{t('stockcount.aplicarAjustesAlInventario', 'Aplicar ajustes al inventario')}
+                    <Button icon="check" variant="accent" onClick={() => applyAdjustments(selected)} data-tour="count-apply">{t('stockcount.aplicarAjustesAlInventario', 'Aplicar ajustes al inventario')}
                     </Button>
                   </>
                 )}
@@ -469,6 +490,13 @@ function NewSessionModal({ branches = [], onClose, onSave }) {
 
   const valid = date && branchId && responsible;
   const categorias = categoriasEnArbol(useCategories());
+  const iniciar = () => onSave({ date, branchId: Number(branchId), categoria: categorias.find((c) => String(c.id) === category), responsible, notes });
+
+  useTourScreen({
+    conSesion: Boolean(valid),
+    llenarSesion: (quien) => { if (branches[0]) setBranchId((b) => b || String(branches[0].id)); setResponsible((r) => r || quien); },
+    iniciarSesion: iniciar,
+  });
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -477,7 +505,7 @@ function NewSessionModal({ branches = [], onClose, onSave }) {
           <h3>{t('stockcount.newCountSession', 'Nueva sesión de conteo')}</h3>
           <button className="icon-btn" onClick={onClose}><Icon name="close" /></button>
         </div>
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-tour="count-form">
           <div className="form-grid">
             <div className="field">
               <label className="field-label">{t('stockcount.fechaDelConteo', 'Fecha del conteo')}</label>
@@ -512,7 +540,7 @@ function NewSessionModal({ branches = [], onClose, onSave }) {
         </div>
         <div className="modal-foot">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={!valid} onClick={() => onSave({ date, branchId: Number(branchId), categoria: categorias.find((c) => String(c.id) === category), responsible, notes })}>{t('stockcount.startSession', 'Iniciar sesión')}
+          <Button icon="check" variant="accent" disabled={!valid} onClick={iniciar} data-tour="count-start">{t('stockcount.startSession', 'Iniciar sesión')}
           </Button>
         </div>
       </div>

@@ -9,7 +9,7 @@
 // las boletas de Payroll — para no mandar la aplicación entera a la impresora.
 import i18n from 'i18next';
 import { markReceiptPrinted } from '../api/receivables.js';
-import { sessionCompany } from '../api/auth.js';
+import { ajustesDeEmpresa, razonSocial } from './encabezado.js';
 
 const money = (n) =>
   `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -55,10 +55,12 @@ const esc = (v) => String(v ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>':
  * y negarle el recibo al cliente por un error de red sería peor que perder el
  * dato de cuándo se imprimió.
  */
-export function printReceipt(payment, company) {
-  const co = company || sessionCompany() || {};
+export async function printReceipt(payment) {
+  // La ventana se abre antes de pedir nada: después del clic, el navegador la bloquearía.
   const w = window.open('', '_blank', 'width=720,height=640');
   if (!w) { alert(i18n.t('common.allowPopups', 'Permite las ventanas emergentes para imprimir.')); return; }
+  const ajustes = await ajustesDeEmpresa();
+  const co = { name: razonSocial(ajustes), nit: ajustes['company.nit'], address: ajustes['company.address'] };
 
   const html = `
     <div class="doc">

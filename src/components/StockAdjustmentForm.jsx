@@ -12,6 +12,7 @@ import DatePicker from './DatePicker.jsx';
 import { createAdjustment, listLots } from '../api/inventory.js';
 import { useProductSearch } from '../hooks/useProductSearch.js';
 import { BODEGA, fechaCorta, locationOptions } from '../lib/lots.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const vacio = (branchId) => ({
   productId: '', direction: 'out', reason: 'merma', quantity: '', branchId: branchId ?? '', locationId: BODEGA,
@@ -99,8 +100,11 @@ export default function StockAdjustmentForm({ products = [], branches = [], loca
     }
   };
 
+  // Un ajuste a medio llenar se perdería al empezar un recorrido.
+  useTourScreen({ ajustando: Boolean(f.productId || f.quantity || f.note) });
+
   return (
-    <div className="card">
+    <div className="card" data-tour="inv-adjust">
       <div className="card-head"><h3>{t('inventory.adjustment.title', 'Nuevo ajuste de inventario')}</h3></div>
       <div className="card-body">
         <div className="form-grid">

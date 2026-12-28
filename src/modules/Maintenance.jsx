@@ -1,6 +1,6 @@
 // Stackline — MaintenanceModule (catálogos / mantenimientos)
 // Data-driven con CRUD: sucursales/proveedores/categorías desde sus endpoints.
-// La pestaña Impuestos & SAT es configuración fiscal estática por ahora.
+// Impuestos & SAT solo muestra lo guardado en Configuración (TaxSummary).
 //
 // Navegación en dos niveles, espejo del menú: pestaña de SECCIÓN (Inventario) →
 // menú lateral con la OPCIÓN de menú (Productos y stock, Compras y OCs) → los
@@ -17,7 +17,8 @@ import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
 import SupplierCatalogImportModal from '../components/SupplierCatalogImportModal.jsx';
 import { useBranches, useSuppliers } from '../hooks/useMasters.js';
-import { createBranch, updateBranch } from '../api/org.js';
+import TaxSummary from '../components/TaxSummary.jsx';
+import { createBranch, listEstablishments, updateBranch } from '../api/org.js';
 import { createSupplier, updateSupplier } from '../api/partners.js';
 import { listCategories, createCategory, updateCategory } from '../api/catalog.js';
 import { listChargeCategories, createChargeCategory, updateChargeCategory } from '../api/wave2.js';
@@ -28,6 +29,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERM_SECTIONS } from '../lib/permissions.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -81,15 +83,17 @@ const ARBOL = PERM_SECTIONS
 // Definición de campos por catálogo (para el modal genérico).
 const FORMS = {
   sucursal: {
-    title: ['maintenance.form.branch', 'Sucursal'],
+    title: ['maintenance.form.branch', 'Sucursal'], femenino: true,
     fields: [
       { key: 'name', label: ['maintenance.form.name', 'Nombre'], required: true },
       { key: 'address', label: ['maintenance.form.address', 'Dirección'] },
+      // De él salen el nombre comercial y la dirección de sus tickets.
+      { key: 'establishmentId', label: ['maintenance.form.establishment', 'Establecimiento ante la SAT'], type: 'establishment' },
       { key: 'status', label: ['maintenance.form.status', 'Estado'], type: 'select', options: [['active', ['maintenance.form.active', 'Activa']], ['paused', ['maintenance.form.paused', 'Pausada']]] },
     ],
-    empty: { name: '', address: '', status: 'active' },
-    toForm: (b) => ({ name: b.name || '', address: b.address || b.addr || '', status: b.status === 'paused' ? 'paused' : 'active' }),
-    toPayload: (f) => ({ name: f.name.trim(), address: f.address || null, status: f.status, establishmentId: null }),
+    empty: { name: '', address: '', status: 'active', establishmentId: '' },
+    toForm: (b) => ({ name: b.name || '', address: b.address || b.addr || '', status: b.status === 'paused' ? 'paused' : 'active', establishmentId: b.establishmentId ?? '' }),
+    toPayload: (f) => ({ name: f.name.trim(), address: f.address || null, status: f.status, establishmentId: f.establishmentId ? Number(f.establishmentId) : null }),
   },
   proveedor: {
     title: ['maintenance.form.supplier', 'Proveedor'],
@@ -103,10 +107,10 @@ const FORMS = {
     ],
     empty: { name: '', nit: '', contact: '', phone: '', paymentTerms: '', status: 'active' },
     toForm: (s) => ({ name: s.name || '', nit: s.nit || '', contact: s.contact || '', phone: s.phone || '', paymentTerms: s.paymentTerms || '', status: s.status || 'active' }),
-    toPayload: (f) => ({ name: f.name.trim(), nit: f.nit || null, contact: f.contact || null, phone: f.phone || null, paymentTerms: f.paymentTerms || null, balance: 0, status: f.status }),
+    toPayload: (f) => ({ name: f.name.trim(), nit: f.nit || null, contact: f.contact || null, phone: f.phone || null, paymentTerms: f.paymentTerms || null, status: f.status }),
   },
   caja: {
-    title: ['maintenance.form.register', 'Caja'],
+    title: ['maintenance.form.register', 'Caja'], femenino: true,
     fields: [
       { key: 'code', label: ['maintenance.form.code', 'Código'], required: true, placeholder: 'CAJA-01' },
       { key: 'name', label: ['maintenance.form.name', 'Nombre'], required: true, placeholder: ['maintenance.form.registerPh', 'Caja principal'] },
@@ -135,7 +139,7 @@ const FORMS = {
                          sortOrder: Number(f.sortOrder) || 50, status: f.status }),
   },
   categoria: {
-    title: ['maintenance.form.category', 'Categoría'],
+    title: ['maintenance.form.category', 'Categoría'], femenino: true,
     width: 540,
     fields: [
       { key: 'name', label: ['maintenance.form.name', 'Nombre'], required: true },
@@ -163,6 +167,8 @@ function MaintenanceModule({ pushToast }) {
   };
   const { items: branches, reload: reloadBranches } = useBranches();
   const { items: suppliers, reload: reloadSuppliers } = useSuppliers();
+  const [establecimientos, setEstablecimientos] = useState([]);
+  useEffect(() => { listEstablishments().then((r) => setEstablecimientos(Array.isArray(r) ? r : [])).catch(() => {}); }, []);
 
   // Categorías con reload local (el hook compartido no lo expone).
   const [categories, setCategories] = useState([]);
@@ -231,6 +237,18 @@ function MaintenanceModule({ pushToast }) {
       pushToast && pushToast(t('maintenance.noSePudoGuardar', 'No se pudo guardar:') + ' ' + err.message, 'danger');
     }
   };
+
+  // Para el recorrido guiado: por dónde va y qué puede hacer por la persona.
+  useTourScreen({
+    busy: Boolean(modal || editor),
+    mantSeccion: seccion.id,
+    mantOpcion: modulo.id,
+    mantForm: modal?.type ?? null,
+    irASeccion,
+    irAOpcion: setModuloId,
+    nuevoProveedor: () => setModal({ type: 'proveedor', mode: 'new' }),
+    cerrarMantenimiento: () => setModal(null),
+  });
 
   const catalogCategories = categories.filter((c) => c.id !== 'todos');
 
@@ -394,32 +412,7 @@ function MaintenanceModule({ pushToast }) {
         </div>
       </>
     );
-    if (id === 'impuestos') return (
-      <div className="split-2">
-        <div className="card">
-          <div className="card-head"><h3>{t('maintenance.taxpayerData', 'Datos fiscales del contribuyente')}</h3></div>
-          <div className="card-body kv-grid" style={{ gap: '8px 14px', fontSize: 12 }}>
-            <div className="muted">{t('maintenance.regime', 'Régimen')}</div><div>{t('maintenance.generalSobreUtilidades', 'General sobre Utilidades')}</div>
-            <div className="muted">{t('maintenance.satCategory', 'Categoría SAT')}</div><div>{t('maintenance.definitivoIva', 'Definitivo IVA')}</div>
-            <div className="muted" style={{ gridColumn: '1 / -1', fontSize: 11, marginTop: 4 }}>
-              {t('maintenance.configuracionFiscalPendienteDeCablearA', 'Configuración fiscal — pendiente de cablear a /api/settings.')}
-            </div>
-          </div>
-        </div>
-        <div className="card">
-          <div className="card-head"><h3>{t('maintenance.taxConfig', 'Configuración de impuestos')}</h3></div>
-          <div className="card-body flush">
-            <table className="mtable tbl-stack" data-title-col="1">
-              <thead><tr><th>{t('common.code', 'Código')}</th><th>{t('common.name', 'Nombre')}</th><th className="r">{t('maintenance.rate', 'Tasa')}</th><th>{t('common.status', 'Estado')}</th></tr></thead>
-              <tbody>
-                <tr><td><span className="sku">{t('common.iva', 'IVA')}</span></td><td>{t('maintenance.impuestoAlValorAgregado', 'Impuesto al Valor Agregado')}</td><td className="r num" style={{ fontWeight: 500 }}>12 %</td><td><StatusBadge tone="success">{t('common.active', 'Activo')}</StatusBadge></td></tr>
-                <tr><td><span className="sku">IDP</span></td><td>{t('maintenance.impuestoDistribucionPetroleo', 'Impuesto Distribución Petróleo')}</td><td className="r num">—</td><td><span className="badge-m3">N/A</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    );
+    if (id === 'impuestos') return <TaxSummary />;
     return null;
   };
 
@@ -433,7 +426,7 @@ function MaintenanceModule({ pushToast }) {
       </div>
 
       {/* Nivel 1 · sección del menú */}
-      <div className="tabs">
+      <div className="tabs" data-tour="maint-tabs">
         {ARBOL.map((item) => (
           <button key={item.id} type="button" className={`tab ${item.id === seccion.id ? 'active' : ''}`} onClick={() => irASeccion(item.id)}>
             {txt(item.label)}
@@ -446,6 +439,7 @@ function MaintenanceModule({ pushToast }) {
         {/* Nivel 2 · opción de menú dentro de la sección: mismo menú lateral que
             /config, contraíble a riel. El contador dice cuántos catálogos hay. */}
         <SideMenu
+          data-tour="maint-menu"
           title={txt(seccion.label)}
           storageKey="maintenance"
           items={seccion.modulos.map((item) => ({
@@ -461,11 +455,11 @@ function MaintenanceModule({ pushToast }) {
         {/* Nivel 3 · los catálogos que se mantienen desde esa opción */}
         <div className="maint-panel">
           {modulo.catalogos.map((catalogo) => (
-            <section key={catalogo.id} className="maint-catalogo">
+            <section key={catalogo.id} className="maint-catalogo" data-tour={catalogo.id === 'proveedores' ? 'maint-list' : undefined}>
               <div className="maint-catalogo-head">
                 <h3>{txt(catalogo.label)}<span className="count mono">{CONTEO[catalogo.id] ?? ''}</span></h3>
                 {catalogo.addLabel && (
-                  <Button icon="plus" variant="accent" onClick={() => (catalogo.id === 'plantillas'
+                  <Button icon="plus" variant="accent" data-tour={catalogo.id === 'proveedores' ? 'maint-add' : undefined} onClick={() => (catalogo.id === 'plantillas'
                     ? setEditor({ template: null })
                     : setModal({ type: catalogo.form, mode: 'new' }))}>{txt(catalogo.addLabel)}</Button>
                 )}
@@ -496,6 +490,7 @@ function MaintenanceModule({ pushToast }) {
         <CatalogModal
           spec={FORMS[modal.type]}
           branches={branches}
+          establishments={establecimientos}
           initial={modal.mode === 'edit' ? FORMS[modal.type].toForm(modal.data) : FORMS[modal.type].empty}
           isEdit={modal.mode === 'edit'}
           onClose={() => setModal(null)}
@@ -507,31 +502,45 @@ function MaintenanceModule({ pushToast }) {
 }
 
 // ── Modal genérico de catálogo ────────────────────────────────────────────────
-function CatalogModal({ spec, initial, isEdit, branches, onClose, onSave }) {
+function CatalogModal({ spec, initial, isEdit, branches, establishments, onClose, onSave }) {
   const { t } = useTranslation();
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  // Sin establecimientos registrados no hay nada que elegir.
+  const campos = spec.fields.filter((f) => f.type !== 'establishment' || establishments?.length);
   const valid = spec.fields.filter((f) => f.required).every((f) => String(form[f.key] || '').trim());
 
   const submit = async () => { setSaving(true); await onSave(form); setSaving(false); };
+
+  useTourScreen({
+    conNombre: Boolean(String(form.name || '').trim()),
+    // Lo que la persona ya escribió se queda.
+    ponerDatosCatalogo: (datos) => setForm((f) => ({ ...f, ...Object.fromEntries(Object.entries(datos).filter(([k]) => !String(f[k] || '').trim())) })),
+    guardarCatalogo: () => { if (valid && !saving) submit(); },
+  });
 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" style={{ width: spec.width || 460 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>{isEdit ? `${t('common.edit', 'Editar')} ${txt(spec.title).toLowerCase()}` : `${t('common.new', 'Nuevo')} ${txt(spec.title).toLowerCase()}`}</h3>
+          <h3>{isEdit ? `${t('common.edit', 'Editar')} ${txt(spec.title).toLowerCase()}` : `${spec.femenino ? t('common.newFem', 'Nueva') : t('common.new', 'Nuevo')} ${txt(spec.title).toLowerCase()}`}</h3>
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="modal-body">
           <div className="form-grid">
-            {spec.fields.map((f) => (
-              <div className="field span-2" key={f.key}>
+            {campos.map((f) => (
+              <div className="field span-2" key={f.key} data-tour={`cat-${f.key}`}>
                 <label className="field-label">{txt(f.label)}{f.required ? ' *' : ''}</label>
                 {f.type === 'branch' ? (
                   <Autocomplete value={form[f.key]} onChange={(id) => set(f.key, id == null ? '' : String(id))}
                     options={(branches || []).map((b) => ({ id: b.id, name: b.name }))}
                     placeholder={t('maintenance.seleccionarSucursal', 'Seleccionar sucursal…')} emptyText={t('maintenance.noBranches', 'Sin sucursales')} aria-label={txt(f.label)} />
+                ) : f.type === 'establishment' ? (
+                  <Autocomplete value={form[f.key]} onChange={(id) => set(f.key, id == null ? '' : String(id))}
+                    options={establishments.map((e) => ({ id: e.id, name: [e.commercialName, e.satCode != null && `Est. ${e.satCode}`].filter(Boolean).join(' · ') }))}
+                    allowClear={false} placeholder={t('maintenance.form.establishmentPh', 'Seleccionar establecimiento…')}
+                    emptyText={t('maintenance.sinOpciones', 'Sin opciones')} aria-label={txt(f.label)} />
                 ) : f.type === 'select' ? (
                   <Autocomplete value={form[f.key]} onChange={(id) => set(f.key, id == null ? '' : String(id))}
                     options={f.options.map(([v, l]) => ({ id: v, name: txt(l) }))}
@@ -548,7 +557,7 @@ function CatalogModal({ spec, initial, isEdit, branches, onClose, onSave }) {
         </div>
         <div className="modal-foot">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={!valid || saving} onClick={submit}>{t('common.save', 'Guardar')}
+          <Button icon="check" variant="accent" disabled={!valid || saving} onClick={submit} data-tour="cat-save">{t('common.save', 'Guardar')}
           </Button>
         </div>
       </div>

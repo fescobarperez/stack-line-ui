@@ -1,5 +1,5 @@
 // Stackline — Presupuestos
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import SlideIndicator from '../components/SlideIndicator.jsx';
 import BudgetLineDialog from '../components/BudgetLineDialog.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
@@ -9,14 +9,15 @@ import Button from '../components/Button.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import StatCard from '../components/StatCard.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
-import { useBudget } from '../hooks/useBudget.js';
+import { slug, useBudget } from '../hooks/useBudget.js';
 import { useAccounts } from '../hooks/useAccounting.js';
 import { sessionUser } from '../api/auth.js';
-import { createBudget, addBudgetLine, updateBudgetLine, deleteBudgetLine } from '../api/wave3.js';
+import { activateBudget, createBudget, addBudgetLine, updateBudgetLine, deleteBudgetLine } from '../api/wave3.js';
 import { pctTexto, sobre } from '../lib/margen.js';
 import { hasPerm } from '../lib/patients.js';
 import { nombreDept as departamento } from '../lib/presupuestos.js';
 import { hoyISO } from '../lib/fechas.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 import { mesesCortos, nombreMesCorto } from '../i18n/meses.js';
 
@@ -26,13 +27,14 @@ const Q   = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigit
 const Qs  = (n) => `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 const sgn = (n) => `${n >= 0 ? '+' : ''}${Qs(n)}`;
 
-const MES_ACT = new Date().getMonth();
-const AÑO_ACT = new Date().getFullYear();
+/** Hasta qué mes hay real en un año: el de hoy, diciembre si ya pasó, y ninguno si no ha llegado. */
+const mesConReal = (anio) => { const hoy = new Date(); const este = hoy.getFullYear(); return anio < este ? 11 : anio > este ? -1 : hoy.getMonth(); };
+const TONO_ESTADO = { vigente: 'success', borrador: 'neutral' };
 
 const sumTo  = (arr, m) => arr.slice(0, m + 1).reduce((s, v) => s + v, 0);
 const sumAll = (arr)    => arr.reduce((s, v) => s + v, 0);
 const clamp  = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-function dptStats(d) {
+function dptStats(d, MES_ACT) {
   const pptoYTD  = d.lineas.reduce((s, l) => s + sumTo(l.ppto, MES_ACT), 0);
   const realYTD  = d.lineas.reduce((s, l) => s + sumTo(l.real, MES_ACT), 0);
   const pptoAnual = d.lineas.reduce((s, l) => s + sumAll(l.ppto), 0);
@@ -61,7 +63,12 @@ export default function Presupuestos({ pushToast }) {
       pushToast?.(t('presupuestos.periodFailed', 'No se pudo crear el período: ') + err.message, 'danger');
     } finally { setCreatingPeriod(false); }
   };
-  const { depts: DPTOS, periods: PERIODOS, budgetId, year: budgetYear, closed: cerrado, reload } = useBudget();
+  const { depts: DPTOS, periods: PERIODOS, budgetId, year: AÑO_ACT, estado, reload, verAnio } = useBudget();
+  const cerrado = estado === 'cerrado';
+  const MES_ACT = mesConReal(AÑO_ACT);
+  const MES_HOY = AÑO_ACT === new Date().getFullYear() ? MES_ACT : null;   // el que se marca en las tablas
+  const mesHasta = nombreMesCorto(Math.max(MES_ACT, 0));
+  const textoEstado = (e) => ({ borrador: t('common.draft', 'Borrador'), cerrado: t('presupuestos.closed', 'Cerrado') }[e] ?? t('presupuestos.active', 'Vigente'));
   const [tab, setTab]           = useState('resumen');
   const [deptFiltro, setDeptFiltro] = useState('ingresos');
   const [vista, setVista]       = useState('ppto');
@@ -72,7 +79,7 @@ export default function Presupuestos({ pushToast }) {
   const { items: CUENTAS, loading: cargandoCuentas, error: errorCuentas } = useAccounts();
   const puede = useMemo(() => {
     const perms = sessionUser()?.perms || ['*'];
-    return { editar: !cerrado && hasPerm(perms, 'presupuestos', 'editar'), eliminar: !cerrado && hasPerm(perms, 'presupuestos', 'eliminar') };
+    return { activar: hasPerm(perms, 'presupuestos', 'editar'), editar: !cerrado && hasPerm(perms, 'presupuestos', 'editar'), eliminar: !cerrado && hasPerm(perms, 'presupuestos', 'eliminar') };
   }, [cerrado]);
 
   // Sin cuenta del plan no hay pólizas de dónde sacar el real: se dice en la línea.
@@ -99,16 +106,38 @@ export default function Presupuestos({ pushToast }) {
     </div>
   );
 
+  // Para el recorrido guiado (tours/presupuestos.js), que enseña el detalle de la línea recién agregada.
+  const ultimoDepto = useRef(null);
+  useTourScreen({
+    busy: Boolean(dialogo || drawer || creatingPeriod),
+    viendoDepto: Boolean(drawer),
+    agregandoLinea: Boolean(dialogo && !dialogo.linea),
+    verPestana: (cual) => { setDrawerId(null); setTab(cual); },
+    verDepto: () => setDrawerId((DPTOS.find((d) => d.lineas.length > 1) ?? DPTOS[0])?.id ?? null),
+    cerrarDepto: () => setDrawerId(null),
+    nuevaLinea: () => setDialogo({ linea: null }),
+    cerrarLinea: () => setDialogo(null),
+    verDetalle: () => { if (ultimoDepto.current) setDeptFiltro(ultimoDepto.current); setTab('detalle'); },
+  });
+
+  async function ponerEnVigor(p) {
+    try {
+      await activateBudget(p.id);
+      await reload();
+      pushToast?.(t('presupuestos.activated', 'El presupuesto {{year}} ya está vigente', { year: p.año }), 'success');
+    } catch (err) { pushToast?.(t('presupuestos.activateFailed', 'No se pudo poner en vigor: ') + err.message, 'danger'); }
+  }
+
   async function guardarLinea(datos) {
     const { linea } = dialogo;
+    ultimoDepto.current = slug(datos.department);
     try {
       if (linea) {
         await updateBudgetLine(budgetId, linea.id, datos);
       } else {
         let bid = budgetId;
         if (!bid) {
-          const yr = budgetYear || new Date().getFullYear();
-          const created = await createBudget({ year: yr, name: `Presupuesto ${yr}`, status: 'vigente', lines: [] });
+          const created = await createBudget({ year: AÑO_ACT, name: `Presupuesto ${AÑO_ACT}`, status: 'active', lines: [] });
           bid = created.id;
         }
         await addBudgetLine(bid, { ...datos, periodMonth: null });
@@ -125,7 +154,7 @@ export default function Presupuestos({ pushToast }) {
   async function borrarLinea(l) {
     const ok = await confirm({
       title: t('presupuestos.eliminarTitulo', '¿Eliminar la línea?'),
-      message: t('presupuestos.eliminarMensaje', 'Se elimina «{{nombre}}» de los 12 meses de {{year}}. No se puede deshacer.', { nombre: l.nombre, year: budgetYear }),
+      message: t('presupuestos.eliminarMensaje', 'Se elimina «{{nombre}}» de los 12 meses de {{year}}. No se puede deshacer.', { nombre: l.nombre, year: AÑO_ACT }),
       confirmLabel: t('common.delete', 'Eliminar'), danger: true, icon: 'trash',
     });
     if (!ok) return;
@@ -136,7 +165,7 @@ export default function Presupuestos({ pushToast }) {
     } catch (err) { pushToast?.(t('presupuestos.noSePudoEliminarLaLinea', 'No se pudo eliminar la línea:') + ' ' + err.message, 'danger'); }
   }
 
-  const stats = useMemo(() => Object.fromEntries(DPTOS.map(d => [d.id, dptStats(d)])), [DPTOS]);
+  const stats = useMemo(() => Object.fromEntries(DPTOS.map(d => [d.id, dptStats(d, MES_ACT)])), [DPTOS, MES_ACT]);
 
   const ingDpt        = DPTOS.find(d => d.esIngreso);
   const ingSt         = (ingDpt && stats[ingDpt.id]) || { pptoYTD: 0, realYTD: 0, pptoAnual: 0, varMonto: 0, pctEjec: 0 };
@@ -158,7 +187,7 @@ export default function Presupuestos({ pushToast }) {
     return { mes, m, ingPpto, ingReal, gastPpto, gastReal,
       utilPpto: ingPpto - gastPpto,
       utilReal: ingReal != null && gastReal != null ? ingReal - gastReal : null };
-  }), [DPTOS]);
+  }), [DPTOS, MES_ACT]);
 
   const dptSelec = DPTOS.find(d => d.id === deptFiltro) ?? DPTOS[0] ?? { id: '', nombre: '', esIngreso: false, lineas: [] };
 
@@ -172,7 +201,7 @@ export default function Presupuestos({ pushToast }) {
   const nombreVista = { ppto: t('presupuestos.viewBudget', 'Presupuesto'), real: t('presupuestos.realExecuted', 'Real ejecutado'),
     var: t('presupuestos.variationFormula', 'Variación (real − ppto)') }[vista];
   const filtros = [
-    [t('presupuestos.fiscalYearCol', 'Año fiscal'), budgetYear ?? AÑO_ACT],
+    [t('presupuestos.fiscalYearCol', 'Año fiscal'), AÑO_ACT],
     [t('exportar.vista', 'Vista'), PESTANAS.find((p) => p.id === tab)?.label],
     tab === 'detalle' && [t('presupuestos.department', 'Departamento'), nombreDept(dptSelec.nombre)],
     tab === 'detalle' && [t('exportar.montos', 'Montos'), nombreVista],
@@ -185,7 +214,7 @@ export default function Presupuestos({ pushToast }) {
   const resta = (a, b) => (a == null ? null : a - b);
   const bloques = () => ({
     resumen: () => ({
-      titulo: `${t('presupuestos.byDeptYTD', 'Por departamento — YTD')} ${t('presupuestos.ene2', 'ene–')}${nombreMesCorto(MES_ACT)}`, moneda: [1, 2, 3],
+      titulo: `${t('presupuestos.byDeptYTD', 'Por departamento — YTD')} ${t('presupuestos.ene2', 'ene–')}${mesHasta}`, moneda: [1, 2, 3],
       cabeceras: [t('presupuestos.department', 'Departamento'), t('presupuestos.budgetYTD', 'Presupuesto YTD'), t('presupuestos.realYTD', 'Real YTD'),
         t('presupuestos.variation', 'Variación'), t('presupuestos.execution', '% Ejec.')],
       filas: DPTOS.map(d => [nombreDept(d.nombre), stats[d.id].pptoYTD, stats[d.id].realYTD, stats[d.id].varMonto, porciento(stats[d.id].pctEjec)]),
@@ -212,7 +241,7 @@ export default function Presupuestos({ pushToast }) {
     periodos: () => ({
       titulo: t('presupuestos.budgetPeriods', 'Períodos presupuestarios'), moneda: [2],
       cabeceras: [t('presupuestos.fiscalYearCol', 'Año fiscal'), t('common.status', 'Estado'), t('presupuestos.totalBudgeted', 'Total presupuestado'), t('presupuestos.executionPct', '% Ejecución')],
-      filas: PERIODOS.map(p => [String(p.año), p.estado === 'vigente' ? t('presupuestos.active', 'Vigente') : t('presupuestos.closed', 'Cerrado'), p.pptoTotal, porciento(p.ejec)]),
+      filas: PERIODOS.map(p => [String(p.año), textoEstado(p.estado), p.pptoTotal, porciento(p.ejec)]),
     }),
   }[tab]());
 
@@ -220,13 +249,17 @@ export default function Presupuestos({ pushToast }) {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="page-title">{t('presupuestos.title', 'Presupuestos')} {AÑO_ACT} {cerrado && <StatusBadge>{t('presupuestos.closed', 'Cerrado')}</StatusBadge>}</div>
-          <div className="muted" style={{fontSize:12}}>{t('presupuestos.fiscalYear', 'Año fiscal ene–dic · Ejecutado hasta')} {nombreMesCorto(MES_ACT)}</div>
+          <div className="page-title">{t('presupuestos.title', 'Presupuestos')} {AÑO_ACT} {estado && estado !== 'vigente' && <StatusBadge tone={TONO_ESTADO[estado]}>{textoEstado(estado)}</StatusBadge>}</div>
+          <div className="muted" style={{fontSize:12}}>{MES_ACT < 0 ? t('presupuestos.notStarted', 'Año fiscal ene–dic · Todavía no empieza')
+            : <>{t('presupuestos.fiscalYear', 'Año fiscal ene–dic · Ejecutado hasta')} {mesHasta}</>}</div>
         </div>
-        <div className="row gap-8">
-          <ExportMenu nombre={`presupuesto-${budgetYear ?? AÑO_ACT}-${tab}-${hoyISO()}`} titulo={`${t('presupuestos.title', 'Presupuestos')} ${budgetYear ?? AÑO_ACT}`}
+        <div className="page-head-actions">
+          <ExportMenu nombre={`presupuesto-${AÑO_ACT}-${tab}-${hoyISO()}`} titulo={`${t('presupuestos.title', 'Presupuestos')} ${AÑO_ACT}`}
             filtros={filtros} bloques={() => [bloques()]} pushToast={pushToast} />
-          <Button icon="plus" variant="accent" disabled={cerrado} onClick={() => setDialogo({ linea: null })}>{t('presupuestos.newLine', 'Nueva línea')}
+          {estado === 'borrador' && puede.activar && (
+            <Button icon="check" onClick={() => ponerEnVigor({ id: budgetId, año: AÑO_ACT })}>{t('presupuestos.activate', 'Poner en vigor')}</Button>
+          )}
+          <Button icon="plus" variant="accent" disabled={cerrado} onClick={() => setDialogo({ linea: null })} data-tour="bud-new">{t('presupuestos.newLine', 'Nueva línea')}
           </Button>
         </div>
       </div>
@@ -243,10 +276,10 @@ export default function Presupuestos({ pushToast }) {
       {/* ── RESUMEN ──────────────────────────────────────────────────────── */}
       {tab === 'resumen' && (
         <div>
-          <div className="stat-grid" style={{marginBottom:20}}>
+          <div className="stat-grid" style={{marginBottom:20}} data-tour="bud-figures">
             <StatCard icon="cash"
               tone="pri"
-              label={<>{t('presupuestos.revenueYTD', 'Ingresos YTD')} {t('presupuestos.ene', '(ene–')}{nombreMesCorto(MES_ACT)})</>}
+              label={<>{t('presupuestos.revenueYTD', 'Ingresos YTD')} {t('presupuestos.ene', '(ene–')}{mesHasta})</>}
               value={Qs(ingSt.realYTD)}
               trend={{ dir: varIng == null ? null : varIng >= 0 ? 'up' : 'down', label: <>{pctTexto(varIng)} {t('presupuestos.vsPpto', 'vs ppto ·')} {Qs(ingSt.pptoYTD)}</> }}
             />
@@ -270,9 +303,9 @@ export default function Presupuestos({ pushToast }) {
             />
           </div>
 
-          <div className="card" style={{padding:0, overflow:'hidden'}}>
+          <div className="card" style={{padding:0, overflow:'hidden'}} data-tour="bud-departments">
             <div style={{padding:'12px 16px', borderBottom:'1px solid var(--border)', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-              <span style={{fontWeight: 500, fontSize: 14}}>{t('presupuestos.byDeptYTD', 'Por departamento — YTD')} {t('presupuestos.ene2', 'ene–')}{nombreMesCorto(MES_ACT)}</span>
+              <span style={{fontWeight: 500, fontSize: 14}}>{t('presupuestos.byDeptYTD', 'Por departamento — YTD')} {t('presupuestos.ene2', 'ene–')}{mesHasta}</span>
               <span className="badge-m3">{AÑO_ACT}</span>
             </div>
             <table className="mtable tbl-stack">
@@ -359,7 +392,7 @@ export default function Presupuestos({ pushToast }) {
             </div>
           </div>
 
-          <div className="card" style={{padding:0, overflowX:'auto'}}>
+          <div className="card" style={{padding:0, overflowX:'auto'}} data-tour="bud-detail">
             <div style={{padding:'12px 16px', borderBottom:'1px solid var(--border)', fontWeight: 500, fontSize: 14}}>
               {nombreDept(dptSelec.nombre)} — {nombreVista}
             </div>
@@ -369,8 +402,8 @@ export default function Presupuestos({ pushToast }) {
                   <th style={{minWidth:220}}>{t('presupuestos.budgetLine', 'Línea presupuestaria')}</th>
                   {mesesCortos().map((mes, m) => (
                     <th key={m} className="num" style={{ padding:'8px 6px',
-                      color: m > MES_ACT ? 'var(--muted)' : m === MES_ACT ? 'var(--accent)' : 'inherit' }}>
-                      {mes}{m === MES_ACT ? ' ▲' : ''}
+                      color: m > MES_ACT ? 'var(--muted)' : m === MES_HOY ? 'var(--accent)' : 'inherit' }}>
+                      {mes}{m === MES_HOY ? ' ▲' : ''}
                     </th>
                   ))}
                   <th className="num">{t('common.total', 'Total')}</th>
@@ -457,7 +490,7 @@ export default function Presupuestos({ pushToast }) {
 
       {/* ── COMPARATIVO ──────────────────────────────────────────────────── */}
       {tab === 'comparativo' && (
-        <div className="card" style={{padding:0, overflowX:'auto'}}>
+        <div className="card" style={{padding:0, overflowX:'auto'}} data-tour="bud-comparison">
           <div style={{padding:'12px 16px', borderBottom:'1px solid var(--border)', fontWeight: 500, fontSize: 14}}>
             {t('presupuestos.comparisonTitle', 'Ingresos · Gastos · Utilidad — mes a mes')} {AÑO_ACT}
           </div>
@@ -487,8 +520,8 @@ export default function Presupuestos({ pushToast }) {
                 return (
                   <tr key={m} style={{
                     opacity: future ? 0.45 : 1,
-                    background: m === MES_ACT ? 'var(--accent-soft)' : ''}}>
-                    <td style={{ fontWeight:500 }}>{mes}{m===MES_ACT?' ▲':''}</td>
+                    background: m === MES_HOY ? 'var(--accent-soft)' : ''}}>
+                    <td style={{ fontWeight:500 }}>{mes}{m===MES_HOY?' ▲':''}</td>
                     <td className="num">{Qs(ingPpto)}</td>
                     <td className="num">{ingReal!=null ? Qs(ingReal) : '—'}</td>
                     <td className="num" style={{color: varIng==null?'var(--muted)':varIng>=0?'var(--success)':'var(--danger)'}}>
@@ -563,9 +596,7 @@ export default function Presupuestos({ pushToast }) {
                 <tr key={p.año}>
                   <td style={{ fontWeight:500 }}>{p.año}</td>
                   <td>
-                    <StatusBadge tone={p.estado==='vigente'?'success' : undefined}>
-                      {p.estado==='vigente' ? t('presupuestos.active', 'Vigente') : t('presupuestos.closed', 'Cerrado')}
-                    </StatusBadge>
+                    <StatusBadge tone={TONO_ESTADO[p.estado]}>{textoEstado(p.estado)}</StatusBadge>
                   </td>
                   <td className="num">{Qs(p.pptoTotal)}</td>
                   <td className="num" style={{ fontWeight:500, color: p.ejec>100?'var(--danger)':'var(--success)' }}>
@@ -578,9 +609,12 @@ export default function Presupuestos({ pushToast }) {
                     </div>
                   </td>
                   <td>
-                    <Button variant="ghost" size="sm" onClick={() => pushToast?.(t('presupuestos.periodo', 'Período {{valor}}', { valor: p.año }), '')}>
-                      {t('common.viewDetail', 'Ver detalle')}
-                    </Button>
+                    <div className="budget-actions">
+                      {p.estado === 'borrador' && puede.activar && (
+                        <Button variant="ghost" size="sm" onClick={() => ponerEnVigor(p)}>{t('presupuestos.activate', 'Poner en vigor')}</Button>
+                      )}
+                      <Button variant="ghost" size="sm" onClick={() => { verAnio(p.año); setTab('detalle'); }}>{t('common.viewDetail', 'Ver detalle')}</Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -596,11 +630,11 @@ export default function Presupuestos({ pushToast }) {
             <div className="drawer-head">
               <div>
                 <div style={{fontWeight: 500, fontSize: 16}}>{nombreDept(drawer.nombre)}</div>
-                <div className="muted" style={{fontSize:11}}>{drawer.lineas.length} {t('presupuestos.lines', 'líneas')} {t('presupuestos.ene3', '· ene–')}{nombreMesCorto(MES_ACT)}</div>
+                <div className="muted" style={{fontSize:11}}>{drawer.lineas.length} {t('presupuestos.lines', 'líneas')} {t('presupuestos.ene3', '· ene–')}{mesHasta}</div>
               </div>
               <button className="icon-btn" onClick={() => setDrawerId(null)}><Icon name="x"/></button>
             </div>
-            <div className="drawer-body" style={{padding:20}}>
+            <div className="drawer-body" style={{padding:20}} data-tour="bud-drawer">
               {(() => {
                 const st   = stats[drawer.id];
                 const good = drawer.esIngreso ? st.realYTD >= st.pptoYTD : st.realYTD <= st.pptoYTD;

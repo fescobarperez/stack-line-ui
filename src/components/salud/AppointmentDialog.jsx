@@ -13,6 +13,7 @@ import TimeSelect from './TimeSelect.jsx';
 import PatientPicker from './PatientPicker.jsx';
 import { createAppointment, getAvailability, listPlans } from '../../api/salud.js';
 import { gtTime, toInstant, todayGt } from '../../lib/agenda.js';
+import { useTourScreen } from '../../tours/TourContext.js';
 
 /** Horarios libres como fichas; `value` es la hora elegida (HH:mm). */
 export function FreeSlots({ professionalId, typeId, date, value, onPick }) {
@@ -27,6 +28,12 @@ export function FreeSlots({ professionalId, typeId, date, value, onPick }) {
       .catch(() => { if (vigente) setState({ loading: false, slots: [] }); });
     return () => { vigente = false; };
   }, [professionalId, typeId, date]);
+
+  const libre = state.slots?.[0];
+  useTourScreen({
+    hayHorarios: Boolean(libre),
+    tomarHorario: () => { if (libre) onPick(gtTime(libre.startsAt), libre.resourceId); },
+  });
 
   if (!professionalId || !typeId || !date) {
     return <div className="muted salud-help">{t('agenda.form.pickToSeeSlots', 'Elige profesional, tipo de cita y día para ver los horarios libres.')}</div>;
@@ -113,6 +120,15 @@ export default function AppointmentDialog({ initial = {}, professionals, types, 
     }
   };
 
+  useTourScreen({
+    conPaciente: Boolean(patient),
+    conProfesional: Boolean(professionalId),
+    conHora: Boolean(listo),
+    ponerPaciente: setPatient,
+    ponerCuando: (id, dia) => { setProfessionalId((x) => x || id); setDate(dia); setTime(''); },
+    agendarCita: guardar,
+  });
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
@@ -133,7 +149,7 @@ export default function AppointmentDialog({ initial = {}, professionals, types, 
               <span>{t('agenda.form.plan', 'Sesión del plan «{{title}}»: la cita cuenta para su avance.', { title: initial.planTitle || '' })}</span>
             </div>
           )}
-          <div className="field-group">
+          <div className="field-group" data-tour="age-patient">
             <span className="field-label">{t('agenda.form.patient', 'Paciente *')}</span>
             <PatientPicker value={patient} onChange={(p) => { setPatient(p); setPlanId(''); }} />
           </div>
@@ -146,7 +162,7 @@ export default function AppointmentDialog({ initial = {}, professionals, types, 
             </div>
           )}
           <div className="form-grid">
-            <div className="field-group">
+            <div className="field-group" data-tour="age-professional">
               <label className="field-label">{t('agenda.form.professional', 'Profesional *')}</label>
               <Autocomplete value={professionalId} onChange={(id) => { setProfessionalId(id ?? ''); setTime(''); }}
                 options={profOptions} emptyText={t('agenda.noProfessionals', 'No hay profesionales configurados')}
@@ -162,11 +178,11 @@ export default function AppointmentDialog({ initial = {}, professionals, types, 
               <label className="field-label">{t('agenda.form.date', 'Día *')}</label>
               <DatePicker value={date} onChange={(iso) => { setDate(iso); setTime(''); }} />
             </div>
-            <div className="field-group">
+            <div className="field-group" data-tour="age-time">
               <label className="field-label">{t('agenda.form.time', 'Hora *')}</label>
               <TimeSelect value={time} onChange={setTime} aria-label={t('agenda.form.time', 'Hora *')} />
             </div>
-            <div className="field-group span-2">
+            <div className="field-group span-2" data-tour="age-slots">
               <span className="field-label">{t('agenda.form.freeSlots', 'Horarios libres')}</span>
               <FreeSlots professionalId={professionalId} typeId={typeId} date={date} value={time}
                 onPick={(h, r) => { setTime(h); if (r != null) setResourceId(r); }} />
@@ -189,7 +205,7 @@ export default function AppointmentDialog({ initial = {}, professionals, types, 
         </div>
         <div className="modal-foot">
           <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button type="button" variant="accent" icon="check" disabled={!listo || saving} onClick={guardar}>
+          <Button type="button" variant="accent" icon="check" disabled={!listo || saving} onClick={guardar} data-tour="age-save">
             {t('agenda.form.save', 'Agendar')}
           </Button>
         </div>

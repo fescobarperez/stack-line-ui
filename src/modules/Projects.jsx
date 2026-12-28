@@ -17,7 +17,7 @@ import InlineCreate from '../components/InlineCreate.jsx';
 import DataTable from '../components/DataTable.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { useProjects, useAging } from '../hooks/useOperations.js';
-import { getProject, createProject, duplicateProject, addProjectCost, deleteProjectCost, setProjectStatus } from '../api/projects.js';
+import { getProject, createProject, duplicateProject, addProjectCost, deleteProjectCost, listExpenseAccounts, setProjectCostCenter, setProjectStatus } from '../api/projects.js';
 import { createPayment, listPaymentAccounts } from '../api/receivables.js';
 import { printReceipt } from '../lib/receipt.js';
 import { consumeMaterial } from '../api/projects.js';
@@ -26,10 +26,12 @@ import VariationCard from '../components/VariationCard.jsx';
 import ProjectInvoiceModal from '../components/ProjectInvoiceModal.jsx';
 import ReturnMaterialModal from '../components/ReturnMaterialModal.jsx';
 import DatePicker from '../components/DatePicker.jsx';
+import CostCenterPicker from '../components/CostCenterPicker.jsx';
 import { CostCompositionChart, CashflowChart, gastosDe } from '../components/ProjectInsightCharts.jsx';
 import QuoteBuilderModal from '../components/QuoteBuilderModal.jsx';
 import { useProducts } from '../hooks/useCatalog.js';
 import Autocomplete from '../components/Autocomplete.jsx';
+import BankAmountField from '../components/BankAmountField.jsx';
 import { getProjectMaterials } from '../api/projectMaterials.js';
 import { useBranches, useClients } from '../hooks/useMasters.js';
 import { createClient } from '../api/partners.js';
@@ -40,6 +42,8 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
+import { monedaAparte } from '../lib/movimientosBanco.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 const Q = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -72,17 +76,41 @@ const SOURCES = {
 };
 
 // ── Modal: gasto registrado a mano ──────────────────────────────────────────
-function CostModal({ project, onDone, onClose, pushToast }) {
+export function CostModal({ project, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
   const { require: requireAuth, prompt: authPrompt, conservar } = useAuthorization();
-  const [form, setForm] = useState({ source: 'labor', amount: '', description: '', costDate: '' });
+  const [form, setForm] = useState({
+    source: 'labor', amount: '', description: '', costDate: '',
+    paidWith: 'caja', cashAccountId: '', bankAccountId: '', bankAmount: '',
+  });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  // De dónde puede salir el dinero lo decide el ERP; se propone la caja de su plantilla.
+  const [cuentas, setCuentas] = useState({ banks: [], cash: [], error: null });
+  useEffect(() => {
+    let vigente = true;
+    listExpenseAccounts()
+      .then((r) => {
+        if (!vigente) return;
+        setCuentas({ banks: r?.banks ?? [], cash: r?.cash ?? [], error: null });
+        setForm((f) => ({ ...f, cashAccountId: f.cashAccountId || String(r?.cash?.[0]?.id ?? '') }));
+      })
+      .catch((err) => { if (vigente) setCuentas({ banks: [], cash: [], error: err.message }); });
+    return () => { vigente = false; };
+  }, []);
+  const deBanco = form.paidWith === 'banco';
+  const aparte = deBanco ? monedaAparte(cuentas.banks, form.bankAccountId) : null;
 
   const submit = async (e) => {
     e.preventDefault();
     const amount = parseFloat(form.amount);
     if (!(amount > 0)) { pushToast?.(t('projects.amountRequired', 'Indica un monto mayor a cero'), 'danger'); return; }
+    if (deBanco && !form.bankAccountId) { pushToast?.(t('projects.pickBank', 'Elige de qué cuenta bancaria salió el dinero'), 'danger'); return; }
+    if (aparte && !(Number(form.bankAmount) > 0)) {
+      pushToast?.(t('banks.fx.missingOut', 'Escribe cuánto salió de la cuenta, en {{moneda}}', { moneda: aparte }), 'danger');
+      return;
+    }
     setBusy(true);
     try {
       const auth = await authorizeIfNeeded(requireAuth, project, amount,
@@ -99,6 +127,10 @@ function CostModal({ project, onDone, onClose, pushToast }) {
         description: form.description.trim() || null,
         costDate: form.costDate || null,
         authorizationId: auth.id,
+        paidWith: form.paidWith,
+        cashAccountId: form.paidWith === 'caja' && form.cashAccountId ? Number(form.cashAccountId) : null,
+        bankAccountId: deBanco ? Number(form.bankAccountId) : null,
+        bankAmount: aparte ? Number(form.bankAmount) : null,
       });
       pushToast?.(t('projects.costAdded', 'Gasto registrado'), 'success');
       onDone();
@@ -134,15 +166,47 @@ function CostModal({ project, onDone, onClose, pushToast }) {
               <input className="field-input" value={form.description}
                 onChange={(e) => set('description', e.target.value)} />
             </div>
-            {/* La fecha sola ocupa media fila: un input de tipo date estirado a
-                todo el ancho del diálogo se ve peor que uno a la mitad. */}
-            <div className="field-row" style={{ marginBottom: 0 }}>
+            <div className="field-row">
               <div className="field">
                 <label className="field-label">{t('projects.costDate', 'Fecha')}</label>
                 <DatePicker value={form.costDate} onChange={(iso) => set('costDate', iso)}
                   aria-label={t('projects.costDate', 'Fecha')} />
               </div>
+              <div className="field">
+                <label className="field-label">{t('projects.paidWith', '¿De dónde salió el dinero?')}</label>
+                <Autocomplete value={form.paidWith} onChange={(id) => set('paidWith', String(id))} allowClear={false}
+                  options={[
+                    { id: 'caja', name: t('projects.paidCash', 'De caja') },
+                    { id: 'banco', name: t('projects.paidBank', 'De un banco') },
+                    { id: 'registrado', name: t('projects.paidPosted', 'Ya está en contabilidad') },
+                  ]}
+                  emptyText={t('common.noMatches', 'Sin coincidencias')} aria-label={t('projects.paidWith', '¿De dónde salió el dinero?')} />
+              </div>
             </div>
+            {deBanco && (
+              <div className="field">
+                <label className="field-label">{t('projects.bankAccount', 'Cuenta bancaria')} *</label>
+                <Autocomplete value={form.bankAccountId} onChange={(id) => set('bankAccountId', id == null ? '' : String(id))}
+                  options={cuentas.banks.map((a) => ({ id: a.id, name: a.name }))} placeholder={t('common.select', 'Seleccionar…')}
+                  emptyText={t('projects.noBankAccounts', 'Sin cuentas bancarias')} aria-label={t('projects.bankAccount', 'Cuenta bancaria')} />
+              </div>
+            )}
+            {aparte && <BankAmountField moneda={aparte} monto={form.amount} valor={form.bankAmount} onChange={(v) => set('bankAmount', v)} sale />}
+            {/* Con una sola caja no hay nada que elegir. */}
+            {form.paidWith === 'caja' && cuentas.cash.length > 1 && (
+              <div className="field">
+                <label className="field-label">{t('projects.cashAccount', 'Cuenta de caja')}</label>
+                <Autocomplete value={form.cashAccountId} onChange={(id) => set('cashAccountId', id == null ? '' : String(id))} allowClear={false}
+                  options={cuentas.cash.map((a) => ({ id: a.id, name: `${a.code} · ${a.name}` }))}
+                  emptyText={t('projects.noCashAccounts', 'Sin cuentas de caja')} aria-label={t('projects.cashAccount', 'Cuenta de caja')} />
+              </div>
+            )}
+            <div className="cfg-hint">{cuentas.error
+              || (form.paidWith === 'registrado'
+                ? t('projects.paidPostedHint', 'Solo baja el margen del proyecto: no hace otra partida. Úsalo para sueldos de la planilla.')
+                : form.source === 'labor'
+                  ? t('projects.paidLaborHint', 'Hace su partida en Contabilidad. Si es de tu planilla, elige «Ya está en contabilidad»: el cierre ya la registró.')
+                  : t('projects.paidHint', 'Baja el margen del proyecto y hace su partida en Contabilidad.'))}</div>
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
@@ -350,7 +414,7 @@ export function PaymentModal({ project, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
   const [form, setForm] = useState({
     amount: '', method: 'efectivo', reference: '', paymentDate: '',
-    bankAccountId: '', cashAccountId: '', saleId: '',
+    bankAccountId: '', cashAccountId: '', saleId: '', bankAmount: '',
   });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -371,6 +435,9 @@ export function PaymentModal({ project, onDone, onClose, pushToast }) {
     return () => { vigente = false; };
   }, []);
 
+  // La cuenta elegida, si no está en quetzales: también se dice cuánto entró en su moneda.
+  const aparte = NEEDS_BANK.has(form.method) ? monedaAparte(cuentas.banks, form.bankAccountId) : null;
+
   // Documentos abiertos de este cliente. Aplicar el cobro a uno hace que baje
   // la antigüedad de ese documento; dejarlo "a cuenta" baja el saldo del
   // cliente pero no señala cuál factura se está pagando.
@@ -381,6 +448,10 @@ export function PaymentModal({ project, onDone, onClose, pushToast }) {
     e.preventDefault();
     const amount = parseFloat(form.amount);
     if (!(amount > 0)) { pushToast?.(t('projects.amountRequired', 'Indica un monto mayor a cero'), 'danger'); return; }
+    if (aparte && !(Number(form.bankAmount) > 0)) {
+      pushToast?.(t('banks.fx.missingIn', 'Escribe cuánto entró a la cuenta, en {{moneda}}', { moneda: aparte }), 'danger');
+      return;
+    }
     setBusy(true);
     try {
       // Es un cobro del cliente además de un cobro del proyecto: aparece en CxC
@@ -396,6 +467,7 @@ export function PaymentModal({ project, onDone, onClose, pushToast }) {
         // Solo la cuenta del método elegido: al cambiar de método, la otra se queda en el formulario.
         bankAccountId: NEEDS_BANK.has(form.method) && form.bankAccountId ? Number(form.bankAccountId) : null,
         cashAccountId: CASH_METHODS.has(form.method) && form.cashAccountId ? Number(form.cashAccountId) : null,
+        bankAmount: aparte ? Number(form.bankAmount) : null,
       });
       pushToast?.(t('projects.paymentAdded', 'Cobro registrado'), 'success');
       onDone();
@@ -447,6 +519,7 @@ export function PaymentModal({ project, onDone, onClose, pushToast }) {
                   aria-label={t('projects.bankAccount', 'Cuenta bancaria')} />
               </div>
             )}
+            {aparte && <BankAmountField moneda={aparte} monto={form.amount} valor={form.bankAmount} onChange={(v) => set('bankAmount', v)} />}
             {/* Efectivo y cheque entran a una cuenta de caja. Elegir cuál es lo
                 que resuelve el error 'posting.cash' sin ir a Configuración: la
                 cuenta elegida es contra la que se asienta el débito del cobro. */}
@@ -484,6 +557,9 @@ export function PaymentModal({ project, onDone, onClose, pushToast }) {
                   emptyText={t('projects.noOpenDocs', 'Sin documentos pendientes')}
                   aria-label={t('projects.document', 'Documento')} />
               </div>
+            )}
+            {!form.saleId && (
+              <div className="cfg-hint pay-advance">{t('projects.advanceHint', 'Lo que pague sin deberlo queda como anticipo y se descuenta solo al facturarle a crédito.')}</div>
             )}
             <div className="field-row" style={{ marginBottom: 0 }}>
               <div className="field">
@@ -549,21 +625,21 @@ function CreateClientInline({ onCreated, onCancel, pushToast }) {
 
 function CreateProjectModal({ clients, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState({ name: '', clientId: '' });
+  const [form, setForm] = useState({ name: '', clientId: '', costCenterId: null });
   const [availableClients, setAvailableClients] = useState(clients);
   const [creatingClient, setCreatingClient] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setAvailableClients(clients); }, [clients]);
 
   const submit = async (event) => {
-    event.preventDefault();
+    event?.preventDefault();
     if (!form.name.trim() || !form.clientId) {
       pushToast?.(t('projects.indicaElNombreDelProyectoY', 'Indica el nombre del proyecto y el cliente'), 'danger');
       return;
     }
     setBusy(true);
     try {
-      await createProject({ name: form.name.trim(), clientId: Number(form.clientId), startDate: hoyISO() });
+      await createProject({ name: form.name.trim(), clientId: Number(form.clientId), startDate: hoyISO(), costCenterId: form.costCenterId });
       pushToast?.(t('projects.proyectoCreado', 'Proyecto creado'), 'success');
       onDone();
     } catch (error) { pushToast?.(error.message, 'danger'); }
@@ -577,21 +653,36 @@ function CreateProjectModal({ clients, onDone, onClose, pushToast }) {
     pushToast?.(t('projects.clienteCreadoYSeleccionado', 'Cliente creado y seleccionado'), 'success');
   };
 
+  useTourScreen({
+    conDatos: Boolean(form.name.trim() && form.clientId) && !creatingClient,
+    ponerDatos: () => {
+      setCreatingClient(false);
+      setForm((f) => ({
+        ...f,
+        name: f.name.trim() ? f.name : t('tour.projects.sampleNew', 'Oficina nueva'),
+        clientId: f.clientId || String(availableClients[0]?.id ?? ''),
+      }));
+    },
+    crearProyecto: submit,
+  });
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" style={{ maxWidth: 560 }} onClick={(event) => event.stopPropagation()}>
         <div className="modal-head"><h3>{t('projects.nuevoProyecto', 'Nuevo proyecto')}</h3><Button variant="ghost" iconOnly icon="x" onClick={onClose} /></div>
         <form onSubmit={submit}>
-          <div className="modal-body">
+          <div className="modal-body" data-tour="pro-form">
             <div className="field" style={{ marginBottom: 12 }}><label>{t('projects.nombreDelProyecto', 'Nombre del proyecto *')}</label><input autoFocus value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder={t('projects.ejCocinaCasaPerez', 'Ej. Cocina Casa Pérez')} /></div>
             <div className="field-row" style={{ alignItems: 'flex-end' }}>
               <div className="field" style={{ flex: 1 }}><label>{t('projects.cliente', 'Cliente *')}</label><Autocomplete value={form.clientId} onChange={(id) => setForm((current) => ({ ...current, clientId: id == null ? '' : String(id) }))} options={availableClients.map((client) => ({ id: client.id, name: client.name }))} placeholder={t('projects.buscarCliente', 'Buscar cliente…')} emptyText={t('projects.sinClientes', 'Sin clientes')} aria-label={t('common.client', 'Cliente')} /></div>
               <Button type="button" size="sm" icon="plus" onClick={() => setCreatingClient((current) => !current)}>{creatingClient ? t('common.close', 'Cerrar') : t('projects.crearCliente', 'Crear cliente')}</Button>
             </div>
             {creatingClient && <CreateClientInline onCreated={handleClientCreated} onCancel={() => setCreatingClient(false)} pushToast={pushToast} />}
+            <CostCenterPicker value={form.costCenterId} onChange={(costCenterId) => setForm((current) => ({ ...current, costCenterId }))}
+              hint={t('projects.costCenterHint', 'Lo que se gaste en el proyecto se suma a ese centro.')} />
             <div className="cfg-hint" style={{ marginTop: 10 }}>{t('projects.despuesPodrasAgregarMaterialesYCrear', 'Después podrás agregar materiales y crear una o varias cotizaciones desde este proyecto.')}</div>
           </div>
-          <div className="modal-foot"><Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button><Button variant="accent" type="submit" disabled={busy || creatingClient}>{t('projects.crearProyecto', 'Crear proyecto')}</Button></div>
+          <div className="modal-foot"><Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button><Button variant="accent" type="submit" data-tour="pro-create" disabled={busy || creatingClient}>{t('projects.crearProyecto', 'Crear proyecto')}</Button></div>
         </form>
       </div>
     </div>
@@ -726,10 +817,12 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
   const overrun = !materialsLoading && marginTotal < 0;
 
   const removeCost = async (gasto) => {
+    const deEste = { nombre: gasto.description || (SOURCES[gasto.source] || SOURCES.other).label, monto: Q(gasto.amount) };
     const ok = await confirm({
       title: t('projects.deleteCost', 'Eliminar gasto'),
-      message: t('projects.deleteCostMsg', 'Se elimina «{{nombre}}» por {{monto}}. No se puede deshacer.',
-        { nombre: gasto.description || (SOURCES[gasto.source] || SOURCES.other).label, monto: Q(gasto.amount) }),
+      message: ['caja', 'banco'].includes(gasto.paidWith)
+        ? t('projects.deletePaidCostMsg', 'Se elimina «{{nombre}}» por {{monto}} y se deshace su partida en Contabilidad. No se puede deshacer.', deEste)
+        : t('projects.deleteCostMsg', 'Se elimina «{{nombre}}» por {{monto}}. No se puede deshacer.', deEste),
       confirmLabel: t('common.delete', 'Eliminar'), danger: true, icon: 'trash',
     });
     if (!ok) return;
@@ -766,6 +859,14 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
       if (/sin facturar/i.test(err.message || '')) setCloseBlocked(err.message);
       else pushToast?.(err.message, 'danger');
     }
+  };
+
+  const cambiarCentro = async (costCenterId) => {
+    try {
+      await setProjectCostCenter(project.id, costCenterId);
+      pushToast?.(t('projects.costCenterSaved', 'Centro de costo actualizado'), 'success');
+      onChanged();
+    } catch (err) { pushToast?.(err.message, 'danger'); }
   };
 
   const changeStatus = async (status, note) => {
@@ -807,7 +908,7 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
             </div>
           )}
 
-          <div className="stat-grid" style={{ marginBottom: 16 }}>
+          <div className="stat-grid" data-tour="pro-money" style={{ marginBottom: 16 }}>
             <StatCard icon="receipt" tone="pri"
               label={t('projects.contracted', 'Contratado')} value={Q(project.contracted)} />
             {/* El costo sin facturar va al pie y no en tarjeta propia: es un
@@ -838,6 +939,9 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
               label={t('projects.collected', 'Cobrado')} value={Q(project.collected)}
               foot={`${t('projects.toCollect', 'Por cobrar')}: ${Q(project.pendingToCollect)}`} />
           </div>
+
+          <CostCenterPicker value={project.costCenterId} onChange={cambiarCentro} disabled={['closed', 'cancelled'].includes(project.status)}
+            hint={t('projects.costCenterFromNow', 'Lo que se gaste de aquí en adelante se suma a ese centro. Lo ya registrado no cambia.')} />
 
           {/* Va después de las tarjetas y antes del detalle: resume en un solo
               número lo que las seis de arriba dicen por partes. */}
@@ -928,6 +1032,7 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
 
           {/* Suma lo mismo que la tarjeta «Ejecutado». */}
           <DataTable
+            data-tour="pro-costs"
             title={t('projects.costs', 'Gastos')}
             columns={[
               { key: 'source', header: t('projects.source', 'Origen'), sortable: true, card: 'badge',
@@ -980,6 +1085,7 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
           />
 
           <DataTable
+            data-tour="pro-payments"
             title={t('projects.payments', 'Cobros')}
             columns={[
               { key: 'receiptNumber', header: t('cxc.receipt', 'Recibo'), sortable: true, card: 'title',
@@ -1019,7 +1125,7 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
 
         <div className="drawer-foot">
           <Button onClick={onClose}>{t('common.close', 'Cerrar')}</Button>
-          <Button icon="receipt" onClick={() => setQuoteBuilder(true)}>
+          <Button icon="receipt" data-tour="pro-quote" onClick={() => setQuoteBuilder(true)}>
             {t('projects.nuevaCotizacion', 'Nueva cotización')}
           </Button>
           {/* Sin condición de estado: un proyecto cerrado es justo el que más
@@ -1043,11 +1149,11 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
                 {t('projects.cancel', 'Cancelar proyecto')}
               </Button>
               {canInvoice && (
-                <Button icon="receipt" onClick={() => setInvoiceModal(true)}>
+                <Button icon="receipt" data-tour="pro-invoice" onClick={() => setInvoiceModal(true)}>
                   {t('projects.invoiceShort', 'Facturar')}
                 </Button>
               )}
-              <Button icon="check" variant="accent" onClick={closeProject}>
+              <Button icon="check" variant="accent" data-tour="pro-close" onClick={closeProject}>
                 {t('projects.close', 'Cerrar proyecto')}
               </Button>
             </>
@@ -1156,6 +1262,18 @@ export default function Projects({ pushToast }) {
     if (selected) { try { setSelected(await getProject(selected.id)); } catch { setSelected(null); } }
   };
 
+  useTourScreen({
+    busy: Boolean(showCreate || selected),
+    creando: showCreate,
+    viendo: Boolean(selected),
+    nuevoProyecto: () => setShowCreate(true),
+    cancelarProyecto: () => setShowCreate(false),
+    quitarFiltros: () => { setSearch(''); setStatusFilter(''); },
+    abrirNuevo: () => { if (projects[0]) open(projects[0]); },
+    abrirEnMarcha: () => { const enMarcha = projects.find((p) => p.status === 'open'); if (enMarcha) open(enMarcha); },
+    cerrarProyecto: () => setSelected(null),
+  });
+
   const totals = useMemo(() => projects.reduce((a, p) => ({
     contracted: a.contracted + Number(p.contracted || 0),
     executed:   a.executed   + projectCost(p),
@@ -1198,10 +1316,10 @@ export default function Projects({ pushToast }) {
             {t('projects.subtitle', 'Entidad central: materiales, cotizaciones, compras y rentabilidad por trabajo.')}
           </div>
         </div>
-        <div className="page-head-actions"><Button icon="plus" variant="accent" onClick={() => setShowCreate(true)}>{t('projects.nuevoProyecto', 'Nuevo proyecto')}</Button></div>
+        <div className="page-head-actions"><Button icon="plus" variant="accent" data-tour="pro-new" onClick={() => setShowCreate(true)}>{t('projects.nuevoProyecto', 'Nuevo proyecto')}</Button></div>
       </div>
 
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="pro-figures">
         <StatCard icon="box" tone="pri"
           label={t('projects.openCount', 'Proyectos abiertos')} value={totals.open}
           foot={`${projects.length} ${t('projects.inTotal', 'en total')}`} />
@@ -1234,6 +1352,7 @@ export default function Projects({ pushToast }) {
       </div>
 
       <DataTable
+        data-tour="pro-list"
         cards="tablet"
         columns={columns}
         rows={filtered}

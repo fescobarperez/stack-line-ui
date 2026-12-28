@@ -18,6 +18,7 @@ import PurchaseOrderModal from '../components/PurchaseOrderModal.jsx';
 import SupplierInvoiceDialog from '../components/SupplierInvoiceDialog.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { payloadOrden } from '../lib/ordenCompra.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 import { estadoDe } from '../lib/estados.js';
 
@@ -38,7 +39,7 @@ function mapOrder(o) {
     notes: o.notes || '',
     items: (o.items || []).map((i) => ({
       id: i.id,
-      sku: i.productId != null ? String(i.productId) : '',
+      sku: i.sku || '',
       name: i.productName || '',
       qtyOrdered: Number(i.qtyOrdered || 0),
       qtyReceived: Number(i.qtyReceived || 0),
@@ -82,7 +83,7 @@ function ReceiveModal({ po, onSave, onClose }) {
   const quitarLote = (id, idx) => setLotes(prev => ({ ...prev, [id]: prev[id].filter((_, i) => i !== idx) }));
 
   const handleSubmit = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     const conCantidad = pending.filter(i => qtys[i.id] > 0);
     for (const i of conCantidad) {
       const msg = lotesInvalidos(i, qtys[i.id], lotes[i.id], t);
@@ -97,6 +98,8 @@ function ReceiveModal({ po, onSave, onClose }) {
     onSave(received);
   };
 
+  useTourScreen({ confirmarRecepcion: handleSubmit });
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-md" onClick={e => e.stopPropagation()}>
@@ -108,7 +111,7 @@ function ReceiveModal({ po, onSave, onClose }) {
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
         <form onSubmit={handleSubmit}>
-          <div className="modal-body" style={{ padding: 0 }}>
+          <div className="modal-body" style={{ padding: 0 }} data-tour="pur-quantities">
             <table className="data-table tbl-stack">
               <thead>
                 <tr>
@@ -177,7 +180,7 @@ function ReceiveModal({ po, onSave, onClose }) {
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit">{t('purchases.confirmReceive', 'Confirmar recepción')}
+            <Button icon="check" variant="accent" type="submit" data-tour="pur-confirm">{t('purchases.confirmReceive', 'Confirmar recepción')}
             </Button>
           </div>
         </form>
@@ -209,9 +212,9 @@ function PODetail({ po, onClose, onReceive, onCancel, onInvoice }) {
         {po.status !== 'cancelled' && (
           <div className="po-head-actions">
             {canReceive && (
-              <Button icon="truck" variant="accent" onClick={onReceive}>{t('purchases.receive', 'Recibir')}</Button>
+              <Button icon="truck" variant="accent" onClick={onReceive} data-tour="pur-receive">{t('purchases.receive', 'Recibir')}</Button>
             )}
-            <Button icon="receipt" onClick={onInvoice}>{t('supplierInvoice.save', 'Registrar factura')}</Button>
+            <Button icon="receipt" onClick={onInvoice} data-tour="pur-invoice">{t('supplierInvoice.save', 'Registrar factura')}</Button>
             {canReceive && (
               <Button style={{ color: 'var(--danger)' }} onClick={onCancel}>{t('purchases.cancelPO', 'Cancelar OC')}</Button>
             )}
@@ -320,7 +323,10 @@ export default function Purchases({ pushToast }) {
     [tab, filtered]
   );
 
-  const totalThisMonth = orders.reduce((s, o) => s + (o.status !== 'cancelled' ? o.total : 0), 0);
+  // «Del mes» es por la fecha de la orden, sin las canceladas.
+  const delMes = orders.filter((o) => o.date.startsWith(hoyISO().slice(0, 7)));
+  const vigentesDelMes = delMes.filter((o) => o.status !== 'cancelled');
+  const totalThisMonth = vigentesDelMes.reduce((s, o) => s + o.total, 0);
   const totalPending   = pendingOrders.reduce((s, o) => s + o.total, 0);
 
   // ── Columnas (estándar <DataTable>) ──────────────────────────────────────
@@ -421,6 +427,21 @@ export default function Purchases({ pushToast }) {
 
   const selectedOrder = selected ? orders.find(o => o.id === selected.id) || selected : null;
 
+  // Para el recorrido guiado (tours/purchases.js); la orden y la recepción publican lo suyo desde su diálogo.
+  useTourScreen({
+    busy: showNew || showReceive || facturando || Boolean(selected),
+    creando: showNew,
+    porRecibir: Boolean(selectedOrder) && isPending(selectedOrder),
+    recibiendo: showReceive,
+    nuevaOrden: () => setShowNew(true),
+    cancelarOrden: () => setShowNew(false),
+    quitarFiltros: () => { setTab('lista'); setSearch(''); setStatus('all'); setSupplier('all'); },
+    abrirPendiente: () => setSelected(pendingOrders[0] ?? null),
+    cerrarOrden: () => setSelected(null),
+    recibir: () => setReceive(true),
+    cancelarRecibir: () => setReceive(false),
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -429,24 +450,24 @@ export default function Purchases({ pushToast }) {
           <div className="page-subtitle">{orders.length} {t('purchases.registeredOCs', 'OCs registradas')} · {pendingOrders.length} {t('purchases.pendingReception', 'pendientes de recepción')}</div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => setShowNew(true)}>{t('purchases.newPO', 'Nueva OC')}
+          <Button icon="plus" variant="accent" onClick={() => setShowNew(true)} data-tour="pur-new">{t('purchases.newPO', 'Nueva OC')}
           </Button>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="pur-figures">
         <StatCard
           icon="receipt" tone="pri"
           label={t('purchases.totalOCsMonth', 'Total OCs (mes)')}
-          value={orders.filter(o => o.status !== 'cancelled').length}
-          foot={<>{orders.filter(o => o.status === 'cancelled').length} {t('purchases.cancelledPlural', 'canceladas')}</>}
+          value={vigentesDelMes.length}
+          foot={<>{delMes.length - vigentesDelMes.length} {t('purchases.cancelledPlural', 'canceladas')}</>}
         />
         <StatCard
           icon="cash" tone="ter"
           label={t('purchases.purchasedValueMonth', 'Valor comprado (mes)')}
-          value={`Q ${Math.round(totalThisMonth / 1000)}k`}
-          foot={fmt(totalThisMonth)}
+          value={fmt(totalThisMonth)}
+          foot={t('purchases.withoutCancelled', 'Sin contar las canceladas')}
         />
         <StatCard
           icon="clock" tone="sec"
@@ -499,6 +520,7 @@ export default function Purchases({ pushToast }) {
 
       {tab === 'lista' && (
         <DataTable
+          data-tour="pur-list"
           columns={listaColumns}
           rows={visibleRows}
           rowKey={(oc) => oc.id}

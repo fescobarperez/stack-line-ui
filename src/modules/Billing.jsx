@@ -30,7 +30,8 @@ import { certifyFel, getFelSettings, listFelDocuments } from '../api/fel.js';
 import { listSettings } from '../api/wave2.js';
 import { primeras, todasLasPaginas } from '../api/pages.js';
 import { TRAMO } from '../hooks/useHistorial.js';
-import { sessionCompany } from '../api/auth.js';
+import { razonSocial } from '../lib/encabezado.js';
+import { nombreDelRegimen } from '../lib/regimen.js';
 import { screenEnabled } from '../lib/modules.js';
 import { nombreTipo } from '../lib/saleTicket.js';
 import {
@@ -38,6 +39,7 @@ import {
 } from '../lib/billing.js';
 import { estadoDe } from '../lib/estados.js';
 import { mesEscrito } from '../lib/encabezado.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const filas = (r) => (Array.isArray(r) ? r : r?.content || []);
@@ -96,8 +98,8 @@ function VoidSaleDialog({ row, pushToast, onClose, onVoided }) {
   const titulo = row.nota ? t('billing.void.titleNote', 'Anular nota de crédito') : t('billing.void.title', 'Anular venta');
 
   const anular = async (e) => {
-    e.preventDefault();
-    if (!valido) return;
+    e?.preventDefault();
+    if (!valido || enviando) return;
     setEnviando(true);
     try {
       await voidSale(row.saleId, motivo.trim());
@@ -110,6 +112,12 @@ function VoidSaleDialog({ row, pushToast, onClose, onVoided }) {
       setEnviando(false);
     }
   };
+
+  useTourScreen({
+    conMotivo: valido,
+    escribirMotivo: () => setMotivo(t('tour.billing.sampleReason', 'El cliente desistió de la compra')),
+    confirmarAnular: anular,
+  });
 
   return (
     <div className="modal-overlay" onClick={() => !enviando && onClose()}>
@@ -141,15 +149,17 @@ function VoidSaleDialog({ row, pushToast, onClose, onVoided }) {
               </>
             )}
           </ul>
-          <label className="field-label" htmlFor="void-reason">{t('billing.void.reason', 'Motivo de la anulación')} *</label>
-          <textarea id="void-reason" className="field-input" rows={3} maxLength={300} autoFocus value={motivo}
-            placeholder={t('billing.void.reasonPlaceholder', 'Ej: error en el precio, el cliente desistió…')}
-            onChange={(e) => setMotivo(e.target.value)} />
-          <div className="cfg-hint">{t('billing.void.reasonHint', 'Al menos 5 caracteres. Queda registrado con tu usuario.')}</div>
+          <div data-tour="billing-reason">
+            <label className="field-label" htmlFor="void-reason">{t('billing.void.reason', 'Motivo de la anulación')} *</label>
+            <textarea id="void-reason" className="field-input" rows={3} maxLength={300} autoFocus value={motivo}
+              placeholder={t('billing.void.reasonPlaceholder', 'Ej: error en el precio, el cliente desistió…')}
+              onChange={(e) => setMotivo(e.target.value)} />
+            <div className="cfg-hint">{t('billing.void.reasonHint', 'Al menos 5 caracteres. Queda registrado con tu usuario.')}</div>
+          </div>
         </div>
         <div className="modal-foot">
           <Button type="button" variant="ghost" onClick={onClose} disabled={enviando}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button type="submit" variant="danger" icon="x" disabled={!valido || enviando}>
+          <Button type="submit" data-tour="billing-confirm" variant="danger" icon="x" disabled={!valido || enviando}>
             {enviando ? t('billing.void.voiding', 'Anulando…') : titulo}
           </Button>
         </div>
@@ -166,6 +176,8 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
   const [certificando, setCertificando] = useState(false);
 
   const refrescar = async () => { await onChanged?.(); ticket.reload(); };
+
+  useTourScreen({ anulando: anular, pedirAnular: () => setAnular(true), cerrarAnular: () => setAnular(false) });
 
   const certificar = async () => {
     setCertificando(true);
@@ -240,7 +252,7 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
             </div>
 
             {felEnabled && (
-              <div className="card">
+              <div className="card" data-tour="billing-fel">
                 <div className="card-head"><h3>{t('billing.satInfo', 'FEL · SAT')}</h3><FelFlag row={row} /></div>
                 {fel ? (
                   <div className="card-body kv-grid billing-kv">
@@ -269,12 +281,14 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
             )}
 
             {/* Las mismas acciones del ticket que al terminar la venta en el POS. */}
-            <SaleTicketActions saleId={row.saleId} ticket={ticket.ticket} pushToast={pushToast} variant="inline" />
+            <div data-tour="billing-ticket">
+              <SaleTicketActions saleId={row.saleId} ticket={ticket.ticket} pushToast={pushToast} variant="inline" />
+            </div>
             {row.credit && !row.nota && !row.deliveredAt && !row.cancelled && (
               <Button icon="check" onClick={entregar}>{t('billing.deliver', 'Registrar entrega del original')}</Button>
             )}
             {!row.cancelled && (
-              <Button icon="x" variant="danger" onClick={() => setAnular(true)}>
+              <Button icon="x" variant="danger" data-tour="billing-void" onClick={() => setAnular(true)}>
                 {row.nota ? t('billing.void.titleNote', 'Anular nota de crédito') : t('billing.void.title', 'Anular venta')}
               </Button>
             )}
@@ -289,13 +303,15 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
   );
 }
 
+const SIN_FILTROS = { search: '', estado: 'all', fel: 'all', pago: 'all', sucursal: '' };
+
 function BillingModule({ pushToast }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const felEnabled = screenEnabled('fel');
   const datos = useBillingData(felEnabled);
   const [tab, setTab] = useState('ventas');
-  const [filtros, setFiltros] = useState({ search: '', estado: 'all', fel: 'all', pago: 'all', sucursal: '' });
+  const [filtros, setFiltros] = useState(SIN_FILTROS);
   const [seleccion, setSeleccion] = useState(null);   // saleId del detalle abierto
   const [mes, setMes] = useState(null);
 
@@ -310,6 +326,17 @@ function BillingModule({ pushToast }) {
   // La fila del detalle sale de los datos: se actualiza sola al anular o certificar.
   const abierta = ventas.find((r) => r.saleId === seleccion) || null;
   const set = (k, v) => setFiltros((f) => ({ ...f, [k]: v }));
+
+  // Para el recorrido guiado (tours/billing.js); el detalle y su anulación publican lo suyo.
+  useTourScreen({
+    busy: seleccion != null,
+    conFel: felEnabled,
+    conDetalle: abierta != null,
+    mostrarVentas: () => { if (!visibles.length) setFiltros(SIN_FILTROS); },
+    abrirVenta: () => setSeleccion((visibles[0] ?? ventas[0])?.saleId ?? null),
+    cerrarVenta: () => setSeleccion(null),
+    verLibro: () => { setSeleccion(null); setTab('libro'); },
+  });
 
   const columns = [
     { key: 'id', header: t('billing.headers.invoice', 'Documento'), sortable: true, mono: true, card: 'title',
@@ -389,7 +416,7 @@ function BillingModule({ pushToast }) {
         </div>
       </div>
 
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="billing-figures">
         <StatCard icon="cash" label={t('billing.kpis.invoiced', 'Facturado')} value={Q(kpi.facturado)}
           foot={<>{t('common.iva', 'IVA')} {Q(kpi.iva)}</>} />
         <StatCard icon="receipt" label={t('billing.kpis.sales', 'Ventas vigentes')} value={kpi.vigentes}
@@ -417,7 +444,7 @@ function BillingModule({ pushToast }) {
 
       {tab === 'ventas' && (
         <>
-          <div className="filterbar">
+          <div className="filterbar" data-tour="billing-filters">
             <div className="filterbar-search">
               <Icon name="search" size={12} />
               <input className="input" placeholder={t('billing.searchPlaceholder', 'Documento, cliente, NIT o UUID…')}
@@ -447,6 +474,7 @@ function BillingModule({ pushToast }) {
           </div>
 
           <DataTable
+            data-tour="billing-sales"
             cards="tablet"
             columns={columns}
             rows={visibles}
@@ -493,7 +521,7 @@ function BillingModule({ pushToast }) {
 
       {tab === 'libro' && felEnabled && (
         <>
-          <div className="filterbar">
+          <div className="filterbar" data-tour="billing-book">
             <Autocomplete value={mesLibro || ''} onChange={(id) => setMes(id || null)}
               options={meses.map((m) => ({ id: m, name: m }))} allowClear={false}
               placeholder={t('billing.book.month', 'Mes')} emptyText={t('billing.book.noMonths', 'Sin DTE')}
@@ -579,9 +607,9 @@ function BillingModule({ pushToast }) {
               <div className="fel-kv cols">
                 {[
                   ['NIT', ajustes['company.nit']],
-                  [t('billing.certifier.name', 'Empresa'), sessionCompany()?.name],
+                  [t('billing.certifier.name', 'Empresa'), razonSocial(ajustes)],
                   [t('billing.certifier.address', 'Dirección fiscal'), ajustes['company.address']],
-                  [t('billing.certifier.regime', 'Régimen fiscal'), ajustes['tax.regime']],
+                  [t('billing.certifier.regime', 'Régimen fiscal'), nombreDelRegimen(ajustes['tax.regime'])],
                   [t('billing.certifier.category', 'Categoría SAT'), ajustes['fel.sat_category']],
                   [t('billing.certifier.establishment', 'Establecimiento'), ajustes['fel.establishment']],
                 ].map(([k, v]) => (

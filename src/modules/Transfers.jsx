@@ -11,6 +11,7 @@ import { useProducts } from '../hooks/useCatalog.js';
 import { createTransfer, dispatchTransfer, receiveTransfer } from '../api/transfers.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 // Backend Transfer.Response → forma de la UI. Si ya es shape de UI (fallback mock), lo deja igual.
@@ -59,10 +60,25 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
   const valid = fromBranch && toBranch && fromBranch !== toBranch && items.some(i => i.sku && parseInt(i.qty) > 0);
 
   const handleSubmit = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     if (!valid) return;
     onSave({ fromBranch, toBranch, transporter, items: items.filter(i => i.sku) });
   };
+
+  useTourScreen({
+    conSucursales: Boolean(fromBranch && toBranch && fromBranch !== toBranch),
+    conProductos: items.some((i) => i.sku && parseInt(i.qty) > 0),
+    ponerSucursales: () => {
+      const [una, otra] = branches.filter((b) => b.status === 'active');
+      if (otra) { setFrom(una.name); setTo(otra.name); }
+    },
+    ponerProducto: () => {
+      if (!products[0]) return;
+      selectProduct(items.length - 1, products[0]);
+      setItem(items.length - 1, 'qty', 6);
+    },
+    crearTraslado: handleSubmit,
+  });
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -73,7 +89,7 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'end', marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'end', marginBottom: 16 }} data-tour="tra-branches">
               <div className="field">
                 <label className="field-label">{t('transfers.sucursalOrigen', 'Sucursal origen *')}</label>
                 <Autocomplete value={fromBranch} onChange={(id) => setFrom(id == null ? '' : String(id))}
@@ -102,7 +118,7 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
 
             <div style={{ fontWeight: 500, fontSize: 12, marginBottom: 8 }}>{t('transfers.productosATransferir', 'Productos a transferir')}</div>
 
-            <div style={{ position: 'relative', marginBottom: 12 }}>
+            <div style={{ position: 'relative', marginBottom: 12 }} data-tour="tra-search">
               <div className="search-wrap">
                 <Icon name="search" className="icon" size={13} />
                 <input className="search-input" placeholder={t('transfers.searchProduct', 'Buscar producto para agregar…')} value={search} onChange={e => setSearch(e.target.value)} />
@@ -121,7 +137,7 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
               )}
             </div>
 
-            <table className="data-table tbl-stack" style={{ marginBottom: 8 }}>
+            <table className="data-table tbl-stack" style={{ marginBottom: 8 }} data-tour="tra-items">
               <thead>
                 <tr>
                   <th>{t('common.product', 'Producto')}</th>
@@ -163,7 +179,7 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit" disabled={!valid}>{t('inventory.transfer.create', 'Crear transferencia')}
+            <Button icon="check" variant="accent" type="submit" disabled={!valid} data-tour="tra-create">{t('inventory.transfer.create', 'Crear transferencia')}
             </Button>
           </div>
         </form>
@@ -343,6 +359,17 @@ export default function Transfers({ pushToast }) {
 
   const selectedTransfer = selected ? transfers.find(t => t.id === selected.id) : null;
 
+  // Para el recorrido guiado (tours/transfers.js); la nueva publica lo suyo desde su diálogo.
+  useTourScreen({
+    busy: showNew || Boolean(selected),
+    creando: showNew,
+    nuevoTraslado: () => setShowNew(true),
+    cancelarTraslado: () => setShowNew(false),
+    quitarFiltros: () => { setSelected(null); setStatus('all'); setBranch('all'); setSearch(''); },
+    despachar: () => { if (drafts[0]) handleDispatch(drafts[0]); },
+    recibir: () => { if (inTransit[0]) handleReceive(inTransit[0]); },
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -351,13 +378,13 @@ export default function Transfers({ pushToast }) {
           <div className="page-subtitle">{transfers.length} {t('transfers.transferencias', 'transferencias ·')} {inTransit.length} {t('transfers.enTransito2', 'en tránsito')}</div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => setShowNew(true)}>{t('transfers.newTransfer', 'Nueva transferencia')}
+          <Button icon="plus" variant="accent" onClick={() => setShowNew(true)} data-tour="tra-new">{t('transfers.newTransfer', 'Nueva transferencia')}
           </Button>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="tra-figures">
         <StatCard
           icon="transfer" tone="pri"
           label={t('transfers.totalTransferencias', 'Total transferencias')}
@@ -408,7 +435,7 @@ export default function Transfers({ pushToast }) {
         <span className="muted" style={{ fontSize: 12 }}>{t('common.results', '{{count}} resultados', { count: filtered.length })}</span>
       </div>
 
-      <div className="table-wrap">
+      <div className="table-wrap" data-tour="tra-list">
         <table className="data-table tbl-stack">
           <thead>
             <tr>
@@ -436,11 +463,11 @@ export default function Transfers({ pushToast }) {
                 <td><StatusBadge tone={STATUS_CLASS[tr.status]}>{STATUS_LABEL[tr.status]}</StatusBadge></td>
                 <td className="stack-actions">
                   {tr.status === 'draft' && (
-                    <Button size="sm" icon="truck" onClick={e => { e.stopPropagation(); setSelected(tr); handleDispatch(tr); }}>{t('transfers.despachar', 'Despachar')}
+                    <Button size="sm" icon="truck" data-tour="tra-dispatch" onClick={e => { e.stopPropagation(); setSelected(tr); handleDispatch(tr); }}>{t('transfers.despachar', 'Despachar')}
                     </Button>
                   )}
                   {tr.status === 'in_transit' && (
-                    <Button size="sm" icon="check" variant="accent" onClick={e => { e.stopPropagation(); setSelected(tr); handleReceive(tr); }}>{t('transfers.recibir', 'Recibir')}
+                    <Button size="sm" icon="check" variant="accent" data-tour="tra-receive" onClick={e => { e.stopPropagation(); setSelected(tr); handleReceive(tr); }}>{t('transfers.recibir', 'Recibir')}
                     </Button>
                   )}
                 </td>

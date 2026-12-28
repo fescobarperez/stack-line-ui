@@ -18,6 +18,8 @@ function mapEmployee(e) {
     nit: e.nit || '',
     banco: e.bankName || '',
     cuenta: e.bankAccount || '',
+    branchId: e.branchId ?? null,
+    userId: e.userId ?? null,
   };
 }
 

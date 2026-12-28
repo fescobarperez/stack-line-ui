@@ -29,6 +29,8 @@ export function listJournalEntries({ page = 0, size = 50 } = {}) {
 }
 export const getJournalEntry = (id) => api.get(`/api/journal-entries/${id}`);
 export const createJournalEntry = (data) => api.post('/api/journal-entries', data);
+// Solo las hechas a mano: registra la contraria con fecha de hoy y deja anulada la original.
+export const reverseJournalEntry = (id, reason) => api.post(`/api/journal-entries/${id}/reverse`, { reason });
 
 // Reportes derivados (balance de comprobación + estados financieros)
 const withPeriod = (base, periodId) => (periodId ? `${base}?periodId=${periodId}` : base);

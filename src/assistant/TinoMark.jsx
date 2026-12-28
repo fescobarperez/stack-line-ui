@@ -45,7 +45,7 @@ function Ojo({ state, size, animado }) {
       return (
         <path
           className={a('tino-hop')}
-          d="M10.9 11.9q2.1-2.8 4.2 0"
+          d="M10.9 10.1q2.1 2.8 4.2 0"
           fill="none"
           stroke="var(--agent-accent)"
           strokeWidth={size <= 24 ? 1.8 : 1.6}

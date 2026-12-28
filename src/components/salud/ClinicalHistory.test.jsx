@@ -111,4 +111,16 @@ describe('ClinicalHistory', () => {
     montar();
     expect(await screen.findByText(/se abre desde la cita en la agenda/)).toBeInTheDocument();
   });
+
+  it('el control enseña todo lo que ha contado el paciente, no solo lo último', async () => {
+    const [caso] = HISTORIA.cases;
+    getClinicalHistory.mockResolvedValue({ cases: [{ ...caso, followUps: [{ ...caso.followUps[0], feeling: 'mejor', answers: [
+      { source: 'recepcion', feeling: 'peor', note: 'No aguanta la luz', at: '2026-10-28T15:00:00Z' },
+      { source: 'tino', feeling: 'mejor', at: '2026-10-29T15:00:00Z' },
+    ] }] }] });
+    montar();
+    expect(await screen.findByText('No aguanta la luz')).toBeInTheDocument();
+    expect(screen.getByText('Paciente: Mejor')).toBeInTheDocument();
+    expect(screen.getByText(/29\/10\/2026 09:00 · Contestó por WhatsApp/)).toBeInTheDocument();
+  });
 });

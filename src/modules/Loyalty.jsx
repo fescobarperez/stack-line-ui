@@ -17,6 +17,7 @@ import { hoyISO, mesActual } from '../lib/fechas.js';
 import { colorDeNivel, nivelDe, siguienteNivel, tiposDeMovimiento, valorDePuntos } from '../lib/loyalty.js';
 import { addLoyaltyMovement, loyaltyMovements } from '../api/wave3.js';
 import { filtroBusqueda } from '../lib/encabezado.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const entero = (n) => Number(n || 0).toLocaleString('es-GT');
@@ -107,6 +108,22 @@ export default function Loyalty({ pushToast }) {
   ];
 
   const miembroAbierto = miembros.find((m) => m.id === abierto) ?? null;
+  const ajustarAbierto = () => { setAbierto(null); setAjustando(miembroAbierto); };
+
+  useTourScreen({
+    busy: Boolean(miembroAbierto || ajustando || inscribiendo),
+    inscribiendo,
+    viendoMiembro: Boolean(miembroAbierto),
+    ajustando: Boolean(ajustando),
+    verPestana: setTab,
+    nuevoMiembro: () => setInscribiendo(true),
+    cerrarInscripcion: () => setInscribiendo(false),
+    abrirMiembro: () => setAbierto(visibles[0]?.id ?? null),
+    cerrarMiembro: () => setAbierto(null),
+    ajustarMiembro: ajustarAbierto,
+    cerrarAjuste: () => setAjustando(null),
+  });
+
   const pestanas = [
     ['resumen', t('loyalty.resumen', 'Resumen')], ['miembros', t('loyalty.tabs.members', 'Miembros')],
     ['movimientos', t('loyalty.movimientos', 'Movimientos')], ['config', t('loyalty.configuracion', 'Configuración')],
@@ -130,7 +147,7 @@ export default function Loyalty({ pushToast }) {
           <ExportMenu disabled={!programa} nombre={`fidelizacion-${deMovimientos ? 'movimientos' : 'miembros'}-${hoyISO()}`}
             titulo={`${t('loyalty.title', 'Programa de Fidelización')} · ${deMovimientos ? t('loyalty.movimientos', 'Movimientos') : t('loyalty.tabs.members', 'Miembros')}`}
             filtros={filtros} nota={faltan || ''} bloques={bloques} pushToast={pushToast} />
-          <Button icon="plus" variant="accent" onClick={() => setInscribiendo(true)}>{t('loyalty.newMember', 'Nuevo miembro')}</Button>
+          <Button icon="plus" variant="accent" onClick={() => setInscribiendo(true)} data-tour="loy-new">{t('loyalty.newMember', 'Nuevo miembro')}</Button>
         </div>
       </div>
 
@@ -150,7 +167,7 @@ export default function Loyalty({ pushToast }) {
 
       {tab === 'resumen' && (
         <>
-          <div className="stat-grid">
+          <div className="stat-grid" data-tour="loy-figures">
             <StatCard icon="users" tone="pri" label={t('loyalty.totalMiembros', 'Total miembros')} value={entero(miembros.length)}
               foot={<>{activosDelMes} {t('loyalty.activosEsteMes', 'activos este mes')}</>} />
             <StatCard icon="tag" tone="ter" label={t('loyalty.puntosVigentes', 'Puntos vigentes')} value={entero(vigentes)}
@@ -197,7 +214,7 @@ export default function Loyalty({ pushToast }) {
             <Filtro valor={nivelFiltro} onChange={setNivelFiltro}
               opciones={[['todos', t('common.all', 'Todos')], ...(programa?.tiers ?? []).map((n) => [n.code, n.name])]} />
           </div>
-          <DataTable rowKey={(m) => m.id} columns={columnasMiembro} rows={visibles} pageSize={15}
+          <DataTable data-tour="loy-members" rowKey={(m) => m.id} columns={columnasMiembro} rows={visibles} pageSize={15}
             loading={loading && miembros.length === 0} onRefresh={reload} onRowClick={(m) => setAbierto(m.id)}
             empty={miembros.length === 0 ? t('loyalty.noMembers', 'Aún no hay miembros. Inscribe a un cliente con «Nuevo miembro» o al venderle en el POS.') : t('common.noResults', 'Sin resultados')}
             emptyIcon="users"
@@ -211,7 +228,7 @@ export default function Loyalty({ pushToast }) {
             <Filtro valor={tipoFiltro} onChange={setTipoFiltro}
               opciones={[['todos', t('common.all', 'Todos')], ...Object.entries(TIPOS).map(([id, x]) => [id, x.label])]} />
           </div>
-          <DataTable rowKey={(m) => m.id} columns={columnasMovimiento} rows={movsVisibles} pageSize={20}
+          <DataTable data-tour="loy-moves" rowKey={(m) => m.id} columns={columnasMovimiento} rows={movsVisibles} pageSize={20}
             loading={loading && movimientos.length === 0} onRefresh={reload}
             empty={t('loyalty.sinMovimientosRegistrados', 'Sin movimientos registrados.')} emptyIcon="tag" />
           {movimientos.length < totalMovimientos && (
@@ -227,7 +244,7 @@ export default function Loyalty({ pushToast }) {
 
       {miembroAbierto && (
         <Miembro m={miembroAbierto} programa={programa} tipoDe={tipoDe} nivel={etiquetaNivel(miembroAbierto)}
-          onAjustar={() => { setAbierto(null); setAjustando(miembroAbierto); }} onClose={() => setAbierto(null)} />
+          onAjustar={ajustarAbierto} onClose={() => setAbierto(null)} />
       )}
       {ajustando && (
         <Ajuste m={ajustando} pushToast={pushToast} onClose={() => setAjustando(null)} onDone={() => { setAjustando(null); reload(); }} />
@@ -277,7 +294,7 @@ function Miembro({ m, programa, nivel, tipoDe, onAjustar, onClose }) {
 
   return (
     <div className="drawer-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="drawer">
+      <div className="drawer" data-tour="loy-card">
         <div className="drawer-head">
           <div>
             <div className="drawer-title">{m.name}</div>
@@ -317,7 +334,7 @@ function Miembro({ m, programa, nivel, tipoDe, onAjustar, onClose }) {
           {movs?.map((x) => <Movimiento key={x.id} m={x} tipo={tipoDe(x)} />)}
         </div>
         <div className="drawer-foot">
-          <Button onClick={onAjustar}>{t('loyalty.ajustarPuntosManualmente', 'Ajustar puntos manualmente')}</Button>
+          <Button onClick={onAjustar} data-tour="loy-adjust">{t('loyalty.ajustarPuntosManualmente', 'Ajustar puntos manualmente')}</Button>
         </div>
       </div>
     </div>
@@ -333,7 +350,7 @@ function Ajuste({ m, onDone, onClose, pushToast }) {
   const n = parseInt(puntos, 10) || 0;
 
   const aplicar = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     if (!n) return;
     setGuardando(true);
     try {
@@ -346,6 +363,12 @@ function Ajuste({ m, onDone, onClose, pushToast }) {
     }
   };
 
+  useTourScreen({
+    conPuntos: n !== 0 && m.pointsBalance + n >= 0,
+    ponerPuntos: () => { setPuntos('50'); setMotivo(t('tour.loyalty.sampleReason', 'Regalo de aniversario')); },
+    aplicarAjuste: aplicar,
+  });
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <form className="modal" style={{ width: 420 }} onClick={(e) => e.stopPropagation()} onSubmit={aplicar}>
@@ -355,12 +378,12 @@ function Ajuste({ m, onDone, onClose, pushToast }) {
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="body-medium"><strong>{m.name}</strong> · {t('loyalty.saldoActual', 'Saldo actual:')} <span className="mono">{entero(m.pointsBalance)}</span></div>
-          <div className="field">
+          <div className="field" data-tour="loy-points">
             <label className="field-label" htmlFor="aj-puntos">{t('loyalty.puntosPositivoAgregarNegativoDescontar', 'Puntos (positivo = agregar, negativo = descontar)')}</label>
             <input id="aj-puntos" className="field-input mono" type="number" step="1" autoFocus required value={puntos} onChange={(e) => setPuntos(e.target.value)}
               placeholder={t('loyalty.ej50O20', 'Ej. +50 o -20')} />
           </div>
-          <div className="field">
+          <div className="field" data-tour="loy-reason">
             <label className="field-label" htmlFor="aj-motivo">{t('loyalty.motivoDelAjuste', 'Motivo del ajuste')}</label>
             <input id="aj-motivo" className="field-input" maxLength={60} value={motivo} onChange={(e) => setMotivo(e.target.value)}
               placeholder={t('loyalty.ejCompensacionPorErrorEnCaja', 'Ej. Compensación por error en caja')} />
@@ -374,7 +397,7 @@ function Ajuste({ m, onDone, onClose, pushToast }) {
         </div>
         <div className="modal-foot">
           <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" type="submit" disabled={guardando || !n || m.pointsBalance + n < 0}>{t('loyalty.applyAdjustment', 'Aplicar ajuste')}</Button>
+          <Button icon="check" variant="accent" type="submit" disabled={guardando || !n || m.pointsBalance + n < 0} data-tour="loy-apply">{t('loyalty.applyAdjustment', 'Aplicar ajuste')}</Button>
         </div>
       </form>
     </div>

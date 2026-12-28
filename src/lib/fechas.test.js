@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { diasDesde, fechaHoraISO, fechaISO, mesActual, rangoDelMes, ultimosMeses } from './fechas.js';
+import { diasDesde, diasVencida, fechaHoraISO, fechaISO, mesActual, rangoDelMes, ultimosMeses } from './fechas.js';
 
 describe('fechas locales', () => {
   // Las 20:05 de aquí: en Guatemala ya es el día siguiente en UTC.
@@ -33,6 +33,11 @@ describe('meses', () => {
     // El último día de un año bisiesto.
     vi.setSystemTime(new Date(2028, 11, 31, 0, 1));
     expect(diasDesde('2028-01-01')).toBe(366);
+  });
+
+  it('una fecha se vence al día siguiente, no la noche del mismo día', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 27, 23, 59) });
+    expect(['2026-12-27', '2026-12-26', '2027-01-26', null].map(diasVencida)).toEqual([0, 1, -30, 0]);
   });
 
   it('el rango llega al último día del mes', () => {

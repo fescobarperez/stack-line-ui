@@ -40,6 +40,7 @@ export default function SideMenu({
   title = null,         // encabezado de sección (se oculta en el riel)
   storageKey = null,    // recuerda contraído/expandido por pantalla
   className = '',
+  ...resto              // p. ej. data-tour
 }) {
   const { t } = useTranslation();
   const layout = useLayout();
@@ -59,6 +60,7 @@ export default function SideMenu({
       className={['side-menu', className].filter(Boolean).join(' ')}
       data-collapsed={contraido ? 'true' : 'false'}
       aria-label={title || undefined}
+      {...resto}
     >
       <div className="side-menu-head">
         {title && <span className="side-menu-title">{title}</span>}

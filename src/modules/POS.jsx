@@ -27,6 +27,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import { useLayout, useMediaQuery } from '../hooks/useLayout.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import {
   MAX_PAYMENTS, PAYMENT_METHODS, agregarPago, efectivoDelPos, efectivoDelTicket, frenosDePago, frenosDelPos, nuevoPago,
   pagoDeVenta, quitarPago,
@@ -40,7 +41,7 @@ function POSModule({ pushToast }) {
   const { t } = useTranslation();
   // Solo vendibles: la materia prima se consume en proyectos y los servicios
   // (mano de obra) no se cobran por caja.
-  const { items: products, reload: reloadProducts } = useProducts({ itemType: 'sellable' });
+  const { items: products, loading: cargandoProductos, reload: reloadProducts } = useProducts({ itemType: 'sellable' });
   const rawCats = useCategories();
   const CATEGORIES = useMemoPOS(() => [{ id: 'todos', name: t('common.all', 'Todos'), icon: '' }, ...rawCats], [rawCats]);
   const { items: registers } = useCashRegisters();
@@ -358,6 +359,31 @@ function POSModule({ pushToast }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // Lo que usa el recorrido guiado (tours/pos.js): qué está pasando en la
+  // venta y cómo hacer cada paso por la persona.
+  useTourScreen({
+    busy: cart.length > 0 || showCharge || showClient || showReceipt != null,
+    sinDatos: !cargandoProductos && products.length === 0,
+    conCategorias: rawCats.length > 0,
+    teclado: !touchMode,
+    lineas: cart.length,
+    cobrando: showCharge,
+    pagado: showCharge && frenosDelPos(pagos, total, cashGiven).length === 0,
+    vendido: showReceipt != null,
+    ver: setTouchView,
+    mostrarProductos: () => { if (!filtered.length) { setQuery(''); setCat('todos'); } },
+    // Uno con precio: sin él no habría nada que cobrar.
+    agregar: () => {
+      const p = [...filtered, ...products].find((x) => x.price > 0) ?? filtered[0];
+      if (p) addToCart(p);
+    },
+    cobrar: abrirCobro,
+    cerrarCobro: () => setShowCharge(false),
+    // Un billete mayor al total, para que se vea el cambio.
+    pagar: () => { setPagos([nuevoPago()]); setCashGiven((Math.floor(total / 100) * 100 + 100).toFixed(2)); },
+    confirmar: handleCharge,
+  });
+
   // Lo recibido en efectivo y el cambio: todo el total, o la parte en
   // efectivo si se dividió (ahí es opcional: vacío = el monto exacto).
   const recibidoUI = touchMode ? (
@@ -414,7 +440,7 @@ function POSModule({ pushToast }) {
         style={unaVista && touchView !== 'products' ? { display: 'none' } : {}}
       >
         <div className="pos-search-bar">
-          <div className="pos-search-field">
+          <div className="pos-search-field" data-tour="pos-search">
             <Icon name="search" size={20} className="icon" />
             <input
               ref={searchRef}
@@ -437,7 +463,7 @@ function POSModule({ pushToast }) {
           )}
         </div>
 
-        <div className="pos-cats">
+        <div className="pos-cats" data-tour="pos-categories">
           {CATEGORIES.map(c => (
             <button key={c.id} className={`pos-cat ${cat === c.id ? 'active' : ''}`} onClick={() => setCat(c.id)}>
               <CategoryIcon value={c.icon} color={c.color} size={24} />
@@ -447,12 +473,12 @@ function POSModule({ pushToast }) {
         </div>
 
         {filtered.length === 0 ? (
-          <div className="pos-noresults">
+          <div className="pos-noresults" data-tour="pos-products">
             <Icon name="search_off" size={32} />
             <div>{t('pos.noResults', 'Ningún producto coincide')}</div>
           </div>
         ) : (
-          <div className={touchMode ? 'pos-touch-grid' : 'pos-grid'}>
+          <div className={touchMode ? 'pos-touch-grid' : 'pos-grid'} data-tour="pos-products">
             {filtered.slice(0, 120).map(p => {
               const enCarrito = cart.find((i) => i.sku === p.sku)?.qty;
               const bajo = p.tracksStock !== false && p.stock < p.min;
@@ -503,7 +529,7 @@ function POSModule({ pushToast }) {
         )}
 
         {/* Cliente */}
-        <button type="button" className="pos-client" onClick={() => setShowClient(true)}>
+        <button type="button" className="pos-client" data-tour="pos-client" onClick={() => setShowClient(true)}>
           <span className="pos-client-av" aria-hidden="true"><Icon name="user" size={18} /></span>
           <span className="pos-client-txt">
             <span className="nm">{client.name}</span>
@@ -527,7 +553,7 @@ function POSModule({ pushToast }) {
               const effPrice  = i.promoPrice ?? i.price;
               const lineTotal = effPrice * i.qty;
               return (
-                <div key={i.sku} className={`pos-line${hasPromo ? ' promo' : ''}`}>
+                <div key={i.sku} className={`pos-line${hasPromo ? ' promo' : ''}`} data-tour="pos-line">
                   <div className="pos-line-name" title={i.name}>{i.name}</div>
                   <div className="pos-line-meta">
                     {hasPromo ? (
@@ -555,7 +581,7 @@ function POSModule({ pushToast }) {
             <div key={idx} className="row promo"><span>{ap.label}</span><span className="v">−{Q(ap.discount)}</span></div>
           ))}
           {showDiscount || descManual > 0 ? (
-            <div className="row pos-discount">
+            <div className="row pos-discount" data-tour="pos-discount">
               <span className="pos-discount-ctl">
                 {t('pos.discount', 'Descuento')}
                 <span className="slide-seg sm" role="radiogroup" aria-label={t('pos.discountType', 'Tipo de descuento')}>
@@ -575,7 +601,7 @@ function POSModule({ pushToast }) {
             </div>
           ) : (
             cart.length > 0 && (
-              <button type="button" className="pos-link pos-add-discount" onClick={() => setShowDiscount(true)}>
+              <button type="button" className="pos-link pos-add-discount" data-tour="pos-discount" onClick={() => setShowDiscount(true)}>
                 <Icon name="plus" size={16} /> {t('pos.addDiscount', 'Agregar descuento')}
               </button>
             )
@@ -611,6 +637,7 @@ function POSModule({ pushToast }) {
 
         <button
           className={`pos-charge${touchMode ? ' pos-touch-charge' : ''}${cart.length && !openRegister ? ' needs-register' : ''}`}
+          data-tour="pos-charge"
           disabled={!cart.length}
           onClick={abrirCobro}
         >
@@ -656,7 +683,7 @@ function POSModule({ pushToast }) {
               <h3>{t('pos.paymentTitle', { amount: Q(total) })}</h3>
               <button className="icon-btn" onClick={() => setShowCharge(false)}><Icon name="x" /></button>
             </div>
-            <div className="modal-body">
+            <div className="modal-body" data-tour="pos-payment">
               <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6, fontFamily: 'var(--font-mono)' }}>
                 {dividido ? t('pos.split.title', 'Formas de pago') : t('pos.paymentMethod', 'Método de pago')}
               </div>
@@ -737,7 +764,7 @@ function POSModule({ pushToast }) {
             </div>
             <div className="modal-foot pay-foot">
               <Button onClick={() => setShowCharge(false)}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" size="lg" style={touchMode ? { fontSize: 16, padding: '14px 24px' } : {}} onClick={handleCharge}>{t('pos.confirmCharge', { amount: Q(total) })}
+              <Button icon="check" variant="accent" size="lg" data-tour="pos-confirm" style={touchMode ? { fontSize: 16, padding: '14px 24px' } : {}} onClick={handleCharge}>{t('pos.confirmCharge', { amount: Q(total) })}
               </Button>
             </div>
           </div>

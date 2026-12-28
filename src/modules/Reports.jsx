@@ -21,6 +21,7 @@ import { estadoDe } from '../lib/estados.js';
 import { ultimosDias } from '../lib/encabezado.js';
 import { porMes } from '../lib/indicadores.js';
 import { nombreMes } from '../i18n/meses.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const Qs = Q;
@@ -49,6 +50,14 @@ function ReportsModule({ pushToast }) {
   // La rentabilidad de proyectos la carga su propio panel con sus filtros; nos
   // avisa de lo que trae para poder exportarlo desde aqui.
   const [rentabProyectos, setRentabProyectos] = useStateRpt(null);
+
+  // Para el recorrido guiado (tours/reports.js). Aquí no se captura nada: nunca hay trabajo a medias.
+  useTourScreen({
+    busy: false,
+    sinDatos: !loading && !error && rpt.totalTickets === 0,
+    conCompras: purchaseOrders.length > 0,
+    verReporte: setSection,
+  });
 
   const totalPurchases = purchaseOrders.filter((p) => p.status !== 'cancelled').reduce((s, p) => s + Number(p.total || 0), 0);
 
@@ -169,16 +178,16 @@ function ReportsModule({ pushToast }) {
           </div>
         </div>
         <div className="page-head-actions">
-          <div className="filterbar" style={{ margin: 0, padding: '4px 6px' }}>
+          <div className="filterbar" data-tour="rep-range" style={{ margin: 0, padding: '4px 6px' }}>
             {['Hoy', '7d', '14d', '30d', '90d', 'MTD', 'YTD'].map((r) => (
               <button key={r} className={`chip ${range === r.toLowerCase() ? 'active' : ''}`} onClick={() => setRange(r.toLowerCase())}>{r === 'Hoy' ? t('common.today', 'Hoy') : r}</button>
             ))}
           </div>
-          <ExportMenu {...exportacion} />
+          <ExportMenu data-tour="rep-export" {...exportacion} />
         </div>
       </div>
 
-      <div className="tabs">
+      <div className="tabs" data-tour="rep-tabs">
         <div className={`tab ${section === 'ventas' ? 'active' : ''}`} onClick={() => setSection('ventas')}>{t('reports.tabs.salesReports', 'Reportes de ventas')}</div>
         <div className={`tab ${section === 'compras' ? 'active' : ''}`} onClick={() => setSection('compras')}>{t('reports.reportesDeCompras', 'Reportes de compras')}</div>
         <div className={`tab ${section === 'rentabilidad' ? 'active' : ''}`} onClick={() => setSection('rentabilidad')}>{t('reports.rentabilidadMargenes', 'Rentabilidad & márgenes')}</div>
@@ -189,7 +198,7 @@ function ReportsModule({ pushToast }) {
 
       {section === 'ventas' && (
         <>
-          <div className="stat-grid">
+          <div className="stat-grid" data-tour="rep-sales">
             <StatCard
               icon="cash" tone="pri"
               label={t('reports.ventasTotales', 'Ventas totales')}
@@ -212,7 +221,7 @@ function ReportsModule({ pushToast }) {
             />
           </div>
 
-          <div className="card">
+          <div className="card" data-tour="rep-trend">
             <div className="card-head"><div><h3>{t('reports.tendenciaDeVentas', 'Tendencia de ventas')}</h3><div className="meta">{mensual ? t('reports.qMensual', 'Q · mensual') : t('reports.qDiario', 'Q · diario')}</div></div></div>
             <div className="card-body"><AreaChart data={tendencia} /></div>
           </div>
@@ -278,7 +287,7 @@ function ReportsModule({ pushToast }) {
       )}
 
       {section === 'ventas' && (
-        <div className="card mt-12">
+        <div className="card mt-12" data-tour="rep-detail">
           <div className="card-head">
             <h3>{t('reports.detalleDeVentas', 'Detalle de ventas')}</h3>
             <span className="body-small muted">
@@ -338,7 +347,7 @@ function ReportsModule({ pushToast }) {
 
       {section === 'compras' && (
         <>
-          <div className="stat-grid">
+          <div className="stat-grid" data-tour="rep-purchases">
             <StatCard
               icon="truck" tone="pri"
               label={t('reports.comprasOcs', 'Compras (OCs)')}
@@ -435,7 +444,7 @@ function ReportsModule({ pushToast }) {
             />
           </div>
 
-          <div className="card">
+          <div className="card" data-tour="rep-margins">
             <div className="card-head"><h3>{t('reports.analisisDeMargenPorCategoria', 'Análisis de margen por categoría')}</h3></div>
             <div className="card-body flush">
               <table className="mtable tbl-stack">
@@ -461,7 +470,7 @@ function ReportsModule({ pushToast }) {
       )}
 
       {section === 'fiscal' && (
-        <div className="card">
+        <div className="card" data-tour="rep-tax">
           <div className="card-head"><h3>{t('reports.libroDeVentasSat', 'Libro de Ventas (SAT)')}</h3><ExportMenu size="sm" {...exportacion} /></div>
           <div className="card-body flush">
             <table className="mtable tbl-stack">

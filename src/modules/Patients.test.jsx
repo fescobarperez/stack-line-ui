@@ -134,4 +134,15 @@ describe('Pacientes', () => {
     await waitFor(() => expect(createPatient).toHaveBeenCalledTimes(1));
     expect(createPatient.mock.calls[0][0].patient).toMatchObject({ docType: 'DPI', docNumber: '1234567890101' });
   });
+
+  it('si se borra lo escrito antes de que busque, no se queda en «Buscando…»', async () => {
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: /Nuevo paciente/ }));
+    const caja = screen.getByLabelText('Nombre, teléfono, DPI o NIT…');
+    fireEvent.change(caja, { target: { value: 'Luis' } });
+    expect(screen.getByText('Buscando…')).toBeInTheDocument();
+    fireEvent.change(caja, { target: { value: '' } });
+    expect(screen.queryByText('Buscando…')).toBeNull();
+    expect(findCandidates).not.toHaveBeenCalled();
+  });
 });

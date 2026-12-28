@@ -29,6 +29,9 @@ export const mapUser = (u) => ({
   phone: u.phone || '', whatsappStaff: Boolean(u.whatsappStaff), whatsappAlerts: Boolean(u.whatsappAlerts),
 });
 
+/** La misma regla del ERP (ActivationService): 8 o más, con letras y números. */
+export const claveValida = (clave) => clave.length >= 8 && /\p{L}/u.test(clave) && /\d/.test(clave);
+
 /** Activar o desactivar: cambia el estado y conserva todo lo demás. */
 export function statusPayload(u, status) {
   return {

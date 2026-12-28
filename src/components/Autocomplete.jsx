@@ -156,6 +156,8 @@ export default function Autocomplete({
         placeholder={seleccionado && !abierto ? seleccionado.name : (placeholder ?? t('autocomplete.search', 'Buscar…'))}
         value={textoVisible}
         onFocus={() => setAbierto(true)}
+        // Al elegir se cierra sin perder el foco: volver a tocarlo ya no lo dispara.
+        onClick={() => setAbierto(true)}
         onChange={(e) => { setConsulta(e.target.value); setAbierto(true); setResaltado(0); onQueryChange?.(e.target.value); }}
         onKeyDown={alTeclear}
       />

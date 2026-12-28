@@ -6,10 +6,13 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Autocomplete from './Autocomplete.jsx';
+import BankAmountField from './BankAmountField.jsx';
 import Button from './Button.jsx';
 import Icon from './Icon.jsx';
 import { createPayment, listPaymentAccounts } from '../api/receivables.js';
 import { hoyISO } from '../lib/fechas.js';
+import { monedaAparte } from '../lib/movimientosBanco.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // Debe coincidir con BANK_METHODS de PaymentService: efectivo va a la caja y
@@ -26,7 +29,7 @@ const CON_CAJA = new Set(['efectivo', 'cheque']);
  */
 export default function ReceivablePaymentDialog({ cliente, documento = null, pendiente, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState({ amount: '', method: 'efectivo', reference: '', notes: '', bankAccountId: '', cashAccountId: '' });
+  const [form, setForm] = useState({ amount: '', method: 'efectivo', reference: '', notes: '', bankAccountId: '', cashAccountId: '', bankAmount: '' });
   const [cuentas, setCuentas] = useState({ banks: [], cash: [], cargando: true, error: null });
   const [guardando, setGuardando] = useState(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -53,13 +56,19 @@ export default function ReceivablePaymentDialog({ cliente, documento = null, pen
 
   const conBanco = CON_BANCO.has(form.method);
   const conCaja = CON_CAJA.has(form.method);
+  // La cuenta elegida, si no está en quetzales: también se dice cuánto entró en su moneda.
+  const aparte = conBanco ? monedaAparte(cuentas.banks, form.bankAccountId) : null;
 
   const guardar = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     const amount = parseFloat(form.amount);
     if (!(amount > 0)) { pushToast?.(t('cxc.ingresaUnMontoValido', 'Ingresa un monto válido'), 'danger'); return; }
     if (conBanco && !form.bankAccountId) {
       pushToast?.(t('cxc.eligeCuentaBancaria', 'Elige la cuenta bancaria a la que entró el dinero'), 'danger');
+      return;
+    }
+    if (aparte && !(Number(form.bankAmount) > 0)) {
+      pushToast?.(t('banks.fx.missingIn', 'Escribe cuánto entró a la cuenta, en {{moneda}}', { moneda: aparte }), 'danger');
       return;
     }
     setGuardando(true);
@@ -69,6 +78,7 @@ export default function ReceivablePaymentDialog({ cliente, documento = null, pen
         method: form.method, reference: form.reference.trim() || null, notes: form.notes.trim() || null,
         bankAccountId: conBanco ? Number(form.bankAccountId) : null,
         cashAccountId: conCaja && form.cashAccountId ? Number(form.cashAccountId) : null,
+        bankAmount: aparte ? Number(form.bankAmount) : null,
         paymentDate: hoyISO(),
       });
       pushToast?.(t('cxc.abonoDeRegistrado', 'Abono de {{amt}} registrado', { amt: Q(amount) }), 'success');
@@ -78,6 +88,12 @@ export default function ReceivablePaymentDialog({ cliente, documento = null, pen
       setGuardando(false);
     }
   };
+
+  useTourScreen({
+    conMonto: parseFloat(form.amount) > 0,
+    ponerMonto: () => set('amount', (Number(pendiente) / 2).toFixed(2)),
+    registrarCobro: guardar,
+  });
 
   const metodos = [
     { id: 'efectivo', name: t('cxc.efectivo', 'Efectivo') }, { id: 'transferencia', name: t('cxc.transferencia', 'Transferencia') },
@@ -98,12 +114,12 @@ export default function ReceivablePaymentDialog({ cliente, documento = null, pen
           <div className="muted body-small">
             {cliente.name} {t('cxc.pendiente', '· pendiente')} <strong>{Q(pendiente)}</strong>
           </div>
-          <div className="field">
+          <div className="field" data-tour="cxc-amount">
             <label htmlFor="cobro-monto">{t('cxc.montoDelAbono', 'Monto del abono')}</label>
             <input id="cobro-monto" type="number" min="0" step="0.01" placeholder="0.00" value={form.amount}
               onChange={(e) => set('amount', e.target.value)} autoFocus />
           </div>
-          <div className="field">
+          <div className="field" data-tour="cxc-method">
             <label>{t('cxc.metodo', 'Método')}</label>
             <Autocomplete value={form.method} onChange={(id) => set('method', id == null ? '' : String(id))}
               options={metodos} allowClear={false} emptyText={t('common.noMatches', 'Sin coincidencias')}
@@ -112,7 +128,7 @@ export default function ReceivablePaymentDialog({ cliente, documento = null, pen
           {/* Sin cuenta, el cobro baja lo que debe el cliente pero no aparece
               en ningún extracto y la conciliación no cuadra. */}
           {conBanco && (
-            <div className="field">
+            <div className="field" data-tour="cxc-account">
               <label>{t('cxc.cuentaBancaria', 'Cuenta bancaria *')}</label>
               {!cuentas.cargando && !cuentas.error && cuentas.banks.length === 0 ? (
                 <div className="body-small" style={{ color: 'var(--danger)' }}>
@@ -126,9 +142,10 @@ export default function ReceivablePaymentDialog({ cliente, documento = null, pen
               )}
             </div>
           )}
+          {aparte && <BankAmountField moneda={aparte} monto={form.amount} valor={form.bankAmount} onChange={(v) => set('bankAmount', v)} />}
           {/* Elegir la caja resuelve el error 'posting.cash' sin ir a Configuración. */}
           {conCaja && (
-            <div className="field">
+            <div className="field" data-tour="cxc-account">
               <label>{t('cxc.cuentaDeCaja', 'Cuenta de caja')}</label>
               {!cuentas.cargando && !cuentas.error && cuentas.cash.length === 0 ? (
                 <div className="body-small" style={{ color: 'var(--danger)' }}>
@@ -158,7 +175,7 @@ export default function ReceivablePaymentDialog({ cliente, documento = null, pen
         </div>
         <div className="modal-foot">
           <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" type="submit" disabled={guardando}>{t('cxc.registrarAbono', 'Registrar abono')}</Button>
+          <Button icon="check" variant="accent" type="submit" disabled={guardando} data-tour="cxc-save">{t('cxc.registrarAbono', 'Registrar abono')}</Button>
         </div>
       </form>
     </div>

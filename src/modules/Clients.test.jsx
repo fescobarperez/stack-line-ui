@@ -108,6 +108,25 @@ describe('Clientes', () => {
     })]);
   });
 
+  it('un pago a una cuenta en dólares pide cuántos entraron', async () => {
+    const base = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url) => (url.startsWith('/api/payments/accounts')
+      ? { ...CUENTAS, banks: [{ id: 9, name: 'Citi (USD)', currency: 'USD' }] } : base(url)));
+    const pushToast = await montar();
+    abrirFicha();
+    fireEvent.click(screen.getByRole('button', { name: 'Pago' }));
+    fireEvent.change(screen.getByLabelText('Monto del abono'), { target: { value: '78' } });
+    await elegir('Método', 'Transferencia');
+    await elegir('Cuenta bancaria', 'Citi (USD)');
+    const registrar = screen.getByRole('button', { name: 'Registrar abono' });
+    fireEvent.click(registrar);
+    expect(pushToast).toHaveBeenCalledWith('Escribe cuánto entró a la cuenta, en USD', 'danger');
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Entró al banco (USD) *'), { target: { value: '10' } });
+    fireEvent.click(registrar);
+    await waitFor(() => expect(api.post.mock.calls[0]?.[1]).toMatchObject({ amount: 78, bankAccountId: 9, bankAmount: 10 }));
+  });
+
   it('un pago en efectivo entra a la caja sin preguntar', async () => {
     await montar();
     abrirFicha();

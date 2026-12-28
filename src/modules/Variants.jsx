@@ -12,6 +12,7 @@ import { useProducts } from '../hooks/useCatalog.js';
 import { createVariant, updateVariant } from '../api/wave2.js';
 import { pctTexto } from '../lib/margen.js';
 import { atributoMasUsado, coberturaVariantes } from '../lib/variantes.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 const Q = v => `Q ${v.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -139,6 +140,19 @@ export default function Variants({ pushToast }) {
     ) },
   ];
 
+  // Para el recorrido guiado (tours/variants.js); los dos diálogos publican lo suyo.
+  useTourScreen({
+    busy: groupModal || Boolean(variantModal) || Boolean(selected),
+    eligiendo: groupModal,
+    agregando: Boolean(variantModal),
+    viendo: Boolean(selected),
+    nuevoGrupo: () => setGroupModal(true),
+    cancelarGrupo: () => setGroupModal(false),
+    cancelarVariante: () => setVariantModal(null),
+    abrirGrupo: () => setSelected(filtered[0] ?? null),
+    cerrarGrupo: () => setSelected(null),
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -147,13 +161,13 @@ export default function Variants({ pushToast }) {
           <div className="page-subtitle">{t('variants.subtitle', 'Grupos de variantes · tamaño, peso, sabor · SKUs por variante')}</div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => setGroupModal(true)}>{t('variants.newGroup', 'Nuevo grupo')}
+          <Button icon="plus" variant="accent" onClick={() => setGroupModal(true)} data-tour="var-new">{t('variants.newGroup', 'Nuevo grupo')}
           </Button>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="var-figures">
         <StatCard
           icon="box" tone="pri"
           label={t('variants.variantGroups', 'Grupos de variantes')}
@@ -214,6 +228,7 @@ export default function Variants({ pushToast }) {
 
       {/* Tabla de grupos */}
       <DataTable
+        data-tour="var-list"
         rowKey={(g) => g.id}
         columns={groupColumns}
         rows={filtered}
@@ -239,7 +254,7 @@ export default function Variants({ pushToast }) {
               </div>
             </div>
             <div className="drawer-body" style={{ padding: 0 }}>
-              <table className="mtable tbl-stack">
+              <table className="mtable tbl-stack" data-tour="var-detail">
                 <thead>
                   <tr>
                     <th>{ATTR_LABEL[selected.attrType]}</th>
@@ -310,6 +325,16 @@ function GroupModal({ products = [], onClose, onSave }) {
 
   const filtered = products.filter(p => !search || (p.name || '').toLowerCase().includes(search.toLowerCase()));
   const valid = productId;
+  const seguir = () => {
+    const p = products.find((x) => String(x.id) === String(productId));
+    onSave({ productId: Number(productId), name: p?.name || '', attrType });
+  };
+
+  useTourScreen({
+    conProducto: Boolean(productId),
+    elegirProducto: () => { if (products[0]) { setProductId(String(products[0].id)); setAttrType('peso'); } },
+    seguir,
+  });
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -318,7 +343,7 @@ function GroupModal({ products = [], onClose, onSave }) {
           <h3>{t('variants.newGroupTitle', 'Variantes de un producto')}</h3>
           <button className="icon-btn" onClick={onClose}><Icon name="close" /></button>
         </div>
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-tour="var-product">
           <div className="field">
             <label className="field-label">{t('variants.searchProduct', 'Buscar producto')}</label>
             <input className="field-input" placeholder={t('variants.productNamePlaceholder', 'Ej. Coca-Cola')} value={search} onChange={e => setSearch(e.target.value)} />
@@ -343,7 +368,7 @@ function GroupModal({ products = [], onClose, onSave }) {
         </div>
         <div className="modal-foot">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={!valid} onClick={() => { const p = products.find(pp => String(pp.id) === String(productId)); onSave({ productId: Number(productId), name: p?.name || '', attrType }); }}>{t('variants.addVariant', 'Agregar variante')}
+          <Button icon="check" variant="accent" disabled={!valid} onClick={seguir} data-tour="var-continue">{t('variants.addVariant', 'Agregar variante')}
           </Button>
         </div>
       </div>
@@ -362,6 +387,13 @@ function VariantModal({ group, onClose, onSave }) {
   const [min,   setMin]     = useState('10');
 
   const valid = label && sku && parseFloat(price) > 0 && parseFloat(cost) > 0;
+  const guardar = () => onSave({ label, sku, price: parseFloat(price), cost: parseFloat(cost), stock: parseInt(stock) || 0, min: parseInt(min) || 10 });
+
+  useTourScreen({
+    conVariante: Boolean(valid),
+    llenar: (v) => { setLabel(v.label); setSku(v.sku); setPrice(v.price); setCost(v.cost); setStock(v.stock); setMin(v.min); },
+    guardarVariante: guardar,
+  });
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -370,7 +402,7 @@ function VariantModal({ group, onClose, onSave }) {
           <h3>{t('variants.newVariantTitle', 'Nueva variante')} — {group.name}</h3>
           <button className="icon-btn" onClick={onClose}><Icon name="close" /></button>
         </div>
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-tour="var-form">
           <div className="form-grid">
             <div className="field">
               <label className="field-label">{ATTR_LABEL[group.attrType] || t('variants.variant', 'Variante')}</label>
@@ -411,7 +443,7 @@ function VariantModal({ group, onClose, onSave }) {
         </div>
         <div className="modal-foot">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={!valid} onClick={() => onSave({ label, sku, price: parseFloat(price), cost: parseFloat(cost), stock: parseInt(stock) || 0, min: parseInt(min) || 10 })}>{t('variants.addVariant', 'Agregar variante')}
+          <Button icon="check" variant="accent" disabled={!valid} onClick={guardar} data-tour="var-save">{t('variants.addVariant', 'Agregar variante')}
           </Button>
         </div>
       </div>

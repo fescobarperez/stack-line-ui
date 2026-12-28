@@ -6,6 +6,7 @@ import Button from './Button.jsx';
 import Icon from './Icon.jsx';
 import { estaSuspendida } from '../lib/accountTree.js';
 import { DEPT_OPTIONS, cuentasPara, nombreDept } from '../lib/presupuestos.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 /**
  * `linea`: { departamento, esIngreso, cuenta, nombre, ppto } si se corrige; null si es nueva.
@@ -56,6 +57,20 @@ export default function BudgetLineDialog({ linea, cuentas, onSave, onClose }) {
     } finally { setGuardando(false); }
   };
 
+  useTourScreen({
+    conCuenta: Boolean(cuenta && nombre.trim()),
+    conMonto: Number(monto) > 0,
+    // Respeta la cuenta que ya se eligió, y el departamento si es de gasto.
+    ponerCuenta: (depto, codigo) => {
+      const elegida = cuenta || codigo;
+      if (!cuenta && esIngreso) setDept(depto);
+      setCuenta(elegida);
+      if (!nombre.trim()) setNombre(nombreDeCuenta(elegida));
+    },
+    ponerMonto: (valor) => setMonto((v) => (Number(v) > 0 ? v : String(valor))),
+    guardarLinea: guardar,
+  });
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" style={{ width: 460 }} onClick={(e) => e.stopPropagation()}>
@@ -64,14 +79,14 @@ export default function BudgetLineDialog({ linea, cuentas, onSave, onClose }) {
           <button className="icon-btn" aria-label={t('common.close', 'Cerrar')} onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="field">
+          <div className="field" data-tour="bud-dept">
             <label>{t('presupuestos.department', 'Departamento')}</label>
             <Autocomplete value={dept} onChange={elegirDept}
               options={deptos.map((d) => ({ id: d.nombre, name: nombreDept(d.nombre, t) }))}
               allowClear={false} emptyText={t('presupuestos.sinDepartamentos', 'Sin departamentos')}
               aria-label={t('presupuestos.department', 'Departamento')} />
           </div>
-          <div className="field">
+          <div className="field" data-tour="bud-account">
             <label>{t('presupuestos.cuentaContable', 'Cuenta contable')}</label>
             <Autocomplete value={cuenta} onChange={elegirCuenta} options={opciones}
               placeholder={t('common.selectDots', 'Seleccionar…')}
@@ -84,7 +99,7 @@ export default function BudgetLineDialog({ linea, cuentas, onSave, onClose }) {
             <input id="linea-nombre" type="text" placeholder={t('common.description', 'Descripción')}
               value={nombre} onChange={(e) => setNombre(e.target.value)} />
           </div>
-          <div className="field">
+          <div className="field" data-tour="bud-amount">
             <label htmlFor="linea-monto">{t('presupuestos.monthlyAmount', 'Monto mensual (Q) — igual para los 12 meses')}</label>
             <input id="linea-monto" type="number" style={{ fontFamily: 'var(--font-mono)' }}
               placeholder={varia ? t('presupuestos.montoVaria', 'Distinto cada mes') : '0.00'}
@@ -94,7 +109,7 @@ export default function BudgetLineDialog({ linea, cuentas, onSave, onClose }) {
         </div>
         <div className="modal-foot">
           <Button onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={guardando || !nombre.trim() || (!monto && !varia)} onClick={guardar}>
+          <Button icon="check" variant="accent" disabled={guardando || !nombre.trim() || (!monto && !varia)} onClick={guardar} data-tour="bud-save">
             {t('common.save', 'Guardar')}
           </Button>
         </div>

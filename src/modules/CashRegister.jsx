@@ -16,6 +16,7 @@ import { sessionUser } from '../api/auth.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 function fmt(n) { return `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
@@ -63,13 +64,19 @@ export function OpenModal({ cashPoints, onSave, onClose }) {
   const [openingAmount, setOpening]   = useState('500.00');
 
   const handleSubmit = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     if (!cashPointId) return;
     onSave({ cashPointId: Number(cashPointId), openingAmount: parseFloat(openingAmount) || 0 });
   };
 
   const free  = cashPoints.filter(c => c.status === 'active' && !c.openSessionId);
   const taken = cashPoints.filter(c => c.openSessionId);
+
+  useTourScreen({
+    conCaja: cashPointId !== '',
+    elegirCaja: () => { if (free[0]) setCashPointId(String(free[0].id)); },
+    abrirCaja: handleSubmit,
+  });
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -79,7 +86,7 @@ export function OpenModal({ cashPoints, onSave, onClose }) {
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
         <form onSubmit={handleSubmit}>
-          <div className="modal-body">
+          <div className="modal-body" data-tour="cash-fund">
             <div className="field" style={{ marginBottom: 12 }}>
               <label className="field-label">{t('cash.cashPoint', 'Caja')} *</label>
               <Autocomplete value={cashPointId} onChange={(id) => setCashPointId(id == null ? '' : String(id))}
@@ -113,7 +120,7 @@ export function OpenModal({ cashPoints, onSave, onClose }) {
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="cash" variant="accent" type="submit">{t('cash.open', 'Abrir caja')}
+            <Button icon="cash" variant="accent" type="submit" data-tour="cash-start">{t('cash.open', 'Abrir caja')}
             </Button>
           </div>
         </form>
@@ -136,15 +143,20 @@ export function CloseModal({ register, onSave, onClose }) {
   const diff = centavos(countedNum - expectedCash);
 
   const handleSubmit = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     onSave({ closingAmount: countedNum, diff });
   };
+
+  useTourScreen({ cerrarCaja: handleSubmit });
 
   // Con su signo: una nota de crédito a tarjeta deja negativas las ventas con tarjeta.
   const METHOD_ROWS = [
     { label: t('cash.opening', 'Fondo de apertura'),           val: register.openingAmount, color: '' },
     { label: t('cash.salesCash', 'Efectivo en ventas'),        val: register.salesCash, color: '' },
-    { label: t('cash.salesCard', 'Tarjeta / transferencia'),   val: register.salesCard, color: 'var(--accent)' },
+    { label: t('cash.salesCard', 'Tarjeta'),                   val: register.salesCard, color: 'var(--accent)' },
+    // Lo que entró por otro medio (transferencia, cheque, depósito) está en el total y en ninguno de los dos.
+    { label: t('cash.otherMethods', 'Transferencia y otros'),
+      val: centavos(register.salesTotal - register.salesCash - register.salesCard), color: 'var(--accent)' },
     { label: t('cash.refunds', 'Devoluciones en efectivo'),                val: -register.refunds,  color: 'var(--danger)' },
   ];
 
@@ -159,7 +171,7 @@ export function CloseModal({ register, onSave, onClose }) {
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
         <form onSubmit={handleSubmit}>
-          <div className="modal-body">
+          <div className="modal-body" data-tour="cash-count">
             {/* Resumen del turno */}
             <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, padding: 16, marginBottom: 16 }}>
               <div style={{ fontWeight: 500, fontSize: 12, marginBottom: 10, color: 'var(--muted)' }}>{t('cash.shiftSummary', 'RESUMEN DEL TURNO')}</div>
@@ -197,14 +209,14 @@ export function CloseModal({ register, onSave, onClose }) {
             {diff !== 0 && (
               <div className="muted" style={{ fontSize: 11, marginTop: 6, textAlign: 'right' }}>
                 {diff > 0
-                  ? t('cash.surplus', 'Sobrante — revisar ventas tarjeta no registradas')
-                  : t('cash.shortage', 'Faltante — se registrará en el corte')}
+                  ? t('cash.surplus', 'Sobrante: revisa si faltó registrar una venta. Al cerrar entra a Caja en Contabilidad.')
+                  : t('cash.shortage', 'Faltante: al cerrar sale de Caja en Contabilidad.')}
               </div>
             )}
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit">{t('cash.close', 'Cerrar caja')}
+            <Button icon="check" variant="accent" type="submit" data-tour="cash-confirm">{t('cash.close', 'Cerrar caja')}
             </Button>
           </div>
         </form>
@@ -282,7 +294,7 @@ function TurnoDrawer({ register, onClose, onCerrar }) {
             <div className="turno-grid">
               {cifra(t('cash.cash', 'Efectivo'), fmt(r.salesCash))}
               {cifra(t('cash.card', 'Tarjeta'), fmt(r.salesCard))}
-              {cifra(t('cash.otherMethods', 'Otros medios'), fmt(datos.otherTotal))}
+              {cifra(t('cash.otherMethods', 'Transferencia y otros'), fmt(datos.otherTotal))}
               {cifra(t('cash.refunds', 'Devoluciones en efectivo'), fmt(r.refunds))}
             </div>
 
@@ -396,7 +408,7 @@ function CajaCard({ register, onClose, onOpenDetail }) {
         </div>
         <StatusBadge tone="success">{t('cash.openState', 'Abierta')}{elapsed ? ` · ${elapsed}` : ''}</StatusBadge>
       </div>
-      <div className="caja-card-cifras">
+      <div className="caja-card-cifras" data-tour="cash-shift">
         <div>
           <div className="label" style={{ fontSize: 11 }}>{t('cash.shiftSalesShort', 'Ventas turno')}</div>
           <div className="mono" style={{ fontWeight: 400, fontSize: 22 }}>{fmt(register.salesTotal)}</div>
@@ -414,7 +426,7 @@ function CajaCard({ register, onClose, onOpenDetail }) {
         <div className="caja-card-barra">
           <span style={{ width: `${Math.max(0, Math.min(100, (register.salesTotal / 20000) * 100))}%` }} />
         </div>
-        <Button icon="x" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={(e) => { e.stopPropagation(); onClose(register); }}>{t('cash.close', 'Cerrar caja')}
+        <Button icon="x" data-tour="cash-close" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={(e) => { e.stopPropagation(); onClose(register); }}>{t('cash.close', 'Cerrar caja')}
         </Button>
       </div>
     </div>
@@ -446,6 +458,18 @@ export default function CashRegister({ pushToast }) {
     }
     return c.sort((a, b) => b.id - a.id);
   }, [registers, histSearch]);
+
+  // Para el recorrido guiado (tours/cash.js); abrir y cerrar publican lo suyo desde su diálogo.
+  useTourScreen({
+    busy: showOpen || closing != null || detalle != null,
+    abriendo: showOpen,
+    cerrando: closing != null,
+    pedirAbrir: () => setShowOpen(true),
+    cancelarAbrir: () => setShowOpen(false),
+    pedirCerrar: () => setClosing(openRegisters[0] ?? null),
+    cancelarCerrar: () => setClosing(null),
+    verHistorial: () => { setSearch(''); setTab('historial'); },
+  });
 
   const handleOpen = async ({ cashPointId, openingAmount }) => {
     const cp = cashPoints.find(c => c.id === cashPointId);
@@ -489,7 +513,7 @@ export default function CashRegister({ pushToast }) {
           </div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => setShowOpen(true)}>{t('cash.open', 'Abrir caja')}
+          <Button icon="plus" variant="accent" data-tour="cash-open" onClick={() => setShowOpen(true)}>{t('cash.open', 'Abrir caja')}
           </Button>
         </div>
       </div>
@@ -513,7 +537,7 @@ export default function CashRegister({ pushToast }) {
         </div>
       )}
 
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="cash-figures">
         <StatCard
           icon="cash" tone="pri"
           label={t('cash.openRegisters', 'Cajas abiertas')}
@@ -583,6 +607,7 @@ export default function CashRegister({ pushToast }) {
             <span className="muted" style={{ fontSize: 12 }}>{t('cash.cutCount', '{{count}} cortes', { count: closedRegisters.length })}</span>
           </div>
           <DataTable
+            data-tour="cash-history"
             rowKey={(r) => r.id}
             rows={closedRegisters}
             empty={t('cash.noCuts', 'Sin cortes registrados')}

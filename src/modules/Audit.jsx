@@ -8,6 +8,7 @@ import { listAuditLog } from '../api/wave2.js';
 import { useHistorial } from '../hooks/useHistorial.js';
 import { useTranslation } from 'react-i18next';
 import { fechaHoraISO, fechaISO, hoyISO } from '../lib/fechas.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
 const Q = v => `Q ${v.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -70,7 +71,7 @@ export default function Audit() {
   const [filterSeverity,setFilterSeverity]= useState('all');
   const [filterOrigin,  setFilterOrigin]  = useState('all');
   const [selected,      setSelected]      = useState(null);
-  const { items: log, total, loading, cargarMas } = useHistorial(listAuditLog, { mapa: mapEntry });
+  const { items: log, total, loading, error, cargarMas } = useHistorial(listAuditLog, { mapa: mapEntry });
 
   // Stats
   const hoy             = hoyISO();
@@ -101,6 +102,15 @@ export default function Audit() {
     return true;
   }), [log, search, filterModule, filterUser, filterSeverity, filterOrigin]);
 
+  // Para el recorrido guiado: por dónde va y qué puede hacer por la persona.
+  useTourScreen({
+    busy: Boolean(selected),
+    sinDatos: !loading && !error && log.length === 0,
+    viendoRegistro: Boolean(selected),
+    verRegistro: () => setSelected(filtered[0] ?? log[0] ?? null),
+    cerrarRegistro: () => setSelected(null),
+  });
+
   const uniqueUsers   = useMemo(() => [...new Set(log.filter(e => e.userId).map(e => ({ id: e.userId, name: e.user })).map(JSON.stringify))].map(JSON.parse), [log]);
   const uniqueModules = useMemo(() => [...new Set(log.map(e => e.module))], [log]);
 
@@ -116,7 +126,7 @@ export default function Audit() {
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="aud-figures">
         <StatCard
           icon="clock" tone="pri"
           label={t('audit.actionsToday', 'Acciones hoy')}
@@ -147,7 +157,7 @@ export default function Audit() {
       <HistorialParcial mostrados={log.length} total={total} loading={loading} onMas={cargarMas} />
 
       {/* Filtros */}
-      <div className="filterbar">
+      <div className="filterbar" data-tour="aud-filters">
         <div className="search-wrap" style={{ flex: 1, maxWidth: 320 }}>
           <Icon name="search" className="icon" size={13} />
           <input
@@ -183,7 +193,7 @@ export default function Audit() {
       </div>
 
       {/* Tabla de log */}
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div className="card" data-tour="aud-list" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="tbl-wrap"><table className="tbl tbl-stack">
           <thead>
             <tr>
@@ -240,7 +250,7 @@ export default function Audit() {
       {/* Drawer de detalle */}
       {selected && (
         <div className="drawer-overlay" onClick={() => setSelected(null)}>
-          <div className="drawer" onClick={e => e.stopPropagation()}>
+          <div className="drawer" data-tour="aud-detail" onClick={e => e.stopPropagation()}>
             <div className="drawer-head">
               <div>
                 <div className="drawer-title">{ACTION_LABEL[selected.action] || selected.action}</div>

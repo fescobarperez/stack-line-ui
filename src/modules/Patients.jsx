@@ -29,6 +29,8 @@ import {
 } from '../api/salud.js';
 import { STATUS as APPT_STATUS, gtDate, gtTime } from '../lib/agenda.js';
 import { supplyPerms } from '../lib/supplies.js';
+import { useUltimoPedido } from '../hooks/useUltimoPedido.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import {
   STATUS_CLASS, MAYORIA_DE_EDAD, hasPerm, emptyForm, clientToForm, formFromDetail, clinicalToForm,
   clientPayload, patientPayload, clinicalPayload, clinicalAlerts, hoyIso, prefillFromSearch, consentSignedAt,
@@ -85,7 +87,7 @@ function NewPatientDialog({ convertClient, perms, onCreated, onOpen, onClose, pu
 
   useEffect(() => {
     const term = q.trim();
-    if (step !== 'search' || term.length < 2) { setCandidates([]); return undefined; }
+    if (step !== 'search' || term.length < 2) { setCandidates([]); setBuscando(false); return undefined; }
     let vigente = true;
     setBuscando(true);
     const timer = setTimeout(async () => {
@@ -127,6 +129,13 @@ function NewPatientDialog({ convertClient, perms, onCreated, onOpen, onClose, pu
     onCreated(detail);
   };
 
+  useTourScreen({
+    yaBusco: q.trim().length >= 2 && !buscando,
+    buscarPaciente: setQ,
+    registrarNuevo: nuevo,
+    volverABuscar: () => setStep('search'),
+  });
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-xl salud-modal" onClick={(e) => e.stopPropagation()}>
@@ -139,7 +148,7 @@ function NewPatientDialog({ convertClient, perms, onCreated, onOpen, onClose, pu
 
         {step === 'search' ? (
           <>
-            <div className="modal-body">
+            <div className="modal-body" data-tour="pat-find">
               <p className="muted salud-help">
                 {t('patients.searchFirst', 'Busca primero por nombre, teléfono, DPI o NIT: si ya es cliente se convierte en paciente, y si ya es paciente se abre su expediente.')}
               </p>
@@ -179,7 +188,7 @@ function NewPatientDialog({ convertClient, perms, onCreated, onOpen, onClose, pu
             </div>
             <div className="modal-foot">
               <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button type="button" variant="accent" icon="plus" disabled={!perms.crear} onClick={nuevo}>
+              <Button type="button" variant="accent" icon="plus" disabled={!perms.crear} onClick={nuevo} data-tour="pat-register">
                 {t('patients.registerNew', 'Registrar paciente nuevo')}
               </Button>
             </div>
@@ -513,6 +522,8 @@ function PatientDrawer({ patientId, perms, onClose, onChanged, pushToast }) {
     try { aplicar(await fn(), msg); return true; } catch (err) { pushToast?.(err.message, 'danger'); return false; }
   };
 
+  useTourScreen({ verFicha: setTab });
+
   if (!detail) {
     return (
       <div className="drawer drawer--md"><div className="drawer-body"><div className="empty">{t('patients.loading', 'Cargando expediente…')}</div></div></div>
@@ -534,7 +545,7 @@ function PatientDrawer({ patientId, perms, onClose, onChanged, pushToast }) {
 
   return (
     <div className="drawer drawer--md">
-      <div className="drawer-head">
+      <div className="drawer-head" data-tour="pat-head">
         <div className="salud-drawer-title">
           <div className="drawer-title">{client.name}</div>
           <div className="muted mono salud-badges">
@@ -553,7 +564,7 @@ function PatientDrawer({ patientId, perms, onClose, onChanged, pushToast }) {
       </div>
 
       {alertas.length > 0 && (
-        <div className="salud-alerts" role="note">
+        <div className="salud-alerts" role="note" data-tour="pat-alerts">
           {alertas.map((a) => (
             <span key={a.text} className={`badge-m3 ${a.kind === 'allergy' ? 'warning' : 'danger'}`}>
               <Icon name="alert" size={14} /> {a.kind === 'alert' ? a.text : t('patients.allergyChip', 'Alergia: {{name}}', { name: a.text })}
@@ -562,7 +573,7 @@ function PatientDrawer({ patientId, perms, onClose, onChanged, pushToast }) {
         </div>
       )}
 
-      <div className="tabs salud-drawer-tabs">
+      <div className="tabs salud-drawer-tabs" data-tour="pat-tabs">
         {tabs.map((x) => (
           <button key={x.id} type="button" className={`tab ${tab === x.id ? 'active' : ''}`} onClick={() => setTab(x.id)}>
             {x.label}{x.count != null && <span className="count">{x.count}</span>}
@@ -571,7 +582,7 @@ function PatientDrawer({ patientId, perms, onClose, onChanged, pushToast }) {
         <SlideIndicator />
       </div>
 
-      <div className="drawer-body">
+      <div className="drawer-body" data-tour="pat-body">
         {tab === 'ficha' && (
           <div className="detail-grid">
             <Row label={t('patients.fields.preferredName', 'Cómo prefiere que le llamen')}>{p.preferredName}</Row>
@@ -723,15 +734,19 @@ export default function Patients({ pushToast }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const nuevoPedido = useUltimoPedido();
   const cargar = useCallback(async () => {
+    const vale = nuevoPedido();
     setLoading(true);
     try {
-      setData(await listPatients({ search: search.trim(), status, page, size: PAGE_SIZE }));
+      const r = await listPatients({ search: search.trim(), status, page, size: PAGE_SIZE });
+      if (vale()) setData(r);
     } catch (err) {
+      if (!vale()) return;
       setData({ content: [], totalSize: 0 });
       pushToast?.(t('patients.loadFailed', 'No se pudieron cargar los pacientes: ') + err.message, 'danger');
     } finally {
-      setLoading(false);
+      if (vale()) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, status, page]);
@@ -744,6 +759,20 @@ export default function Patients({ pushToast }) {
   const total = data.totalSize || 0;
   const desde = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const hasta = Math.min(total, (page + 1) * PAGE_SIZE);
+  const nuevoPaciente = () => { setConvertClient(null); setShowNew(true); };
+
+  useTourScreen({
+    busy: showNew || openId != null,
+    puedeCrear: perms.crear,
+    veClinico: perms.verClinico,
+    veCuenta: perms.cuenta,
+    creando: showNew,
+    viendoExpediente: openId != null,
+    nuevoPaciente,
+    cerrarNuevo: () => setShowNew(false),
+    abrirExpediente: setOpenId,
+    cerrarExpediente: () => setOpenId(null),
+  });
 
   return (
     <div className="page">
@@ -754,14 +783,14 @@ export default function Patients({ pushToast }) {
         </div>
         <div className="page-head-actions">
           {perms.crear && (
-            <Button icon="plus" variant="accent" onClick={() => { setConvertClient(null); setShowNew(true); }}>
+            <Button icon="plus" variant="accent" onClick={nuevoPaciente} data-tour="pat-new">
               {t('patients.newPatient', 'Nuevo paciente')}
             </Button>
           )}
         </div>
       </div>
 
-      <div className="toolbar">
+      <div className="toolbar" data-tour="pat-search">
         <div className="search-wrap filterbar-grow">
           <Icon name="search" className="icon" size={13} />
           <input className="search-input" value={search}

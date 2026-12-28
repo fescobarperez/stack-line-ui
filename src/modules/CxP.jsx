@@ -12,11 +12,13 @@ import SupplierInvoiceDialog from '../components/SupplierInvoiceDialog.jsx';
 import SupplierPaymentDialog from '../components/SupplierPaymentDialog.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
+import { diasVencida } from '../lib/fechas.js';
+import { useHoy } from '../hooks/useHoy.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
 
 const Q = v => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const TODAY = new Date();
 
 // Backend InvoiceResponse → forma de la UI.
 function mapInvoice(r) {
@@ -25,7 +27,7 @@ function mapInvoice(r) {
     apiId: r.id,
     supplierId: r.supplierId,
     supplierName: r.supplierName || '—',
-    ocId: r.purchaseOrderId ? `OC-${r.purchaseOrderId}` : null,
+    ocId: r.purchaseOrderNumber || (r.purchaseOrderId ? `OC-${r.purchaseOrderId}` : null),
     date: r.invoiceDate,
     dueDate: r.dueDate,
     amount: Number(r.amount || 0),
@@ -42,15 +44,10 @@ function mapPayment(r) {
   };
 }
 
-function daysDue(dueDateStr) {
-  if (!dueDateStr) return 0;
-  return Math.floor((TODAY - new Date(dueDateStr)) / 86400000);
-}
-
 function agingBucket(bill) {
   const balance = bill.amount - bill.paid;
   if (balance <= 0) return 'paid';
-  const d = daysDue(bill.dueDate);
+  const d = diasVencida(bill.dueDate);
   if (d <= 0)  return 'current';
   if (d <= 30) return '1-30';
   if (d <= 60) return '31-60';
@@ -77,6 +74,7 @@ export default function CxP({ pushToast }) {
   const [payModal, setPayModal]     = useState(null);
   const [selectedBill, setSelectedBill] = useState(null);
   const [nuevaFactura, setNuevaFactura] = useState(false);
+  const hoy = useHoy();
 
   const bills = useMemo(() => invoicesRaw.map(mapInvoice), [invoicesRaw]);
   const payments = useMemo(() => paymentsRaw.map(mapPayment), [paymentsRaw]);
@@ -92,10 +90,11 @@ export default function CxP({ pushToast }) {
       ...b,
       balance,
       status: balance <= 0.005 ? 'paid' : (b.paid > 0 ? 'partial' : 'open'),
-      daysOverdue: daysDue(b.dueDate),
+      // Una ya pagada no está vencida, aunque su fecha haya pasado.
+      daysOverdue: balance > 0 ? diasVencida(b.dueDate) : 0,
       bucket: agingBucket(b),
     };
-  }), [bills]);
+  }), [bills, hoy]);   // con otro día, los vencimientos se vuelven a contar
 
   // Stats
   const totalCxP   = enriched.reduce((s, b) => s + b.balance, 0);
@@ -120,8 +119,8 @@ export default function CxP({ pushToast }) {
   const filtered = useMemo(() => enriched.filter(b => {
     if (filterStatus !== 'all' && b.status !== filterStatus) return false;
     if (filterStatus === 'all' && b.balance <= 0) return false;
-    if (search && !b.supplierName.toLowerCase().includes(search.toLowerCase()) && !b.id.includes(search)) return false;
-    return true;
+    const q = search.trim().toLowerCase();
+    return !q || b.supplierName.toLowerCase().includes(q) || b.id.toLowerCase().includes(q);
   }), [enriched, search, filterStatus]);
 
   const supplierAging = useMemo(() => {
@@ -135,6 +134,17 @@ export default function CxP({ pushToast }) {
     return Object.values(map).sort((a, b) => b.total - a.total);
   }, [enriched, suppliers]);
 
+  useTourScreen({
+    busy: Boolean(payModal || selectedBill || nuevaFactura),
+    registrando: nuevaFactura,
+    pagando: Boolean(payModal),
+    verPestana: setTab,
+    nuevaFactura: () => setNuevaFactura(true),
+    cerrarFactura: () => setNuevaFactura(false),
+    pagarFactura: () => setPayModal(filtered.find((b) => b.balance > 0) ?? null),
+    cerrarPago: () => setPayModal(null),
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -143,12 +153,12 @@ export default function CxP({ pushToast }) {
           <div className="page-subtitle">{t('cxp.obligacionesConProveedoresAntiguedadPagos', 'Obligaciones con proveedores · antigüedad · pagos')}</div>
         </div>
         <div className="page-head-actions">
-          <Button icon="plus" variant="accent" onClick={() => setNuevaFactura(true)}>{t('supplierInvoice.save', 'Registrar factura')}</Button>
+          <Button icon="plus" variant="accent" onClick={() => setNuevaFactura(true)} data-tour="cxp-new">{t('supplierInvoice.save', 'Registrar factura')}</Button>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="cxp-figures">
         <StatCard
           icon="receipt" tone="pri"
           label={t('cxp.totalCxp', 'Total CxP')}
@@ -189,7 +199,7 @@ export default function CxP({ pushToast }) {
       {tab === 'aging' && (
         <>
           {/* Aging bucket summary cards */}
-          <div className="aging-buckets">
+          <div className="aging-buckets" data-tour="cxp-aging">
             {BUCKET_ORDER.map(b => (
               <StatCard key={b} icon={BUCKET_ICON[b]} label={BUCKET_LABEL[b]}
                 value={Q(agingSummary[b]?.total || 0)} foot={t('cxp.doc', '{{valor}} doc.', { valor: agingSummary[b]?.count || 0 })} />
@@ -264,7 +274,7 @@ export default function CxP({ pushToast }) {
               aria-label={t('common.status', 'Estado')} />
           </div>
 
-          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }} data-tour="cxp-documents">
             <div className="tbl-wrap"><table className="mtable tbl-stack">
               <thead>
                 <tr>
@@ -284,7 +294,7 @@ export default function CxP({ pushToast }) {
                 {filtered.length === 0 ? (
                   <tr><td colSpan={10} className="empty">{t('cxp.sinDocumentos', 'Sin documentos')}</td></tr>
                 ) : filtered.map(b => (
-                  <tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => setSelectedBill(b)}>
+                  <tr key={b.apiId} style={{ cursor: 'pointer' }} onClick={() => setSelectedBill(b)}>
                     <td><span className="mono" style={{ fontSize: 12 }}>{b.id}</span></td>
                     <td>{b.supplierName}</td>
                     <td className="hide-tablet"><span className="mono muted" style={{ fontSize: 11 }}>{b.ocId || '—'}</span></td>
@@ -316,7 +326,7 @@ export default function CxP({ pushToast }) {
       )}
 
       {tab === 'payments' && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }} data-tour="cxp-payments">
           <div className="tbl-wrap"><table className="mtable tbl-stack" data-title-col="1">
             <thead>
               <tr>
@@ -330,11 +340,13 @@ export default function CxP({ pushToast }) {
               </tr>
             </thead>
             <tbody>
-              {[...payments].sort((a, b) => b.date?.localeCompare(a.date)).map(p => (
+              {payments.length === 0 ? (
+                <tr><td colSpan={7} className="empty">{t('cxp.sinPagos', 'Sin pagos registrados')}</td></tr>
+              ) : [...payments].sort((a, b) => b.date?.localeCompare(a.date)).map(p => (
                 <tr key={p.id}>
                   <td className="muted">{p.date}</td>
                   <td>{p.supplierName || suppliers[p.supplierId]?.name || '—'}</td>
-                  <td className="hide-tablet"><span className="mono" style={{ fontSize: 11 }}>{p.billId}</span></td>
+                  <td className="hide-tablet"><span className="mono" style={{ fontSize: 11 }}>{bills.find((b) => b.apiId === p.billId)?.id ?? '—'}</span></td>
                   <td className="hide-tablet"><span className="mono" style={{ fontSize: 11 }}>{p.reference || '—'}</span></td>
                   <td><span className="badge-m3 info" style={{ textTransform: 'capitalize' }}>{etiquetaMetodoPago(p.method, t)}</span></td>
                   <td style={{ textAlign: 'right', fontWeight: 500, color: 'var(--danger)' }}>{Q(p.amount)}</td>
@@ -365,11 +377,14 @@ export default function CxP({ pushToast }) {
               <Row label={t('cxp.totalAmount', 'Monto total')}    value={Q(selectedBill.amount)} />
               <Row label={t('cxp.pagado', 'Pagado')}         value={Q(selectedBill.paid)} />
               <Row label={t('cxp.saldoPendiente', 'Saldo pendiente')} value={Q(selectedBill.balance)} bold />
-              <Row label={t('cxp.antiguedad', 'Antigüedad')}
-                value={selectedBill.daysOverdue > 0
-                  ? t('cxp.daysOverdue', '{{n}} días vencida', { n: selectedBill.daysOverdue })
-                  : t('cxp.dueIn', 'Vence en {{n}} días', { n: Math.abs(selectedBill.daysOverdue) })}
-              />
+              {selectedBill.balance > 0 && (
+                <Row label={t('cxp.antiguedad', 'Antigüedad')}
+                  value={selectedBill.daysOverdue > 0
+                    ? t('cxp.daysOverdue', '{{n}} días vencida', { n: selectedBill.daysOverdue })
+                    : selectedBill.daysOverdue === 0 ? t('cxp.dueToday', 'Vence hoy')
+                      : t('cxp.dueIn', 'Vence en {{n}} días', { n: -selectedBill.daysOverdue })}
+                />
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 }}>
                 <StatusBadge tone={STATUS_CLASS[selectedBill.status]}>{STATUS_LABEL[selectedBill.status]}</StatusBadge>
                 {selectedBill.balance > 0 && (

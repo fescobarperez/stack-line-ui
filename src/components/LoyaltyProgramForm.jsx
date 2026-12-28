@@ -8,6 +8,7 @@ import Button from './Button.jsx';
 import Icon from './Icon.jsx';
 import Switch from './Switch.jsx';
 import { saveLoyaltyProgram } from '../api/wave3.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const MAX_NIVELES = 10;
 const BONOS = ['weekend', 'birthday', 'firstOfMonth'];
@@ -37,6 +38,8 @@ export default function LoyaltyProgramForm({ programa, onSaved, pushToast }) {
   const setNivel = (i, k, v) => setF((x) => ({ ...x, tiers: x.tiers.map((n, j) => (j === i ? { ...n, [k]: v } : n)) }));
   const setBono = (b, k, v) => setF((x) => ({ ...x, bonuses: { ...x.bonuses, [b]: { ...x.bonuses[b], [k]: v } } }));
 
+  useTourScreen({ reglasCambiadas: JSON.stringify(f) !== JSON.stringify(aFormulario(programa)) });
+
   const guardar = async (e) => {
     e.preventDefault();
     setGuardando(true);
@@ -58,7 +61,7 @@ export default function LoyaltyProgramForm({ programa, onSaved, pushToast }) {
 
   return (
     <form className="loyalty-cfg" onSubmit={guardar}>
-      <section className="card">
+      <section className="card" data-tour="loy-rules">
         <h3 className="title-medium">{t('loyalty.reglasDeAcumulacion', 'Reglas de acumulación')}</h3>
         <div className="form-grid">
           <div className="field">
@@ -98,7 +101,7 @@ export default function LoyaltyProgramForm({ programa, onSaved, pushToast }) {
         ))}
       </section>
 
-      <section className="card wide">
+      <section className="card wide" data-tour="loy-tiers">
         <h3 className="title-medium">{t('loyalty.nivelesDeFidelizacion', 'Niveles de fidelización')}</h3>
         <p className="muted body-small">{t('loyalty.tiersRule', 'El nivel depende de los puntos que el cliente ha ganado en total: canjearlos no lo baja. El multiplicador se aplica a los puntos de cada compra.')}</p>
         <div className="loyalty-tier head label-medium muted" aria-hidden="true">

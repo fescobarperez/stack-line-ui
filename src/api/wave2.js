@@ -80,6 +80,8 @@ export const listUnits = () => api.get('/api/uom/units');
 export const createUnit = (data) => api.post('/api/uom/units', data);
 export const updateUnit = (id, data) => api.put(`/api/uom/units/${id}`, data);
 export const deleteUnit = (id) => api.del(`/api/uom/units/${id}`);
+/** En qué se compra un producto: { purchaseUnit, purchaseFactor }; sin unidad, como se guarda. */
+export const updatePurchaseUnit = (productId, data) => api.put(`/api/uom/products/${productId}`, data);
 export const listUomConversions = () => api.get('/api/uom/conversions');
 export const createUomConversion = (data) => api.post('/api/uom/conversions', data);
 

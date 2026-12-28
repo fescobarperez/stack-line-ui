@@ -11,6 +11,7 @@ import StatusBadge from './StatusBadge.jsx';
 import { createLocation, updateLocation } from '../api/inventory.js';
 import { useStockLocations } from '../hooks/useOperations.js';
 import { useBranches } from '../hooks/useMasters.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const KINDS = ['consultorio', 'bodega', 'otro'];
 
@@ -20,6 +21,8 @@ export default function StockLocationsManager({ pushToast }) {
   const { items: branches } = useBranches();
   const [f, setF] = useState({ branchId: '', name: '', kind: 'consultorio' });
   const [busy, setBusy] = useState(false);
+  // Para el recorrido guiado: lo escrito se perdería al empezarlo.
+  useTourScreen({ agregandoUbicacion: Boolean(f.name.trim()) });
 
   const kindLabel = (k) => ({
     consultorio: t('locations.kind.consultorio', 'Consultorio'),

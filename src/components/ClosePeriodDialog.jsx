@@ -10,6 +10,7 @@ import Button from './Button.jsx';
 import Icon from './Icon.jsx';
 import { closePeriod, getPeriodClosing, setResultAccount } from '../api/accounting.js';
 import { textoRevision } from '../lib/periods.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (v) => `${Number(v) < 0 ? '−' : ''}Q ${Math.abs(Number(v || 0)).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const ICONO = { ok: 'check_circle', warning: 'alert', blocking: 'block' };
@@ -64,6 +65,8 @@ export default function ClosePeriodDialog({ period, accounts = [], onDone, onClo
   const cuentas = accounts.filter((a) => a.code?.startsWith('3') && a.allowsEntries && a.active !== false);
   const listo = revision && !revision.blocked && (!revision.needsConfirmation || acepta);
 
+  useTourScreen({ confirmarCierre: () => { if (listo && !guardando) cerrar(); } });
+
   return (
     <div className="modal-overlay" onClick={() => !guardando && onClose()}>
       <div className="modal modal-md" role="dialog" aria-modal="true" aria-label={titulo} onClick={(e) => e.stopPropagation()}>
@@ -82,7 +85,7 @@ export default function ClosePeriodDialog({ period, accounts = [], onDone, onClo
                 {t('periods.closeIntro', 'Al cerrarlo, nadie podrá registrar movimientos con fecha de este período ni de uno anterior. Si hace falta, se puede reabrir.')}
               </p>
 
-              <ul className="period-checks">
+              <ul className="period-checks" data-tour="per-review">
                 {revisiones.map((c) => {
                   const texto = textoRevision(t, c);
                   return (
@@ -97,7 +100,7 @@ export default function ClosePeriodDialog({ period, accounts = [], onDone, onClo
                 })}
               </ul>
 
-              <dl className="period-result">
+              <dl className="period-result" data-tour="per-result">
                 <div><dt>{t('periods.income', 'Ingresos')}</dt><dd className="num">{Q(revision.income)}</dd></div>
                 <div><dt>{t('periods.expenses', 'Costos y gastos')}</dt><dd className="num">{Q(revision.expenses)}</dd></div>
                 <div className="total">
@@ -142,7 +145,7 @@ export default function ClosePeriodDialog({ period, accounts = [], onDone, onClo
           {error
             ? <Button variant="accent" onClick={revisar}>{t('accounting.usage.retry', 'Reintentar')}</Button>
             : !revision?.blocked && (
-              <Button icon="lock" variant="accent" onClick={cerrar} disabled={!listo || guardando}>
+              <Button icon="lock" variant="accent" onClick={cerrar} disabled={!listo || guardando} data-tour="per-close">
                 {guardando ? t('periods.closing', 'Cerrando…') : t('periods.close', 'Cerrar período')}
               </Button>
             )}

@@ -16,6 +16,7 @@ import Icon from './Icon.jsx';
 import { getQuotePlan, getQuoteCharges, addQuotePaymentTerm, deleteQuotePaymentTerm, generateQuotePlan } from '../api/wave2.js';
 import { createPayment } from '../api/receivables.js';
 import { useTranslation } from 'react-i18next';
+import { useTourScreen } from '../tours/TourContext.js';
 import { useTaxRate } from '../hooks/useOperations.js';
 import { hoyISO } from '../lib/fechas.js';
 
@@ -170,6 +171,8 @@ export default function QuotePlanPanel({ quote, canEdit = true, pushToast, onPla
     } finally { setBusy(false); }
   };
 
+  useTourScreen({ generarPlan: generar });
+
   if (loading) return <div className="muted" style={{ fontSize: 12, padding: '8px 0' }}>{t('common.loading', 'Cargando…')}</div>;
   if (!plan) return null;
   const balanceMessage = balanced
@@ -206,7 +209,7 @@ export default function QuotePlanPanel({ quote, canEdit = true, pushToast, onPla
       </div>
       </div>
 
-      <div className="quote-subsection quote-subsection--plan">
+      <div className="quote-subsection quote-subsection--plan" data-tour="quo-plan">
         <div className="quote-subsection-heading">
           <div>
             <div className="quote-subsection-title">{t('quotes.paymentPlan', 'Plan de pagos')}</div>

@@ -12,6 +12,7 @@ import StatusBadge from './StatusBadge.jsx';
 import { createPeriod, reopenPeriod } from '../api/accounting.js';
 import { fechaISO } from '../lib/fechas.js';
 import { fechaDia, siguientePeriodo } from '../lib/periods.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const TONO = { open: 'success', closed: 'neutral' };
 
@@ -28,9 +29,17 @@ export default function AccountingPeriods({ periods, accounts, creating, onCreat
       ? `${t('periods.reopenedBy', 'Reabierto el {{date}} por {{user}}', datos(p.reopenedAt, p.reopenedBy))}: ${p.reopenReason}` : null;
   };
 
+  // Para el recorrido guiado (tours/accounting.js).
+  useTourScreen({
+    cerrandoPeriodo: Boolean(cerrando),
+    reabriendoPeriodo: Boolean(reabriendo),
+    cerrarPeriodo: () => setCerrando(periods.find((p) => p.canClose) ?? null),
+    soltarPeriodo: () => setCerrando(null),
+  });
+
   return (
     <>
-      <div className="table-wrap">
+      <div className="table-wrap" data-tour="acc-periods">
         <table className="data-table tbl-stack">
           <thead>
             <tr>

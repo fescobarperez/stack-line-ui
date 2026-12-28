@@ -1,5 +1,6 @@
 // Cifras de las tarjetas de indicador, calculadas con los datos cargados. Lo que
 // no se puede calcular es null y la tarjeta lo dice; nunca una cifra de ejemplo.
+import { fechaISO, mesActual } from './fechas.js';
 import { sobre } from './margen.js';
 
 /** Cuánto cambió `actual` frente a `anterior`, en %. null si no hay contra qué comparar. */
@@ -54,6 +55,16 @@ export function usosDelMes(promos) {
     mes: promos.reduce((s, p) => s + p.usesMonth, 0),
     anterior: promos.reduce((s, p) => s + p.usesPrevMonth, 0),
   };
+}
+
+/**
+ * Cuántas cotizaciones se convirtieron este mes, sin importar cuándo se hicieron.
+ * null si el ERP todavía no manda la fecha (versión anterior a `convertedAt`).
+ */
+export function convertidasDelMes(cotizaciones) {
+  const convertidas = cotizaciones.filter((q) => q.status === 'convertida');
+  if (convertidas.some((q) => !q.convertedAt)) return null;
+  return convertidas.filter((q) => fechaISO(q.convertedAt).startsWith(mesActual())).length;
 }
 
 /** El conteo físico completado más reciente. null si ninguno se ha cerrado. */

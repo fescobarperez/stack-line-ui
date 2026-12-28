@@ -46,7 +46,7 @@ export default function MonthGrid({ days, month, today, appointments, onOpen, on
               weekdayOf(d) >= 6 && 'is-weekend',
             ].filter(Boolean).join(' ');
             return (
-              <div key={d} role="gridcell" className={clases}
+              <div key={d} role="gridcell" className={clases} data-tour={d === today ? 'age-today' : undefined}
                 onDoubleClick={onNew ? () => onNew(d) : undefined}>
                 <div className="ag-month-top">
                   <button type="button" className="ag-month-num" onClick={() => onDay(d)}

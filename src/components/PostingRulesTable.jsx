@@ -11,6 +11,7 @@ import DataTable from './DataTable.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
 import StatusBadge from './StatusBadge.jsx';
 import { putPostingRule } from '../api/accounting.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 export default function PostingRulesTable({ rules, templates, pushToast, onChanged, onRefresh }) {
   const { t } = useTranslation();
@@ -45,6 +46,14 @@ export default function PostingRulesTable({ rules, templates, pushToast, onChang
       setGuardando(null);
     }
   };
+
+  useTourScreen({
+    /** Pone en su operación una plantilla que todavía no se usa. */
+    asociarPlantilla: () => {
+      const libre = templates.find((p) => rules.some((r) => r.useCase === p.useCase && r.templateId !== p.id));
+      if (libre) guardar(rules.find((r) => r.useCase === libre.useCase), { templateId: libre.id, active: true });
+    },
+  });
 
   const columns = [
     {

@@ -76,6 +76,7 @@ export default function DataTable({
   onRowClick,
   className = '',
   cards = true,              // true: tarjetas en el teléfono · 'tablet': también en tablet · false: nunca
+  'data-tour': recorrido,    // con qué nombre la busca el recorrido guiado
 }) {
   const { t } = useTranslation();
   const layout = useLayout();
@@ -272,7 +273,7 @@ export default function DataTable({
   );
 
   return (
-    <div className={['datatable', comoTarjetas && 'as-cards'].filter(Boolean).join(' ')}>
+    <div className={['datatable', comoTarjetas && 'as-cards'].filter(Boolean).join(' ')} data-tour={recorrido}>
       {showToolbar && (
         <div className="tbl-toolbar">
           {title && <span className="tbl-title">{title}</span>}

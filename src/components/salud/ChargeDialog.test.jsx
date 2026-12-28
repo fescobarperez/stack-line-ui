@@ -76,10 +76,29 @@ describe('ChargeDialog', () => {
     const onDone = montar();
     expect(await screen.findByText(/Factura A-000123/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Anular cobro/ }));
-    expect(screen.getByText(/emite la nota de crédito en Facturación/)).toBeInTheDocument();
+    expect(screen.getByText(/La factura sigue vigente/)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).toBeNull();
     fireEvent.change(screen.getByLabelText('Motivo de la anulación *'), { target: { value: 'Cobro duplicado' } });
     fireEvent.click(screen.getAllByRole('button', { name: /Anular cobro/ }).at(-1));
-    await waitFor(() => expect(voidCharge).toHaveBeenCalledWith(9, 'Cobro duplicado'));
+    await waitFor(() => expect(voidCharge).toHaveBeenCalledWith(9, 'Cobro duplicado', false));
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it('quien puede anular facturas anula las dos, o deja la factura', async () => {
+    getChargeOptions.mockResolvedValue({ ...BASE, charge: {
+      id: 9, method: 'venta', price: 200, discount: 0, total: 200, creditAmount: 0, cashAmount: 200, saleId: 77, saleNumber: 'A-000123',
+      status: 'vigente', paymentMethod: 'efectivo',
+    } });
+    voidCharge.mockResolvedValue({ charge: { id: 9, status: 'anulado' } });
+    montar({ canVoidInvoice: true });
+    fireEvent.click(await screen.findByRole('button', { name: /Anular cobro/ }));
+    const casilla = screen.getByRole('checkbox', { name: 'Anular también la factura A-000123' });
+    expect(casilla).toBeChecked();
+    expect(screen.getByText(/Se anula también en Contabilidad/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Motivo de la anulación *'), { target: { value: 'Duplicado' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /Anular cobro/ }).at(-1));
+    await waitFor(() => expect(voidCharge).toHaveBeenCalledWith(9, 'Duplicado', true));
+    fireEvent.click(casilla);
+    expect(screen.getByText(/La factura sigue vigente/)).toBeInTheDocument();
   });
 });

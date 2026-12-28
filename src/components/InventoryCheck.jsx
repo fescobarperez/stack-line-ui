@@ -78,7 +78,7 @@ export default function InventoryCheck({ accounts = [], onPosted, pushToast }) {
   };
 
   return (
-    <div className="inv-check">
+    <div className="inv-check" data-tour="acc-inventory">
       <section className="card" aria-labelledby="cuadre-titulo">
         <div className="card-head">
           <h3 id="cuadre-titulo">{t('inventoryCheck.compare', 'Contabilidad contra bodega')}</h3>

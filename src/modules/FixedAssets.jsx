@@ -1,13 +1,14 @@
 // Stackline — Fixed Assets / Activos Fijos (Guatemala · Decreto 26-92 ISR)
-// Data-driven: activos desde /api/fixed-assets (hook useAssets). La depreciación
-// línea recta se calcula en el front sobre el costo/fecha reales.
+// Data-driven: activos desde /api/fixed-assets (hook useAssets). Lo depreciado es
+// lo que está registrado en contabilidad; la partida de cada mes se registra en su
+// pestaña (components/AssetDepreciation.jsx).
 import React, { useState, useMemo, useEffect } from 'react';
 import SlideIndicator from '../components/SlideIndicator.jsx';
 import DatePicker from '../components/DatePicker.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
-import ExportMenu from '../components/ExportMenu.jsx';
+import AssetDepreciation from '../components/AssetDepreciation.jsx';
 import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -27,7 +28,8 @@ const DISPOSAL_KEYS = {
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import i18n from 'i18next';
-import { mesEscrito } from '../lib/encabezado.js';
+import { TASAS, depreciacion } from '../lib/activos.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q  = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct = (n) => `${((n || 0) * 100).toFixed(2)}%`;
@@ -41,7 +43,11 @@ function mapAsset(a, sucursales = new Map()) {
     cat: a.category || 'computo',
     purchase: Number(a.purchaseCost || 0),
     acquired: a.acquiredDate || '',
+    rate: a.depreciationRate == null ? null : Number(a.depreciationRate),
+    years: a.usefulLifeYears ?? null,
+    acumulada: Number(a.accumulatedDepreciation || 0),
     serial: a.serial || '',
+    branchId: a.branchId ?? null,
     branch: a.branchId ? (sucursales.get(a.branchId) || `#${a.branchId}`) : '—',
     status: (a.status === 'retired' || a.status === 'baja') ? 'baja' : (a.status || 'active'),
     notes: a.notes || '',
@@ -50,47 +56,19 @@ function mapAsset(a, sucursales = new Map()) {
 
 // ── Categorías y tasas SAT (Decreto 26-92, Art. 19) ───────────────────────
 const CATEGORIES = [
-  { id: 'edificios',    get name() { return i18n.t('fixedassets.edificiosEInstalaciones', 'Edificios e instalaciones'); },  rate: 0.05,    years: 20, icon: '🏢' },
-  { id: 'maquinaria',   get name() { return i18n.t('fixedassets.maquinariaYEquipo', 'Maquinaria y equipo'); },        rate: 0.20,    years: 5,  icon: '⚙️' },
-  { id: 'vehiculos',    get name() { return i18n.t('fixedassets.vehiculos', 'Vehículos'); },                  rate: 0.20,    years: 5,  icon: '🚛' },
-  { id: 'mobiliario',   get name() { return i18n.t('fixedassets.mobiliarioYEquipo', 'Mobiliario y equipo'); },        rate: 0.20,    years: 5,  icon: '🪑' },
-  { id: 'computo',      get name() { return i18n.t('fixedassets.equipoDeComputo', 'Equipo de cómputo'); },          rate: 0.3333,  years: 3,  icon: '💻' },
-  { id: 'herramientas', get name() { return i18n.t('fixedassets.herramientasYUtensilios', 'Herramientas y utensilios'); },  rate: 0.25,    years: 4,  icon: '🔧' },
-  { id: 'otros',        get name() { return i18n.t('fixedassets.otrosActivos', 'Otros activos'); },              rate: 0.10,    years: 10, icon: '📦' },
+  { id: 'edificios',    get name() { return i18n.t('fixedassets.edificiosEInstalaciones', 'Edificios e instalaciones'); },  ...TASAS.edificios, icon: '🏢' },
+  { id: 'maquinaria',   get name() { return i18n.t('fixedassets.maquinariaYEquipo', 'Maquinaria y equipo'); },        ...TASAS.maquinaria, icon: '⚙️' },
+  { id: 'vehiculos',    get name() { return i18n.t('fixedassets.vehiculos', 'Vehículos'); },                  ...TASAS.vehiculos, icon: '🚛' },
+  { id: 'mobiliario',   get name() { return i18n.t('fixedassets.mobiliarioYEquipo', 'Mobiliario y equipo'); },        ...TASAS.mobiliario, icon: '🪑' },
+  { id: 'computo',      get name() { return i18n.t('fixedassets.equipoDeComputo', 'Equipo de cómputo'); },          ...TASAS.computo, icon: '💻' },
+  { id: 'herramientas', get name() { return i18n.t('fixedassets.herramientasYUtensilios', 'Herramientas y utensilios'); },  ...TASAS.herramientas, icon: '🔧' },
+  { id: 'otros',        get name() { return i18n.t('fixedassets.otrosActivos', 'Otros activos'); },              ...TASAS.otros, icon: '📦' },
 ];
 
 const CAT_MAP = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
 
-const now = new Date();
-const CUR_YEAR  = now.getFullYear();
-const CUR_MONTH = now.getMonth() + 1; // 1-based
-
-// ── Mock assets ────────────────────────────────────────────────────────────
-// (activos vienen del backend)
-
-// ── Cálculo de depreciación (línea recta) ──────────────────────────────────
-function calcDepr(asset) {
-  const cat       = CAT_MAP[asset.cat];
-  const rate      = cat?.rate ?? 0.10;
-  const acqDate   = new Date(asset.acquired);
-  const acqYear   = acqDate.getFullYear();
-  const acqMonth  = acqDate.getMonth() + 1;
-
-  // Meses desde adquisición hasta hoy
-  const monthsOwned = (CUR_YEAR - acqYear) * 12 + (CUR_MONTH - acqMonth);
-
-  const deprAnual   = asset.purchase * rate;
-  const deprMensual = deprAnual / 12;
-  const deprAcum    = Math.min(asset.purchase, deprMensual * Math.max(0, monthsOwned));
-  const valorLibros = Math.max(0, asset.purchase - deprAcum);
-  const pctDepAcum  = asset.purchase > 0 ? deprAcum / asset.purchase : 0;
-  const yearsLeft   = valorLibros > 0 ? valorLibros / deprAnual : 0;
-  const fullyDepr   = valorLibros <= 0;
-
-  return { rate, deprAnual, deprMensual, deprAcum, valorLibros, pctDepAcum, yearsLeft, fullyDepr, monthsOwned };
-}
-
 const STATUS_LABELS = { get active() { return i18n.t('fixedassets.statusActiveOne', 'Activo'); }, get baja() { return i18n.t('fixedassets.dadoDeBaja', 'Dado de baja'); }, get mantenimiento() { return i18n.t('fixedassets.enMantenimiento', 'En mantenimiento'); } };
+const NUEVO = { code:'', name:'', cat:'computo', purchase:'', acquired:'', serial:'', branchId:'', notes:'', status:'active' };
 const STATUS_PILL   = { active:'success', baja:'danger', mantenimiento:'warning' };
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -99,6 +77,8 @@ export default function FixedAssets({ pushToast }) {
   const [tab,         setTab]         = useState('activos');
   const [selAsset,    setSelAsset]    = useState(null);
   const [showNew,     setShowNew]     = useState(false);
+  const [editando,    setEditando]    = useState(null);
+  const [guardando,   setGuardando]   = useState(false);
   const [showBaja,    setShowBaja]    = useState(null);
   const [bajaReason,  setBajaReason]  = useState('Obsolescencia');
   const [bajaBusy,    setBajaBusy]    = useState(false);
@@ -106,27 +86,26 @@ export default function FixedAssets({ pushToast }) {
   const [search,      setSearch]      = useState('');
   const [catFilter,   setCatFilter]   = useState('todos');
   const [statusFilter,setStatusFilter]= useState('active');
-  const [newForm,     setNewForm]     = useState({
-    name:'', cat:'computo', purchase:'', acquired:'', serial:'', branchId:'', notes:''
-  });
+  const [newForm,     setNewForm]     = useState(NUEVO);
 
   const { items: assetsRaw, reload } = useAssets();
   const { items: accounts } = useAccounts();
   const { items: branches } = useBranches();
   const assets = useMemo(() => {
     const nombres = new Map(branches.map((b) => [b.id, b.name]));
-    return assetsRaw.map((a) => mapAsset(a, nombres)).map(a => ({ ...a, depr: calcDepr(a) }));
+    return assetsRaw.map((a) => mapAsset(a, nombres)).map(a => ({ ...a, depr: depreciacion(a, hoyISO()) }));
   }, [assetsRaw, branches]);
 
   const filtered = assets.filter(a => {
     if (search && !a.name.toLowerCase().includes(search.toLowerCase()) &&
         !a.id.toLowerCase().includes(search.toLowerCase())) return false;
     if (catFilter    !== 'todos'  && a.cat    !== catFilter)    return false;
-    if (statusFilter !== 'todos'  && a.status !== statusFilter) return false;
+    // «Activos» son todos los que siguen en uso, también los que están en mantenimiento.
+    if (statusFilter === 'active' ? a.status === 'baja' : statusFilter !== 'todos' && a.status !== statusFilter) return false;
     return true;
   });
 
-  const activeAssets = assets.filter(a => a.status === 'active');
+  const activeAssets = assets.filter(a => a.status !== 'baja');
 
   const assetColumns = [
     { key: 'id', header: t('common.code', 'Código'), card: 'subtitle', hideOnTablet: true, render: (a) => <span className="sku">{a.id}</span> },
@@ -136,10 +115,10 @@ export default function FixedAssets({ pushToast }) {
     { key: 'cat', header: t('common.category', 'Categoría'), sortable: true, hideOnTablet: true, render: (a) => { const cat = CAT_MAP[a.cat]; return <span><span style={{ marginRight: 5 }}>{cat?.icon}</span>{cat?.name}</span>; } },
     { key: 'branch', header: t('common.branch', 'Sucursal'), sortable: true, hideOnLaptop: true, hideOnTablet: true, render: (a) => <span style={{ color: 'var(--muted)' }}>{a.branch}</span> },
     { key: 'purchase', header: t('fixedassets.historicalCostShort', 'Costo histórico'), align: 'right', sortable: true, hideOnTablet: true, render: (a) => <span className="num">{Q(a.purchase)}</span> },
-    { key: 'deprAcum', header: t('fixedassets.accDeprShort', 'Dep. acumulada'), align: 'right', hideOnTablet: true, render: (a) => <span className="num" style={{ color: 'var(--danger)' }}>{a.status === 'active' ? Q(a.depr.deprAcum) : '—'}</span> },
-    { key: 'valorLibros', header: t('fixedassets.bookValue', 'Valor en libros'), align: 'right', sortable: true, card: 'amount', sortValue: (a) => a.depr.valorLibros, render: (a) => <span className="num" style={{ fontWeight: 500, color: a.depr.fullyDepr ? 'var(--muted)' : undefined }}>{a.status === 'active' ? Q(a.depr.valorLibros) : '—'}</span> },
+    { key: 'deprAcum', header: t('fixedassets.accDeprShort', 'Dep. acumulada'), align: 'right', hideOnTablet: true, render: (a) => <span className="num" style={{ color: 'var(--danger)' }}>{a.status !== 'baja' ? Q(a.depr.deprAcum) : '—'}</span> },
+    { key: 'valorLibros', header: t('fixedassets.bookValue', 'Valor en libros'), align: 'right', sortable: true, card: 'amount', sortValue: (a) => a.depr.valorLibros, render: (a) => <span className="num" style={{ fontWeight: 500, color: a.depr.fullyDepr ? 'var(--muted)' : undefined }}>{a.status !== 'baja' ? Q(a.depr.valorLibros) : '—'}</span> },
     { key: 'pctDep', header: t('fixedassets.pctDepr', '% Dep.'), hideOnLaptop: true, render: (a) => {
-      if (a.status !== 'active') return null;
+      if (a.status === 'baja') return null;
       const barW = Math.round(a.depr.pctDepAcum * 100);
       return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 120 }}>
@@ -163,50 +142,74 @@ export default function FixedAssets({ pushToast }) {
       count: activeAssets.filter(a => a.cat === c.id).length,
       costo: activeAssets.filter(a => a.cat === c.id).reduce((s,a) => s + a.purchase, 0),
       libros:activeAssets.filter(a => a.cat === c.id).reduce((s,a) => s + a.depr.valorLibros, 0),
+      mensual: activeAssets.filter(a => a.cat === c.id).reduce((s,a) => s + a.depr.deprMensual, 0),
     })).filter(c => c.count > 0),
   }), [assets]);
 
-  const periodoDepr = `${CUR_YEAR}-${String(CUR_MONTH).padStart(2, '0')}`;
-  const bloquesDepr = () => [{
-    titulo: t('fixedassets.tabs.depreciation', 'Depreciación del período'), moneda: [3, 5, 6, 7, 8],
-    cabeceras: [t('common.code', 'Código'), t('fixedassets.asset', 'Activo'), t('common.category', 'Categoría'), t('fixedassets.historicalCostShort', 'Costo histórico'),
-      `${t('fixedassets.annualRate', 'Tasa anual')} %`, t('fixedassets.annualDepr', 'Dep. anual'), t('fixedassets.monthlyDeprShort', 'Dep. mensual'),
-      t('fixedassets.accDeprShort', 'Dep. acumulada'), t('fixedassets.bookValue', 'Valor en libros')],
-    filas: activeAssets.map(a => [a.id, a.name, CAT_MAP[a.cat]?.name ?? a.cat, a.purchase, Math.round(a.depr.rate * 10000) / 100,
-      a.depr.deprAnual, a.depr.deprMensual, a.depr.deprAcum, a.depr.valorLibros]),
-    totales: ['', t('fixedassets.totals', 'TOTALES'), '', summary.totalCosto, null, summary.totalAnual, summary.totalMensual, summary.totalAcum, summary.totalLibros],
-  }];
-
   const setNew = (k, v) => setNewForm(f => ({ ...f, [k]: v }));
 
+  const abrirNuevo = () => setShowNew(true);
+  const abrirEditar = (a) => {
+    setNewForm({ code: a.id, name: a.name, cat: a.cat, purchase: String(a.purchase), acquired: a.acquired, serial: a.serial,
+      branchId: a.branchId ? String(a.branchId) : '', notes: a.notes, status: a.status });
+    setSelAsset(null);
+    setEditando(a);
+  };
+  // Lo que se escribió de uno nuevo se queda por si cerró sin querer; los datos de otro, no.
+  const cerrarFicha = () => { setShowNew(false); if (editando) { setEditando(null); setNewForm(NUEVO); } };
+  // Al editar se conserva la tasa que tiene, salvo que cambie de categoría.
+  const tasaFicha = editando && editando.cat === newForm.cat && editando.rate != null
+    ? { rate: editando.rate, years: editando.years ?? CAT_MAP[newForm.cat]?.years }
+    : CAT_MAP[newForm.cat] ?? TASAS.otros;
+
   const handleSaveNew = async () => {
+    if (guardando) return;
     if (!newForm.name || !newForm.purchase || !newForm.acquired) {
       pushToast && pushToast(t('fixedassets.completaNombreValorYFechaDe', 'Completa nombre, valor y fecha de adquisición'), 'danger');
       return;
     }
-    const cat = CAT_MAP[newForm.cat];
+    const datos = {
+      assetCode: newForm.code.trim() || null,
+      name: newForm.name,
+      category: newForm.cat,
+      purchaseCost: parseFloat(newForm.purchase) || 0,
+      acquiredDate: newForm.acquired,
+      serial: newForm.serial || null,
+      branchId: newForm.branchId ? Number(newForm.branchId) : null,
+      status: newForm.status,
+      depreciationRate: tasaFicha.rate,
+      usefulLifeYears: tasaFicha.years ?? null,
+      notes: newForm.notes || null,
+    };
+    setGuardando(true);
     try {
-      await createAsset({
-        assetCode: newForm.serial || null,
-        name: newForm.name,
-        category: newForm.cat,
-        purchaseCost: parseFloat(newForm.purchase) || 0,
-        acquiredDate: newForm.acquired,
-        serial: newForm.serial || null,
-        branchId: newForm.branchId ? Number(newForm.branchId) : null,
-        status: 'active',
-        depreciationRate: cat?.rate ?? null,
-        usefulLifeYears: cat?.years ?? null,
-        notes: newForm.notes || null,
-      });
+      if (editando) await updateAsset(editando.apiId, datos); else await createAsset(datos);
       await reload();
-      pushToast && pushToast(t('fixedassets.activoRegistrado', 'Activo "{{name}}" registrado', { name: newForm.name }), 'success');
-      setShowNew(false);
-      setNewForm({ name:'', cat:'computo', purchase:'', acquired:'', serial:'', branchId:'', notes:'' });
+      pushToast && pushToast(editando ? t('fixedassets.assetSaved', 'Cambios de «{{name}}» guardados', { name: newForm.name })
+        : t('fixedassets.activoRegistrado', 'Activo "{{name}}" registrado', { name: newForm.name }), 'success');
+      cerrarFicha();
+      setNewForm(NUEVO);
     } catch (err) {
-      pushToast && pushToast(t('fixedassets.noSePudoRegistrarElActivo', 'No se pudo registrar el activo:') + ' ' + err.message, 'danger');
-    }
+      pushToast && pushToast((editando ? t('fixedassets.assetNotSaved', 'No se pudieron guardar los cambios:')
+        : t('fixedassets.noSePudoRegistrarElActivo', 'No se pudo registrar el activo:')) + ' ' + err.message, 'danger');
+    } finally { setGuardando(false); }
   };
+
+  // Para el recorrido guiado: por dónde va y qué puede hacer por la persona.
+  useTourScreen({
+    busy: Boolean(showNew || editando || selAsset || showBaja || showConfig),
+    pestanaActivos: tab,
+    creandoActivo: showNew,
+    conActivo: Boolean(newForm.name && newForm.purchase && newForm.acquired),
+    verPestanaActivos: setTab,
+    nuevoActivo: abrirNuevo,
+    cerrarActivo: () => setShowNew(false),
+    // Lo que la persona ya escribió se queda; la categoría acompaña al nombre de ejemplo.
+    ponerActivo: ({ name, cat, purchase, acquired }) => setNewForm((f) => ({
+      ...f, ...(f.name ? {} : { name, cat }), purchase: f.purchase || purchase, acquired: f.acquired || acquired,
+    })),
+    guardarActivo: handleSaveNew,
+  });
 
   const handleBaja = async () => {
     setBajaBusy(true);
@@ -233,13 +236,13 @@ export default function FixedAssets({ pushToast }) {
         <div>
           <h1 className="page-title">{t('fixedassets.title', 'Activos Fijos')}</h1>
           <div className="page-subtitle">
-            {t('fixedassets.subtitle', 'Depreciación línea recta · Decreto 26-92 ISR Guatemala')} · {CUR_YEAR}
+            {t('fixedassets.subtitle', 'Depreciación línea recta · Decreto 26-92 ISR Guatemala')}
           </div>
         </div>
         <div className="page-head-actions">
           <Button icon="settings" onClick={() => setShowConfig(true)}>{t('fixedassets.accountConfig', 'Configuración contable')}
           </Button>
-          <Button icon="plus" variant="accent" onClick={() => setShowNew(true)}>{t('fixedassets.newAsset', 'Nuevo activo')}
+          <Button icon="plus" variant="accent" data-tour="fa-new" onClick={abrirNuevo}>{t('fixedassets.newAsset', 'Nuevo activo')}
           </Button>
         </div>
       </div>
@@ -252,7 +255,7 @@ export default function FixedAssets({ pushToast }) {
           { id:'categorias',   label: t('fixedassets.tabs.categories', 'Categorías SAT') },
           { id:'bajas',        label: t('fixedassets.tabs.retirements', 'Bajas') },
         ].map(t2 => (
-          <button key={t2.id} className={`tab ${tab === t2.id ? 'active':''}`}
+          <button key={t2.id} className={`tab ${tab === t2.id ? 'active':''}`} data-tour={t2.id === 'depreciacion' ? 'fa-tab-depr' : undefined}
             onClick={() => setTab(t2.id)}>{t2.label}
           </button>
         ))}
@@ -263,7 +266,7 @@ export default function FixedAssets({ pushToast }) {
       {tab === 'activos' && (
         <>
           {/* KPIs */}
-          <div className="stat-grid" style={{gridTemplateColumns:'repeat(4,1fr)', marginBottom:16}}>
+          <div className="stat-grid" data-tour="fa-figures" style={{gridTemplateColumns:'repeat(4,1fr)', marginBottom:16}}>
             <StatCard
               icon="box" tone="pri"
               label={t('fixedassets.historicalCost', 'Costo histórico total')}
@@ -308,7 +311,7 @@ export default function FixedAssets({ pushToast }) {
               aria-label={t('common.category', 'Categoría')} />
             <Autocomplete value={statusFilter}
               onChange={(id) => setStatusFilter(id == null || id === '' ? 'todos' : String(id))}
-              options={[{ id: 'todos', name: t('fixedassets.allStatuses', 'Todos los estados') }, { id: 'active', name: t('fixedassets.statusActive', 'Activos') }, { id: 'baja', name: t('fixedassets.statusRetired', 'Dados de baja') }]}
+              options={[{ id: 'todos', name: t('fixedassets.allStatuses', 'Todos los estados') }, { id: 'active', name: t('fixedassets.statusActive', 'Activos') }, { id: 'mantenimiento', name: STATUS_LABELS.mantenimiento }, { id: 'baja', name: t('fixedassets.statusRetired', 'Dados de baja') }]}
               allowClear={false}
               emptyText={t('common.noMatches', 'Sin coincidencias')}
               aria-label={t('common.status', 'Estado')} />
@@ -316,6 +319,7 @@ export default function FixedAssets({ pushToast }) {
           </div>
 
           {/* Tabla */}
+          <div data-tour="fa-list">
           <DataTable
             rowKey={(a) => a.id}
             columns={assetColumns}
@@ -326,139 +330,13 @@ export default function FixedAssets({ pushToast }) {
             onView={(a) => setSelAsset(a)}
             empty={t('fixedassets.noAssets', 'Sin activos')}
           />
+          </div>
         </>
       )}
 
       {/* ── TAB: DEPRECIACIÓN DEL PERÍODO ── */}
       {tab === 'depreciacion' && (
-        <>
-          <div className="card" style={{marginBottom:16}}>
-            <div className="card-head">
-              <div>
-                <h3>{t('fixedassets.deprEntry', 'Partida de depreciación')} — {`${String(CUR_MONTH).padStart(2,'0')}/${CUR_YEAR}`}</h3>
-                <div className="meta">{t('fixedassets.straightLineMethod', 'Línea recta · Método aceptado SAT Decreto 26-92')}</div>
-              </div>
-              <div className="row gap-6">
-                <Button icon="receipt" size="sm">{t('fixedassets.registerEntry', 'Registrar partida')}</Button>
-                <ExportMenu size="sm" nombre={`depreciacion-${periodoDepr}`} titulo={t('exportar.depreciacion', 'Depreciación de activos fijos')}
-                  filtros={[[t('ledger.period', 'Período'), mesEscrito(periodoDepr)]]} nota={t('fixedassets.straightLineMethod', 'Línea recta · Método aceptado SAT Decreto 26-92')}
-                  bloques={bloquesDepr} pushToast={pushToast} />
-              </div>
-            </div>
-            <div className="tbl-wrap">
-              <table className="mtable tbl-stack">
-                <thead>
-                  <tr>
-                    <th>{t('common.code', 'Código')}</th>
-                    <th>{t('fixedassets.asset', 'Activo')}</th>
-                    <th>{t('common.category', 'Categoría')}</th>
-                    <th className="num">{t('fixedassets.historicalCostShort', 'Costo histórico')}</th>
-                    <th className="num">{t('fixedassets.annualRate', 'Tasa anual')}</th>
-                    <th className="num">{t('fixedassets.annualDepr', 'Dep. anual')}</th>
-                    <th className="num">{t('fixedassets.monthlyDeprShort', 'Dep. mensual')}</th>
-                    <th className="num">{t('fixedassets.accDeprShort', 'Dep. acumulada')}</th>
-                    <th className="num">{t('fixedassets.bookValue', 'Valor en libros')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {activeAssets.map(a => {
-                    const cat = CAT_MAP[a.cat];
-                    return (
-                      <tr key={a.id}>
-                        <td className="mono">{a.id}</td>
-                        <td style={{fontWeight:500}}>{a.name}</td>
-                        <td><span style={{marginRight:4}}>{cat?.icon}</span>{cat?.name}</td>
-                        <td className="num">{Q(a.purchase)}</td>
-                        <td className="num mono">{pct(a.depr.rate)}</td>
-                        <td className="num">{Q(a.depr.deprAnual)}</td>
-                        <td className="num" style={{ color:'var(--accent)', fontWeight:500 }}>
-                          {Q(a.depr.deprMensual)}
-                        </td>
-                        <td className="num" style={{color:'var(--danger)'}}>{Q(a.depr.deprAcum)}</td>
-                        <td className="num" style={{ fontWeight:500,
-                          color: a.depr.fullyDepr ? 'var(--muted)' : 'var(--text)' }}>
-                          {Q(a.depr.valorLibros)}
-                          {a.depr.fullyDepr && <span className="badge-m3 warning" style={{ marginLeft:6 }}>{t('fixedassets.exhausted', 'Agotado')}</span>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr style={{background:'var(--surface-2)', fontWeight: 500}}>
-                    <td colSpan={3} style={{padding:'8px 12px'}}>{t('fixedassets.totals', 'TOTALES')}</td>
-                    <td className="num" style={{padding:'8px 12px'}}>{Q(summary.totalCosto)}</td>
-                    <td/>
-                    <td className="num" style={{padding:'8px 12px'}}>{Q(summary.totalAnual)}</td>
-                    <td className="num" style={{padding:'8px 12px', color:'var(--accent)'}}>{Q(summary.totalMensual)}</td>
-                    <td className="num" style={{padding:'8px 12px', color:'var(--danger)'}}>{Q(summary.totalAcum)}</td>
-                    <td className="num" style={{padding:'8px 12px'}}>{Q(summary.totalLibros)}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
-
-          {/* Asiento contable sugerido */}
-          <div className="card">
-            <div className="card-head">
-              <h3>{t('fixedassets.suggestedEntry', 'Asiento contable sugerido')}</h3>
-              <span className="meta">{`${String(CUR_MONTH).padStart(2,'0')}/${CUR_YEAR}`}</span>
-            </div>
-            <div className="card-body">
-              <table className="mtable tbl-stack">
-                <thead>
-                  <tr><th>{t('fixedassets.account', 'Cuenta')}</th><th>{t('common.description', 'Descripción')}</th><th className="num">{t('fixedassets.debit', 'Débito')}</th><th className="num">{t('fixedassets.credit', 'Crédito')}</th></tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="mono">6-1-03-001</td>
-                    <td>{t('fixedassets.gastoDepreciacionEdificios', 'Gasto depreciación — Edificios')}</td>
-                    <td className="num">{Q(activeAssets.filter(a=>a.cat==='edificios').reduce((s,a)=>s+a.depr.deprMensual,0))}</td>
-                    <td className="num">—</td>
-                  </tr>
-                  <tr>
-                    <td className="mono">6-1-03-002</td>
-                    <td>{t('fixedassets.gastoDepreciacionMaquinariaYEquipo', 'Gasto depreciación — Maquinaria y equipo')}</td>
-                    <td className="num">{Q(activeAssets.filter(a=>['maquinaria','herramientas'].includes(a.cat)).reduce((s,a)=>s+a.depr.deprMensual,0))}</td>
-                    <td className="num">—</td>
-                  </tr>
-                  <tr>
-                    <td className="mono">6-1-03-003</td>
-                    <td>{t('fixedassets.gastoDepreciacionVehiculos', 'Gasto depreciación — Vehículos')}</td>
-                    <td className="num">{Q(activeAssets.filter(a=>a.cat==='vehiculos').reduce((s,a)=>s+a.depr.deprMensual,0))}</td>
-                    <td className="num">—</td>
-                  </tr>
-                  <tr>
-                    <td className="mono">6-1-03-004</td>
-                    <td>{t('fixedassets.gastoDepreciacionEquipoDeComputo', 'Gasto depreciación — Equipo de cómputo')}</td>
-                    <td className="num">{Q(activeAssets.filter(a=>a.cat==='computo').reduce((s,a)=>s+a.depr.deprMensual,0))}</td>
-                    <td className="num">—</td>
-                  </tr>
-                  <tr>
-                    <td className="mono">6-1-03-005</td>
-                    <td>{t('fixedassets.gastoDepreciacionMobiliario', 'Gasto depreciación — Mobiliario')}</td>
-                    <td className="num">{Q(activeAssets.filter(a=>a.cat==='mobiliario').reduce((s,a)=>s+a.depr.deprMensual,0))}</td>
-                    <td className="num">—</td>
-                  </tr>
-                  <tr style={{background:'var(--surface-2)'}}>
-                    <td className="mono">1-2-01-099</td>
-                    <td>{t('fixedassets.depreciacionAcumuladaAcumuladoDelPeriodo', 'Depreciación acumulada (acumulado del período)')}</td>
-                    <td className="num">—</td>
-                    <td className="num" style={{ fontWeight:500, color:'var(--accent)' }}>{Q(summary.totalMensual)}</td>
-                  </tr>
-                </tbody>
-                <tfoot>
-                  <tr style={{fontWeight: 500}}>
-                    <td colSpan={2} style={{padding:'8px 12px'}}>{t('fixedassets.totals', 'TOTALES')}</td>
-                    <td className="num" style={{padding:'8px 12px'}}>{Q(summary.totalMensual)}</td>
-                    <td className="num" style={{padding:'8px 12px'}}>{Q(summary.totalMensual)}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
-        </>
+        <AssetDepreciation assets={assets} categorias={CAT_MAP} onRegistered={reload} pushToast={pushToast} />
       )}
 
       {/* ── TAB: CATEGORÍAS SAT ── */}
@@ -500,7 +378,7 @@ export default function FixedAssets({ pushToast }) {
                         </div>
                         <div className="detail-row">
                           <span className="detail-label">{t('fixedassets.totalMonthlyDepr', 'Dep. mensual total')}</span>
-                          <span className="mono">{Q(info.costo * cat.rate / 12)}</span>
+                          <span className="mono">{Q(info.mensual)}</span>
                         </div>
                       </>
                     )}
@@ -582,7 +460,7 @@ export default function FixedAssets({ pushToast }) {
                 <StatusBadge tone={STATUS_PILL[selAsset.status]}>
                   {STATUS_LABELS[selAsset.status]}
                 </StatusBadge>
-                <span className="badge-m3">{selAsset.branch}</span>
+                {selAsset.branch && selAsset.branch !== '—' && <span className="badge-m3">{selAsset.branch}</span>}
               </div>
 
               {/* Datos */}
@@ -603,7 +481,7 @@ export default function FixedAssets({ pushToast }) {
               </div>
 
               {/* Depreciación */}
-              {selAsset.status === 'active' && (() => {
+              {selAsset.status !== 'baja' && (() => {
                 const d = selAsset.depr;
                 const barW = Math.round(d.pctDepAcum * 100);
                 return (
@@ -637,6 +515,12 @@ export default function FixedAssets({ pushToast }) {
                                 {d.fullyDepr && <span className="badge-m3 warning" style={{ marginLeft:8 }}>{t('fixedassets.fullyDepreciated', 'Totalmente depreciado')}</span>}
                               </td>
                             </tr>
+                            {d.porRegistrar > 0 && (
+                              <tr>
+                                <td>{t('fixedassets.stillToRegister', 'Falta registrar hasta este mes')}</td>
+                                <td className="num">{Q(d.porRegistrar)}</td>
+                              </tr>
+                            )}
                             {!d.fullyDepr && (
                               <tr>
                                 <td>{t('fixedassets.remainingYears', 'Años restantes (estimado)')}</td>
@@ -653,27 +537,29 @@ export default function FixedAssets({ pushToast }) {
             </div>
             <div className="drawer-foot">
               <Button variant="ghost" onClick={() => setSelAsset(null)}>{t('common.close', 'Cerrar')}</Button>
-              {selAsset.status === 'active' && (
+              {selAsset.status !== 'baja' && (
                 <Button icon="trash" variant="danger" onClick={() => { setBajaReason('Obsolescencia'); setShowBaja(selAsset); setSelAsset(null); }}>{t('fixedassets.retire', 'Dar de baja')}
                 </Button>
               )}
-              <Button icon="edit" variant="accent">{t('common.edit', 'Editar')}</Button>
+              {selAsset.status !== 'baja' && (
+                <Button icon="edit" variant="accent" onClick={() => abrirEditar(selAsset)}>{t('common.edit', 'Editar')}</Button>
+              )}
             </div>
           </div>
         </>
       )}
 
-      {/* ── MODAL: Nuevo activo ── */}
-      {showNew && (
-        <div className="modal-overlay" onClick={() => setShowNew(false)}>
+      {/* ── MODAL: Nuevo activo o cambios de uno ── */}
+      {(showNew || editando) && (
+        <div className="modal-overlay" onClick={cerrarFicha}>
           <div className="modal" style={{width:560}} onClick={e => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>{t('fixedassets.registerNewAsset', 'Registrar nuevo activo fijo')}</h3>
-              <button className="icon-btn" onClick={() => setShowNew(false)}><Icon name="x"/></button>
+              <h3>{editando ? t('fixedassets.editAsset', 'Editar activo fijo') : t('fixedassets.registerNewAsset', 'Registrar nuevo activo fijo')}</h3>
+              <button className="icon-btn" onClick={cerrarFicha}><Icon name="x"/></button>
             </div>
             <div className="modal-body">
               <div className="form-grid">
-                <div className="field span-2">
+                <div className="field span-2" data-tour="as-name">
                   <label className="field-label">{t('fixedassets.nameDescription', 'Nombre / descripción')}</label>
                   <input className="field-input" placeholder={t('fixedassets.namePlaceholder', 'Ej. Camión Isuzu 2026')}
                     value={newForm.name} onChange={e => setNew('name', e.target.value)}/>
@@ -697,12 +583,17 @@ export default function FixedAssets({ pushToast }) {
                   <input className="field-input mono" type="number" placeholder="0.00"
                     value={newForm.purchase} onChange={e => setNew('purchase', e.target.value)}/>
                 </div>
-                <div className="field">
+                <div className="field" data-tour="as-acquired">
                   <label className="field-label">{t('fixedassets.acquisitionDate', 'Fecha de adquisición')}</label>
                   <DatePicker value={newForm.acquired} onChange={(iso) => setNew('acquired', iso)}
                     aria-label={t('fixedassets.acquired', 'Fecha de adquisición')} />
                 </div>
-                <div className="field span-2">
+                <div className="field">
+                  <label className="field-label">{t('common.code', 'Código')}</label>
+                  <input className="field-input mono" maxLength={20} placeholder={t('fixedassets.codePlaceholder', 'Se genera solo')} aria-label={t('common.code', 'Código')}
+                    value={newForm.code} onChange={e => setNew('code', e.target.value)}/>
+                </div>
+                <div className="field">
                   <label className="field-label">{t('fixedassets.serialPlateOptional', 'No. de serie / placa (opcional)')}</label>
                   <input className="field-input mono" placeholder={t('fixedassets.serialPlaceholder', 'Ej. ABC-1234')}
                     value={newForm.serial} onChange={e => setNew('serial', e.target.value)}/>
@@ -712,16 +603,25 @@ export default function FixedAssets({ pushToast }) {
                   <input className="field-input" placeholder={t('fixedassets.additionalDesc', 'Descripción adicional…')}
                     value={newForm.notes} onChange={e => setNew('notes', e.target.value)}/>
                 </div>
+                {editando && (
+                  <div className="field span-2">
+                    <label className="field-label">{t('common.status', 'Estado')}</label>
+                    <Autocomplete value={newForm.status} onChange={(id) => setNew('status', id === 'mantenimiento' ? 'mantenimiento' : 'active')} allowClear={false}
+                      options={[{ id: 'active', name: STATUS_LABELS.active }, { id: 'mantenimiento', name: STATUS_LABELS.mantenimiento }]}
+                      emptyText={t('common.noMatches', 'Sin coincidencias')} aria-label={t('common.status', 'Estado')} />
+                    <span className="cfg-hint">{t('fixedassets.statusHint', 'En mantenimiento sigue perdiendo valor cada mes. Para quitarlo de tus activos usa «Dar de baja».')}</span>
+                  </div>
+                )}
               </div>
 
               {/* Preview tasa seleccionada */}
               {newForm.cat && newForm.purchase && (
-                <div style={{marginTop:16, padding:'12px 14px', background:'var(--accent-soft)', borderRadius:'var(--r-md)'}}>
+                <div data-tour="as-preview" style={{marginTop:16, padding:'12px 14px', background:'var(--accent-soft)', borderRadius:'var(--r-md)'}}>
                   <div style={{fontFamily:'var(--font-mono)', fontSize: 11, color:'var(--accent-ink)', textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:6}}>
                     {t('fixedassets.deprPreview', 'Vista previa depreciación')}
                   </div>
                   {(() => {
-                    const cat = CAT_MAP[newForm.cat];
+                    const cat = tasaFicha;
                     const val = parseFloat(newForm.purchase) || 0;
                     return (
                       <div className="row" style={{gap:20, flexWrap:'wrap'}}>
@@ -744,8 +644,8 @@ export default function FixedAssets({ pushToast }) {
               )}
             </div>
             <div className="modal-foot">
-              <Button variant="ghost" onClick={() => setShowNew(false)}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" onClick={handleSaveNew}>{t('fixedassets.registerAsset', 'Registrar activo')}
+              <Button variant="ghost" onClick={cerrarFicha}>{t('common.cancel', 'Cancelar')}</Button>
+              <Button icon="check" variant="accent" disabled={guardando} onClick={handleSaveNew} data-tour="as-save">{editando ? t('common.saveChanges', 'Guardar cambios') : t('fixedassets.registerAsset', 'Registrar activo')}
               </Button>
             </div>
           </div>
@@ -896,6 +796,7 @@ function DisposalConfigModal({ accounts, pushToast, onClose }) {
             <>
               <AccountSelect label={t('fixedassets.assetAccount', 'Activo fijo — costo (crédito)')} value={sel.asset} onChange={v => setSel(s => ({ ...s, asset: v }))} />
               <AccountSelect label={t('fixedassets.accDepr', 'Depreciación acumulada (débito)')} value={sel.depr} onChange={v => setSel(s => ({ ...s, depr: v }))} />
+              <span className="cfg-hint fa-same-account">{t('fixedassets.sameAccount', 'Que sea la misma donde entra la depreciación de cada mes (Contabilidad → Partidas automáticas).')}</span>
               <AccountSelect label={t('fixedassets.lossAccount', 'Pérdida en baja de activos (débito)')} value={sel.loss} onChange={v => setSel(s => ({ ...s, loss: v }))} />
             </>
           )}

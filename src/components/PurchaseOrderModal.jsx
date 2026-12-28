@@ -7,6 +7,9 @@ import Button from './Button.jsx';
 import Icon from './Icon.jsx';
 import { useProjects } from '../hooks/useOperations.js';
 import { listProducts } from '../api/catalog.js';
+import { comoSeCompra } from '../lib/ordenCompra.js';
+import { nombreDeUnidad } from '../lib/unidades.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 
@@ -60,9 +63,10 @@ export default function PurchaseOrderModal({ suppliers, branches, products, inic
   const setItem = (idx, key, val) => setItems(prev => prev.map((it, i) => i === idx ? { ...it, [key]: val } : it));
 
   const selectProduct = (idx, p) => {
+    const { costo, presentacion } = comoSeCompra(p);
     setItems(prev => prev.map((it, i) => i === idx
       // En una línea que viene de una solicitud manda el precio cotizado.
-      ? { ...it, productId: p.id, sku: p.sku, name: p.name, unitCost: it.pedido && it.unitCost ? it.unitCost : String(p.cost ?? '') }
+      ? { ...it, productId: p.id, sku: p.sku, name: p.name, presentacion, unitCost: it.pedido && it.unitCost ? it.unitCost : String(costo) }
       : it));
     setSearch('');
   };
@@ -77,10 +81,26 @@ export default function PurchaseOrderModal({ suppliers, branches, products, inic
   const valid = branchId && usable.length > 0 && incompletas === 0 && !busy;
 
   const handleSubmit = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     if (!valid) return;
     onSave({ supplierId, branchId, projectId, notes, items: usable, total });
   };
+
+  useTourScreen({
+    conSucursal: Boolean(branchId),
+    conProductos: usable.length > 0,
+    ponerDestino: () => {
+      const activa = branches.find((b) => b.status === 'active');
+      if (activa) setBranchId(String(activa.id));
+      if (suppliers[0]) setSupplierId((s) => s || String(suppliers[0].id));
+    },
+    ponerProducto: () => {
+      if (!products[0]) return;
+      selectProduct(items.length - 1, products[0]);
+      setItem(items.length - 1, 'qtyOrdered', 12);
+    },
+    crearOrden: handleSubmit,
+  });
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -91,7 +111,7 @@ export default function PurchaseOrderModal({ suppliers, branches, products, inic
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
-            <div className="form-grid" style={{ marginBottom: 16 }}>
+            <div className="form-grid" style={{ marginBottom: 16 }} data-tour="pur-where">
               <div className="field">
                 <label className="field-label">{t('common.supplier', 'Proveedor')}</label>
                 <Autocomplete value={supplierId} onChange={(id) => setSupplierId(id == null ? '' : String(id))}
@@ -133,7 +153,7 @@ export default function PurchaseOrderModal({ suppliers, branches, products, inic
             <div style={{ marginBottom: 8, fontWeight: 500, fontSize: 12 }}>{t('purchases.products', 'Productos')}</div>
 
             {/* Buscador de productos */}
-            <div style={{ position: 'relative', marginBottom: 12 }}>
+            <div style={{ position: 'relative', marginBottom: 12 }} data-tour="pur-search">
               <div className="search-wrap">
                 <Icon name="search" className="icon" size={13} />
                 <input className="search-input" placeholder={t('purchases.searchProductPlaceholder', 'Buscar producto para agregar…')} value={search} onChange={e => setSearch(e.target.value)} />
@@ -152,7 +172,7 @@ export default function PurchaseOrderModal({ suppliers, branches, products, inic
               )}
             </div>
 
-            <table className="data-table tbl-stack" style={{ marginBottom: 8 }}>
+            <table className="data-table tbl-stack" style={{ marginBottom: 8 }} data-tour="pur-items">
               <thead>
                 <tr>
                   <th>{t('purchases.productSku', 'Producto (SKU)')}</th>
@@ -167,9 +187,15 @@ export default function PurchaseOrderModal({ suppliers, branches, products, inic
                   <tr key={idx}>
                     <td>
                       {item.name ? (
-                        <div>
+                        <div className="po-item">
                           <div style={{ fontWeight: 500, fontSize: 14 }}>{item.name}</div>
                           <div className="mono muted" style={{ fontSize: 11 }}>{item.sku}</div>
+                          {item.presentacion && (
+                            <div className="cfg-hint">
+                              {t('purchases.byPresentation', 'Cantidad y costo por {{compra}}: cada una trae {{n}} {{unit}}.', {
+                                compra: nombreDeUnidad(item.presentacion.compra, t) || t('purchases.presentation', 'presentación'), n: item.presentacion.factor, unit: nombreDeUnidad(item.presentacion.unit, t) })}
+                            </div>
+                          )}
                         </div>
                       ) : item.pedido ? (
                         <div className="field">
@@ -224,7 +250,7 @@ export default function PurchaseOrderModal({ suppliers, branches, products, inic
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit" disabled={!valid}>{t('purchases.createPO', 'Crear OC')}
+            <Button icon="check" variant="accent" type="submit" disabled={!valid} data-tour="pur-create">{t('purchases.createPO', 'Crear OC')}
             </Button>
           </div>
         </form>

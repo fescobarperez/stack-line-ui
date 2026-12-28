@@ -21,7 +21,7 @@ describe('ordenDesdeSolicitud', () => {
 
   it('lo que no está en el catálogo queda por elegir, con el precio cotizado y su descuento', () => {
     const o = ordenDesdeSolicitud(rfq(), proveedores, productos);
-    expect(o.items[1]).toEqual({ pedido: 'Barniz marino', productId: null, sku: '', name: '', qtyOrdered: 2.5, unitCost: '90' });
+    expect(o.items[1]).toEqual({ pedido: 'Barniz marino', productId: null, sku: '', name: '', qtyOrdered: 2.5, unitCost: '90', presentacion: null });
   });
 
   it('dice qué proveedor no está registrado; «CF» no identifica a nadie', () => {

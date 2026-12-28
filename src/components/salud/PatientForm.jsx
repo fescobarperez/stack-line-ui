@@ -15,7 +15,8 @@ import GuardianEditor from './GuardianEditor.jsx';
 import ClinicalFields from './ClinicalFields.jsx';
 import { opts } from './options.js';
 import { useUsers } from '../../hooks/useMasters.js';
-import { ageFrom, emptyClinical, emptyContact, validateForm, MAYORIA_DE_EDAD } from '../../lib/patients.js';
+import { useTourScreen } from '../../tours/TourContext.js';
+import { ageFrom, emptyClinical, emptyContact, emptyForm, validateForm, MAYORIA_DE_EDAD } from '../../lib/patients.js';
 
 /**
  * @param {'create'|'fromClient'|'edit'} mode
@@ -43,10 +44,11 @@ export default function PatientForm({ mode, initial, canClinical = false, onSubm
     ...(conClinico ? [{ id: 'clinical', label: t('patients.tabs.clinical', 'Datos clínicos') }] : []),
   ], [t, conClinico]);
 
-  const professionals = users.filter((u) => u.status === 'active').map((u) => ({ id: u.id, name: u.name }));
+  // Sin rol no se entra a ninguna pantalla: es el usuario de TINO, no quien atiende.
+  const professionals = users.filter((u) => (u.status === 'active' && u.roleId != null) || u.id === form.patient.primaryProfessionalId).map((u) => ({ id: u.id, name: u.name }));
 
   const submit = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     const errs = validateForm(form);
     setErrores(errs);
     if (errs.length) { setTab(errs[0].tab); return; }
@@ -60,11 +62,22 @@ export default function PatientForm({ mode, initial, canClinical = false, onSubm
     }
   };
 
-  const input = (scope, k, label, { wide = false, mono = false, type = 'text', disabled = false, placeholder } = {}) => {
+  useTourScreen({
+    llenando: true,
+    fichaLista: Boolean(form.patient.birthDate) && validateForm(form).length === 0,
+    // Respeta lo que ya se escribió, salvo que con eso no se pueda guardar.
+    ponerFicha: ({ name, ...patient }) => setForm((f) => {
+      const completa = { ...f, client: { ...f.client, name: f.client.name || name }, patient: { ...f.patient, ...patient } };
+      return validateForm(completa).length ? emptyForm({ client: { name }, patient }) : completa;
+    }),
+    guardarPaciente: () => submit(),
+  });
+
+  const input = (scope, k, label, { wide = false, mono = false, type = 'text', disabled = false, placeholder, tour } = {}) => {
     const val = scope === 'client' ? form.client[k] : form.patient[k];
     const set = scope === 'client' ? setC : setP;
     return (
-      <div className={`field-group${wide ? ' span-2' : ''}`}>
+      <div className={`field-group${wide ? ' span-2' : ''}`} data-tour={tour}>
         <label className="field-label">{label}</label>
         <input className={`field-input${mono ? ' mono' : ''}`} type={type} value={val ?? ''} disabled={disabled}
           placeholder={placeholder} aria-label={label} onChange={(e) => set(k, e.target.value)} />
@@ -113,12 +126,12 @@ export default function PatientForm({ mode, initial, canClinical = false, onSubm
                 {t('patients.form.fromClientHint', 'Se usa el cliente existente. Sus datos de contacto se editan después desde la ficha del paciente.')}
               </div>
             )}
-            {input('client', 'name', t('patients.fields.name', 'Nombre completo *'), { wide: true, disabled: clienteFijo })}
+            {input('client', 'name', t('patients.fields.name', 'Nombre completo *'), { wide: true, disabled: clienteFijo, tour: 'pat-name' })}
             {input('patient', 'preferredName', t('patients.fields.preferredName', 'Cómo prefiere que le llamen'))}
             {select('docType', t('patients.fields.docType', 'Documento'), 'docType')}
             {input('patient', 'docNumber', t('patients.fields.docNumber', 'Número de documento'), { mono: true })}
             {fecha('birthDate', t('patients.fields.birthDate', 'Fecha de nacimiento'))}
-            <div className="field-group">
+            <div className="field-group" data-tour="pat-age">
               <span className="field-label">{t('patients.fields.age', 'Edad')}</span>
               <span className="salud-age">
                 {edad == null ? '—' : t('patients.ageYears', '{{n}} años', { n: edad })}
@@ -205,7 +218,7 @@ export default function PatientForm({ mode, initial, canClinical = false, onSubm
 
       <div className="modal-foot">
         <Button type="button" variant="ghost" onClick={onCancel}>{t('common.cancel', 'Cancelar')}</Button>
-        <Button type="submit" variant="accent" icon="check" disabled={saving}>
+        <Button type="submit" variant="accent" icon="check" disabled={saving} data-tour="pat-save">
           {mode === 'edit' ? t('common.save', 'Guardar') : t('patients.form.register', 'Registrar paciente')}
         </Button>
       </div>

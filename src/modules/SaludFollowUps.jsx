@@ -14,19 +14,22 @@ import Icon from '../components/Icon.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import StatCard from '../components/StatCard.jsx';
+import FollowUpAnswers from '../components/salud/FollowUpAnswers.jsx';
 import { sessionUser } from '../api/auth.js';
 import { listFollowUps, listProfessionals, saveFeedback } from '../api/salud.js';
 import { hasPerm } from '../lib/patients.js';
 import { dueLabel, followUpDate } from '../lib/clinical.js';
 import { FEELINGS, followUpBuckets } from '../lib/caja.js';
 import { todayGt } from '../lib/agenda.js';
+import { useUltimoPedido } from '../hooks/useUltimoPedido.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const fecha = (iso) => { const [a, m, d] = String(iso).split('-'); return `${d}/${m}/${a}`; };
 const HORIZONTES = [7, 30, 90];
 
 function FeedbackDialog({ item, onSaved, onClose, pushToast }) {
   const { t } = useTranslation();
-  const [feeling, setFeeling] = useState(item.feeling || '');
+  const [feeling, setFeeling] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const guardar = async () => {
@@ -41,6 +44,11 @@ function FeedbackDialog({ item, onSaved, onClose, pushToast }) {
       setSaving(false);
     }
   };
+  useTourScreen({
+    conRespuesta: Boolean(feeling),
+    ponerRespuesta: (id) => setFeeling((f) => f || id),
+    guardarRespuesta: guardar,
+  });
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -49,14 +57,18 @@ function FeedbackDialog({ item, onSaved, onClose, pushToast }) {
           <button className="icon-btn" type="button" onClick={onClose} aria-label={t('common.close', 'Cerrar')}><Icon name="close" /></button>
         </div>
         <div className="modal-body salud-stack">
-          <div className="slide-seg" role="radiogroup" aria-label={t('followups.feeling', 'Cómo se siente')}>
+          <FollowUpAnswers answers={item.answers} />
+          {item.answered && (
+            <p className="muted salud-help">{t('followups.already', 'Ya había contestado. Lo que anotes ahora se agrega: no borra lo anterior.')}</p>
+          )}
+          <div className="slide-seg" role="radiogroup" aria-label={t('followups.feeling', 'Cómo se siente')} data-tour="seg-feeling">
             {Object.entries(FEELINGS).map(([id, f]) => (
               <button key={id} type="button" role="radio" aria-checked={feeling === id}
                 className={`chip${feeling === id ? ' active' : ''}`} onClick={() => setFeeling(id)}>{t(`caja.feeling.${id}`, f.label)}</button>
             ))}
             <SlideIndicator />
           </div>
-          <div className="field-group">
+          <div className="field-group" data-tour="seg-note">
             <label className="field-label">{t('followups.note', 'Lo que contó el paciente')}</label>
             <textarea className="field-input" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)}
               aria-label={t('followups.note', 'Lo que contó el paciente')} />
@@ -64,7 +76,7 @@ function FeedbackDialog({ item, onSaved, onClose, pushToast }) {
         </div>
         <div className="modal-foot">
           <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button type="button" variant="accent" icon="check" disabled={!feeling || saving} onClick={guardar}>{t('common.save', 'Guardar')}</Button>
+          <Button type="button" variant="accent" icon="check" disabled={!feeling || saving} onClick={guardar} data-tour="seg-save">{t('common.save', 'Guardar')}</Button>
         </div>
       </div>
     </div>
@@ -90,17 +102,28 @@ export default function SaludFollowUps({ pushToast }) {
 
   useEffect(() => { listProfessionals().then((r) => setProfs((r || []).filter((p) => p.configured && p.active))).catch(() => {}); }, []);
 
+  const nuevoPedido = useUltimoPedido();
   const cargar = useCallback(() => {
+    const vale = nuevoPedido();
     setRows(null);
     listFollowUps({ days, professionalId })
-      .then((r) => setRows(r || []))
-      .catch((err) => { setRows([]); pushToast?.(err.message, 'danger'); });
+      .then((r) => vale() && setRows(r || []))
+      .catch((err) => { if (vale()) { setRows([]); pushToast?.(err.message, 'danger'); } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days, professionalId]);
   useEffect(() => { cargar(); }, [cargar]);
 
   const grupos = followUpBuckets(rows);
-  const respondieron = (rows || []).filter((f) => f.answered).length;
+  const respondieron = (rows || []).filter((f) => f.answeredByWhatsapp).length;
+
+  useTourScreen({
+    busy: Boolean(feedback),
+    puedeRegistrar: perms.registrar,
+    puedeAgendar: perms.agendar,
+    registrando: Boolean(feedback),
+    registrarComoSigue: () => setFeedback(grupos.overdue[0] ?? null),
+    cerrarRegistro: () => setFeedback(null),
+  });
 
   const agendar = (f) => navigate('/agenda', {
     state: {
@@ -131,7 +154,7 @@ export default function SaludFollowUps({ pushToast }) {
       render: (f) => {
         if (f.feeling) {
           const x = FEELINGS[f.feeling];
-          return <span className={`badge-m3 ${x?.badge || 'neutral'}`} title={f.feelingNote || undefined}>{t(`caja.feeling.${f.feeling}`, x?.label || f.feeling)}</span>;
+          return <span className={`badge-m3 ${x?.badge || 'neutral'}`} title={f.answers?.map((a) => a.note).filter(Boolean).join(' · ') || undefined}>{t(`caja.feeling.${f.feeling}`, x?.label || f.feeling)}</span>;
         }
         if (f.answered) return <span className="badge-m3 info">{t('followups.answered', 'Respondió')}</span>;
         if (f.reminderStatus === 'enviado') return <span className="badge-m3 neutral">{t('followups.sent', 'Recordado')}</span>;
@@ -151,8 +174,8 @@ export default function SaludFollowUps({ pushToast }) {
     </span>
   );
 
-  const grupo = (titulo, items, vacio) => (
-    <section className="card">
+  const grupo = (titulo, items, vacio, recorrido) => (
+    <section className="card" data-tour={recorrido}>
       <div className="card-head"><h3>{titulo} <span className="count">{items.length}</span></h3></div>
       <DataTable columns={columnas} rows={items} rowKey={(f) => f.id} density="compact" loading={rows == null}
         actions={acciones} empty={vacio} emptyIcon="check" />
@@ -168,7 +191,7 @@ export default function SaludFollowUps({ pushToast }) {
         </div>
       </div>
 
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="seg-figures">
         <StatCard icon="alert" tone="err" label={t('followups.kpis.overdue', 'Vencidos')} value={grupos.overdue.length}
           valueColor={grupos.overdue.length ? 'var(--danger)' : undefined} />
         <StatCard icon="calendar" tone="ter" label={t('followups.kpis.week', 'Vencen esta semana')} value={grupos.week.length} />
@@ -195,7 +218,7 @@ export default function SaludFollowUps({ pushToast }) {
       </div>
 
       <div className="salud-stack">
-        {grupo(t('followups.overdue', 'Vencidos'), grupos.overdue, t('followups.noneOverdue', 'Ningún control vencido.'))}
+        {grupo(t('followups.overdue', 'Vencidos'), grupos.overdue, t('followups.noneOverdue', 'Ningún control vencido.'), 'seg-overdue')}
         {grupo(t('followups.week', 'Esta semana'), grupos.week, t('followups.noneWeek', 'Nada vence esta semana.'))}
         {grupo(t('followups.later', 'Más adelante'), grupos.later, t('followups.noneLater', 'Sin controles más adelante.'))}
       </div>

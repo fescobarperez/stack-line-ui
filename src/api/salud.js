@@ -96,7 +96,8 @@ export const addDeposit = (patientId, body) => api.post(`${S}/patients/${patient
 
 export const getChargeOptions = (appointmentId) => api.get(`${S}/appointments/${appointmentId}/charge`);
 export const chargeAppointment = (appointmentId, body) => api.post(`${S}/appointments/${appointmentId}/charge`, body);
-export const voidCharge = (id, reason) => api.post(`${S}/charges/${id}/void`, { reason });
+/** Anula el cobro y, si se pide, también su factura. */
+export const voidCharge = (id, reason, voidInvoice = false) => api.post(`${S}/charges/${id}/void`, { reason, voidInvoice });
 
 // Insumos usados en la cita (fase 2a). Cada llamada devuelve la lista completa.
 export const getSupplies = (appointmentId) => api.get(`${S}/appointments/${appointmentId}/supplies`);

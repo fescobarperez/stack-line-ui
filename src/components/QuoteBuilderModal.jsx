@@ -15,6 +15,7 @@ import useTreeSelection, { treeNodesInDisplayOrder } from '../hooks/useTreeSelec
 import { getProjectMaterials, createProjectQuoteFromMaterials, appendProjectQuoteLines } from '../api/projectMaterials.js';
 import { addQuoteCharge, listQuotes, listSettings } from '../api/wave2.js';
 import { useTranslation } from 'react-i18next';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -300,6 +301,14 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
     } finally { setBusy(false); }
   };
 
+  useTourScreen({
+    conLineas: lines.length > 0,
+    conGanancia: Number(profit.value) > 0,
+    tomarCarpeta: () => { const g = groups.find((x) => materialIdsOfGroup(x.id).length > 0); if (g) addFolderAsLine(g); },
+    ponerGanancia: () => setProfit({ calcType: 'percent', value: '25' }),
+    crearCotizacion: save,
+  });
+
   const renderNode = (node, { depth, isOpen, onToggle, handleRef }) => {
     const kind = node.data?.kind;
     const selected = selectedKeys.includes(String(node.id));
@@ -348,7 +357,7 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
 
         <div className="modal-body quote-builder-body">
           {/* Árbol de materiales disponibles */}
-          <div>
+          <div data-tour={loading ? undefined : 'quo-tree'}>
             <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)', marginBottom: 8 }}>
               {t('quotes.availableMaterials', 'MATERIALES DISPONIBLES')}
             </div>
@@ -418,6 +427,7 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
                 {t('quotes.appendDraftHint', 'Las líneas se agregarán al borrador seleccionado y conservarán su fecha de expiración.')}
               </div>
             )}
+            <div data-tour="quo-lines">
             <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)', marginBottom: 8 }}>
               {t('quotes.lines', 'LÍNEAS DE LA COTIZACIÓN')}
             </div>
@@ -450,9 +460,11 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
                 <span>{t('common.total', 'TOTAL')}</span><span className="mono">{Q(total)}</span>
               </div>
             )}
+            </div>
 
             {!appendingToDraft && (
               <div style={{ marginTop: 16, padding: '10px 0', borderTop: '1px solid var(--border)' }}>
+              <div data-tour="quo-profit">
               <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)', marginBottom: 8 }}>
                 {t('quotes.companyProfit', 'GANANCIA DE LA EMPRESA')}
               </div>
@@ -464,6 +476,7 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
                   emptyText={t('common.noMatches', 'Sin coincidencias')}
                   aria-label={t('quotes.calculoDeUtilidad', 'Cálculo de utilidad')} />
                 <input className="field-input mono" type="number" min="0" step="0.01" style={{ width: 120 }} value={profit.value} onChange={(e) => setProfitField('value', e.target.value)} placeholder={profit.calcType === 'percent' ? '%' : 'Q'} />
+              </div>
               </div>
 
             {/* Costos operativos adicionales */}
@@ -497,7 +510,7 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
 
         <div className="modal-foot">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={!canSave || busy} onClick={save}>
+          <Button icon="check" variant="accent" data-tour="quo-create" disabled={!canSave || busy} onClick={save}>
             {appendingToDraft ? t('quotes.appendLines', 'Agregar líneas') : t('quotes.createQuote', 'Crear cotización')}
           </Button>
         </div>

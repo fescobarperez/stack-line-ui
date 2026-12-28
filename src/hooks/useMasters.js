@@ -30,12 +30,14 @@ function makeMasterHook(fetcher, map = (x) => x) {
 }
 
 // assistant: el rol de TINO con clientes (el ERP lo crea y no deja borrarlo).
-const mapRole = (r) => ({ id: r.id, name: r.name, desc: r.description || '', perms: r.permissions || [], users: 0, assistant: !!r.assistant });
+const mapRole = (r) => ({ id: r.id, name: r.name, desc: r.description || '', perms: r.permissions || [], assistant: !!r.assistant });
 
 const mapCostCenter = (c) => ({
   id: c.id, code: c.code, name: c.name,
   group: c.costGroup || 'General', type: c.centerType || 'cost',
-  responsible: c.responsibleName || '', budget: Number(c.budget || 0), active: c.active !== false,
+  responsibleId: c.responsibleUserId ?? null, responsible: c.responsibleName || '', budget: Number(c.budget || 0), active: c.active !== false,
+  // Lo que se le ha cargado en este mes; null si el ERP no lo manda.
+  spent: c.monthSpent == null ? null : Number(c.monthSpent),
 });
 
 // Todos, no la primera página: Clientes suma sus saldos y los demás eligen de la lista.

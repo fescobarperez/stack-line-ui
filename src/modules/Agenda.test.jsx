@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import '../i18n/index.js';
 import i18n from 'i18next';
@@ -17,7 +17,8 @@ vi.mock('../api/salud.js', () => ({
   getChargeOptions: vi.fn(), chargeAppointment: vi.fn(), voidCharge: vi.fn(), getSupplies: vi.fn(),
 }));
 vi.mock('../api/auth.js', () => ({ sessionUser: vi.fn() }));
-vi.mock('../hooks/useLayout.js', () => ({ useLayout: () => 'desktop', useMediaQuery: () => true }));
+const pantalla = vi.hoisted(() => ({ tamano: 'desktop' }));
+vi.mock('../hooks/useLayout.js', () => ({ useLayout: () => pantalla.tamano, useMediaQuery: () => true }));
 
 import {
   listProfessionals, listResources, listAppointmentTypes, listAppointments, listBlocks, getAvailability,
@@ -25,7 +26,7 @@ import {
   listPackages, getSupplies,
 } from '../api/salud.js';
 import { sessionUser } from '../api/auth.js';
-import { todayGt, toInstant } from '../lib/agenda.js';
+import { addDays, addMonths, todayGt, toInstant } from '../lib/agenda.js';
 import Agenda from './Agenda.jsx';
 
 const HOY = todayGt();
@@ -54,6 +55,7 @@ const montar = () => render(
 describe('Agenda', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    pantalla.tamano = 'desktop';
     await i18n.changeLanguage('es');
     sessionUser.mockReturnValue({ perms: ['*'] });
     listProfessionals.mockResolvedValue([PROF, { userId: 9, name: 'Recepción', configured: false, active: false, schedule: [] }]);
@@ -214,5 +216,37 @@ describe('Agenda', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Agendar$/ }));
     await waitFor(() => expect(createAppointment).toHaveBeenCalledTimes(1));
     expect(createAppointment.mock.calls[0][0]).toMatchObject({ patientId: 7, professionalId: 4, typeId: 1, followUpId: 4 });
+  });
+
+  it('en el teléfono las flechas pasan de día en día, y arriba dice el día', async () => {
+    pantalla.tamano = 'phone';
+    const enPantalla = (iso) => new RegExp(iso.split('-').reverse().join('/'));
+    montar();
+    expect(await screen.findByText('Ana López')).toBeInTheDocument();
+    expect(screen.getByText(enPantalla(HOY), { selector: '.page-subtitle' })).toBeInTheDocument();
+    expect(listAppointments.mock.calls.at(-1)[0].from).toBe(new Date(toInstant(HOY, '00:00')).toISOString());
+    fireEvent.click(screen.getByTitle('Siguiente'));
+    const manana = addDays(HOY, 1);
+    expect(await screen.findByText(enPantalla(manana), { selector: '.page-subtitle' })).toBeInTheDocument();
+    await waitFor(() => expect(listAppointments.mock.calls.at(-1)[0].from).toBe(new Date(toInstant(manana, '00:00')).toISOString()));
+  });
+
+  it('si se cambia rápido de mes, una respuesta vieja no tapa a la nueva', async () => {
+    montar();
+    await screen.findByText('Ana López');
+    const pendientes = [];
+    listAppointments.mockImplementation(() => new Promise((listo) => { pendientes.push(listo); }));
+    fireEvent.click(screen.getByTitle('Siguiente'));
+    fireEvent.click(screen.getByTitle('Siguiente'));
+    await waitFor(() => expect(pendientes).toHaveLength(2));
+    const cita = (nombre, meses) => {
+      const dia = addMonths(HOY, meses);
+      return { ...CITA, patientName: nombre, startsAt: toInstant(dia, '09:00'), endsAt: toInstant(dia, '09:30') };
+    };
+    pendientes[1]([cita('La de ahora', 2)]);
+    expect(await screen.findByText('La de ahora')).toBeInTheDocument();
+    // La del mes anterior contesta tarde.
+    await act(async () => { pendientes[0]([cita('La vieja', 1)]); });
+    expect(screen.getByText('La de ahora')).toBeInTheDocument();
   });
 });

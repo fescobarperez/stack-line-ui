@@ -49,7 +49,8 @@ export function siguientePeriodo(periods, idioma = 'es', hoy = hoyISO()) {
   return { ...nombreDeMes(desde, idioma), startDate: desde, endDate: finDeMes(desde) };
 }
 
-function nombreDeMes(iso, idioma) {
+/** «Diciembre 2026», en el idioma de quien lo lee. */
+export function nombreDeMes(iso, idioma) {
   const [a, m] = iso.split('-').map(Number);
   const mes = new Intl.DateTimeFormat(idioma, { month: 'long' }).format(new Date(a, m - 1, 1));
   return { name: `${mes.charAt(0).toUpperCase()}${mes.slice(1)} ${a}` };

@@ -24,9 +24,11 @@ import TemplateQuoteDialog from '../components/TemplateQuoteDialog.jsx';
 import ProjectInvoiceModal from '../components/ProjectInvoiceModal.jsx';
 import RfqToOrderModal from '../components/RfqToOrderModal.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
+import { useTourScreen } from '../tours/TourContext.js';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { getProject } from '../api/projects.js';
 import { sessionUser } from '../api/auth.js';
+import { convertidasDelMes } from '../lib/indicadores.js';
 import i18n from 'i18next';
 
 // Estados en los que la cotización todavía se arma (los mismos que el backend).
@@ -594,6 +596,27 @@ export default function Quotes({ pushToast }) {
   };
   const selRfq        = selectedRfq;
 
+  const cerrarNueva = () => { setShowCreate(false); setBuilderProject(null); setPrefillClient(null); };
+  const enviarSeleccionada = () => updateStatus(selQuote.id, 'enviada', 'Enviada al cliente por correo electrónico', t('quotes.toast.sent', 'Cotización enviada'));
+  const aprobarSeleccionada = () => updateStatus(selQuote.id, 'aprobada', 'Aprobada por el cliente', t('quotes.toast.approved', 'Cotización aprobada'));
+
+  useTourScreen({
+    busy: Boolean(showCreate || selected || showCreateRfq || selectedRfq || ventaDe || ordenDeRfq),
+    eligiendo: showCreate && !builderProject,
+    armando: showCreate && Boolean(builderProject),
+    viendo: selected?.status ?? null,
+    planCompleto: selectedPlanBalanced === true,
+    nuevaCotizacion: () => setShowCreate(true),
+    cancelarCotizacion: cerrarNueva,
+    elegirProyecto: () => setBuilderProject(projects[0] ?? null),
+    otroProyecto: () => setBuilderProject(null),
+    quitarFiltros: () => { setStatusFilter(''); setSearch(''); },
+    abrirBorrador: () => { const borrador = quotes.find((q) => q.status === 'borrador'); if (borrador) openDrawer(borrador); },
+    cerrarCotizacion: () => setSelected(null),
+    enviarCotizacion: enviarSeleccionada,
+    aprobarCotizacion: aprobarSeleccionada,
+  });
+
   return (
     <div className="page">
       {/* Cabecera con selector de tipo */}
@@ -606,7 +629,7 @@ export default function Quotes({ pushToast }) {
         </div>
         <div className="page-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {/* Selector de tipo */}
-          <div className="slide-seg">
+          <div className="slide-seg" data-tour="quo-type">
             {[['cliente', t('quotes.toClients', 'A clientes')], ['proveedor', t('quotes.toSuppliers', 'A proveedores')]].map(([val, lbl]) => (
               <button key={val} type="button" className={`chip ${quoteType === val ? 'active' : ''}`}
                 aria-pressed={quoteType === val} onClick={() => switchType(val)}>{lbl}</button>
@@ -614,7 +637,7 @@ export default function Quotes({ pushToast }) {
             <SlideIndicator />
           </div>
           {quoteType === 'cliente' ? (
-            <Button icon="plus" variant="accent" onClick={() => setShowCreate(true)}>{t('quotes.newQuote', 'Nueva cotización')}
+            <Button icon="plus" variant="accent" data-tour="quo-new" onClick={() => setShowCreate(true)}>{t('quotes.newQuote', 'Nueva cotización')}
             </Button>
           ) : (
             <Button icon="plus" variant="accent" onClick={() => setShowCreateRfq(true)}>{t('quotes.newRequest', 'Nueva solicitud')}
@@ -626,7 +649,7 @@ export default function Quotes({ pushToast }) {
       {/* ── Vista: cotizaciones a clientes ─────────────────────────────────── */}
       {quoteType === 'cliente' && (
         <>
-          <div className="stat-grid" style={{ marginBottom: 20 }}>
+          <div className="stat-grid" data-tour="quo-figures" style={{ marginBottom: 20 }}>
             <StatCard icon="receipt"
               label={t('quotes.inPipeline', 'En pipeline')}
               value={pipeline.length}
@@ -640,7 +663,7 @@ export default function Quotes({ pushToast }) {
             />
             <StatCard icon="cash"
               label={t('quotes.converted', 'Convertidas')}
-              value={quotes.filter(q => q.status === 'convertida').length}
+              value={convertidasDelMes(quotes) ?? '—'}
               foot={t('quotes.thisMonth', 'Este mes')}
             />
             <StatCard icon="alert"
@@ -673,6 +696,7 @@ export default function Quotes({ pushToast }) {
           </div>
 
           <DataTable
+            data-tour="quo-list"
             rowKey={(q) => q.id}
             columns={quoteColumns}
             rows={filtered}
@@ -709,7 +733,7 @@ export default function Quotes({ pushToast }) {
             />
             <StatCard icon="truck"
               label={t('quotes.rfqConvertedToPO', 'Convertidas a OC')}
-              value={rfqs.filter(r => r.status === 'convertida').length}
+              value={convertidasDelMes(rfqs) ?? '—'}
               foot={t('quotes.thisMonth', 'Este mes')}
             />
           </div>
@@ -911,7 +935,7 @@ export default function Quotes({ pushToast }) {
                           <div className="quote-subsection-description">{t('quotes.summaryHint', 'Ganancia, IVA y total de la cotización')}</div>
                         </div>
                       </div>
-                    <div className="quote-subsection-card quote-sum">
+                    <div className="quote-subsection-card quote-sum" data-tour="quo-total">
                       {!resumen ? (
                         <div className="cfg-hint">{t('common.loading', 'Cargando…')}</div>
                       ) : (<>
@@ -1025,14 +1049,14 @@ export default function Quotes({ pushToast }) {
                     <Button onClick={() => setShowDraftEdit(true)}>
                       {t('quotes.editDraft', 'Editar borrador')}
                     </Button>
-                    <Button
+                    <Button data-tour="quo-send"
                       disabled={selectedPlanBalanced !== true || !selectedQuoteExpirationValid}
                       title={!selectedQuoteExpirationValid
                         ? t('quotes.expirationRequiredBeforeActions', 'Define una fecha de expiración vigente antes de enviar o generar el PDF.')
                         : selectedPlanBalanced === true
                           ? ''
                           : t('quotes.sendRequiresBalancedPlan', 'Completa el plan de pagos para enviar la cotización')}
-                      onClick={() => { updateStatus(selQuote.id, 'enviada', 'Enviada al cliente por correo electrónico', t('quotes.toast.sent', 'Cotización enviada')); }}>
+                      onClick={enviarSeleccionada}>
                       {t('quotes.sendToClient', 'Enviar al cliente')}
                     </Button>
                   </>
@@ -1052,13 +1076,13 @@ export default function Quotes({ pushToast }) {
                         {reenviandoWa ? t('quotes.resending', 'Reenviando…') : t('quotes.resendWhatsapp', 'Reenviar por WhatsApp')}
                       </Button>
                     )}
-                    <Button onClick={() => { updateStatus(selQuote.id, 'aprobada', 'Aprobada por el cliente', t('quotes.toast.approved', 'Cotización aprobada')); }}>
+                    <Button data-tour="quo-approve" onClick={aprobarSeleccionada}>
                       {t('quotes.markApproved', 'Marcar aprobada')}
                     </Button>
                   </>
                 )}
                 {selQuote.status === 'aprobada' && (
-                  <Button icon="receipt" disabled={preparandoVenta} onClick={convertirEnVenta}>{t('quotes.convertToSale', 'Convertir a venta')}
+                  <Button data-tour="quo-sell" icon="receipt" disabled={preparandoVenta} onClick={convertirEnVenta}>{t('quotes.convertToSale', 'Convertir a venta')}
                   </Button>
                 )}
                 {selQuote.status === 'aprobada' && (
@@ -1288,14 +1312,14 @@ export default function Quotes({ pushToast }) {
       {/* Paso 1: elegir el proyecto. La cotización se arma desde SUS materiales,
           así que primero se selecciona el proyecto y luego se abre el constructor. */}
       {showCreate && !builderProject && (
-        <div className="modal-backdrop" onClick={() => { setShowCreate(false); setPrefillClient(null); }}>
+        <div className="modal-backdrop" onClick={cerrarNueva}>
           <div className="modal modal-sm" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>{t('quotes.pickProject', 'Nueva cotización · elegir proyecto')}</h3>
-              <button className="icon-btn" onClick={() => { setShowCreate(false); setPrefillClient(null); }}><Icon name="close" /></button>
+              <button className="icon-btn" onClick={cerrarNueva}><Icon name="close" /></button>
             </div>
             <div className="modal-body">
-              <div className="field-group">
+              <div className="field-group" data-tour="quo-project">
                 <label className="field-label">{t('quotes.project', 'Proyecto')}</label>
                 <Autocomplete value={builderProject?.id ?? ''}
                   onChange={(id) => {
@@ -1310,7 +1334,7 @@ export default function Quotes({ pushToast }) {
               </div>
             </div>
             <div className="modal-foot">
-              <Button variant="ghost" onClick={() => { setShowCreate(false); setPrefillClient(null); }}>{t('common.cancel', 'Cancelar')}</Button>
+              <Button variant="ghost" onClick={cerrarNueva}>{t('common.cancel', 'Cancelar')}</Button>
             </div>
           </div>
         </div>
@@ -1320,8 +1344,8 @@ export default function Quotes({ pushToast }) {
         <QuoteBuilderModal
           project={builderProject}
           pushToast={pushToast}
-          onClose={() => { setShowCreate(false); setBuilderProject(null); setPrefillClient(null); }}
-          onCreated={() => { setShowCreate(false); setBuilderProject(null); setPrefillClient(null); reloadQuotes(); }}
+          onClose={cerrarNueva}
+          onCreated={() => { cerrarNueva(); reloadQuotes(); }}
         />
       )}
       {showCreateRfq && <CreateRFQModal onSave={submitRfq}   onClose={() => setShowCreateRfq(false)} />}

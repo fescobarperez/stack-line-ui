@@ -15,12 +15,18 @@ import { PERM_ITEMS } from '../lib/permissions.js';
 import { moduleEnabled, screenEnabled } from '../lib/modules.js';
 import { AVISOS_DEFAULTS } from '../lib/notifications.js';
 import { AvisosActivos, AvisosPlazos } from '../components/NotificationSettings.jsx';
+import Switch from '../components/Switch.jsx';
+import { useTourScreen } from '../tours/TourContext.js';
 import { ALERT_TYPES, DEFAULTS as ALERT_DEFAULTS, HOURS, WEEKDAYS, parseDays, parseTypes, permissionOptions, toggleDay, toggleType } from '../lib/inventoryAlerts.js';
+import { nombreDelRegimen, opcionesDeRegimen } from '../lib/regimen.js';
+import { getCompany } from '../api/org.js';
 import { listSettings, putSetting, uploadCompanyLogo, getMailSettings, saveMailSettings, testMailSettings } from '../api/wave2.js';
 
 // Clave en company_settings de cada campo. Lo que no esté aquí no se persiste.
 // `tax.iva_rate` es la que consume TaxService en el backend.
 const SETTING_KEYS = {
+  // Con cuál sale en cada documento lo decide el ERP (CompanyNames).
+  legalName: 'company.legal_name', tradeName: 'company.trade_name',
   nit: 'company.nit', address: 'company.address', phone: 'company.phone', email: 'company.email',
   logoUrl: 'company.logo_url', primaryColor: 'brand.primary_color', secondaryColor: 'brand.secondary_color',
   tagline: 'company.tagline',
@@ -39,8 +45,7 @@ const SETTING_KEYS = {
   annulMaxHours: 'fel.annul_max_hours',
   satCategory: 'fel.sat_category', establishment: 'fel.establishment',
   taxRegime: 'tax.regime', ivaRate: 'tax.iva_rate',
-  ticketPrefix: 'seq.ticket_prefix', ocPrefix: 'seq.oc_prefix', transferPrefix: 'seq.transfer_prefix',
-  valuationMethod: 'inventory.valuation_method', lowStockThreshold: 'inventory.low_stock_threshold',
+  ocPrefix: 'seq.oc_prefix', transferPrefix: 'seq.transfer_prefix',
   // Lotes: qué pasa al elegir a mano un lote vencido (lo aplica StockService) y
   // los días del semáforo de vencimientos de Inventario → Lotes.
   expiredPolicy: 'inventory.expired_policy',
@@ -57,6 +62,8 @@ const SETTING_KEYS = {
   notifCashMin: 'notifications.cash_min_difference', notifPackageDays: 'notifications.package_days',
   notifProjectPct: 'notifications.project_pct', notifBudgetPct: 'notifications.budget_pct',
   notifReconcileDay: 'notifications.reconcile_day',
+  // Recorridos guiados: si salen solos la primera vez (lo lee UserTourService). Sin guardar = activo.
+  toursEnabled: 'tours.enabled',
   // Micrófono del chat de Tino (lo lee ChatColumn). Sin guardar = activo.
   voiceDictation: 'assistant.voice_dictation.enabled',
   chatAttachments: 'assistant.attachments.enabled',
@@ -66,13 +73,15 @@ const SETTING_KEYS = {
 };
 const CATEGORY_OF = (key) => key.split('.')[0];
 
-const MOCK_CONFIG = {
-  legalName: 'Supermercado Stackline, S.A.',
-  tradeName: 'Stackline Retail',
-  nit: '4521789-3',
-  address: '5a Calle 12-34, Zona 1, Guatemala, Guatemala',
-  phone: '+502 2238-1100',
-  email: 'admin@stackline.gt',
+// Con qué arranca lo que la empresa no ha guardado. Los datos de la empresa van
+// vacíos: lo que se ponga aquí se guarda como suyo al tocar «Guardar cambios».
+const POR_DEFECTO = {
+  legalName: '',
+  tradeName: '',
+  nit: '',
+  address: '',
+  phone: '',
+  email: '',
   logoUrl: '',
   primaryColor: '#8b1e3f',
   secondaryColor: '#d47a5a',
@@ -90,17 +99,14 @@ const MOCK_CONFIG = {
   signatureName: '',
   signatureLabel: '',
   felSeries: 'A',
-  felResolution: '2026-43-XX-0042',
+  felResolution: '',
   annulMaxHours: '',
-  satCategory: 'Definitivo IVA',
-  establishment: 'Comercio al por menor · Est. 001',
+  satCategory: '',
+  establishment: '',
   taxRegime: 'General',
   ivaRate: '12',   // porcentaje, no fracción
-  ticketPrefix: 'T',
   ocPrefix: 'OC',
   transferPrefix: 'TR',
-  valuationMethod: 'average',
-  lowStockThreshold: '0.20',
   expiredPolicy: 'block',
   expiryCriticalDays: '30',
   expiryWarningDays: '90',
@@ -126,9 +132,9 @@ const MOCK_CONFIG = {
   purchaseRecoverableTaxes: 'IVA',
 };
 
-function Section({ title, icon, children }) {
+function Section({ title, icon, children, ...resto }) {
   return (
-    <div className="cfg-section">
+    <div className="cfg-section" {...resto}>
       <div className="cfg-section-head">
         <Icon name={icon} size={18} />
         <span className="cfg-section-title">{title}</span>
@@ -168,9 +174,9 @@ function SecretInput({ value, onChange, placeholder, mono = false, autoComplete 
   );
 }
 
-function Field({ label, hint, span = 1, children }) {
+function Field({ label, hint, span = 1, children, ...resto }) {
   return (
-    <div className={`field${span === 2 ? ' span-2' : ''}`}>
+    <div className={`field${span === 2 ? ' span-2' : ''}`} {...resto}>
       {label && <label className="field-label">{label}</label>}
       {children}
       {hint && <div className="cfg-hint">{hint}</div>}
@@ -180,8 +186,10 @@ function Field({ label, hint, span = 1, children }) {
 
 export default function Config({ pushToast }) {
   const { t } = useTranslation();
+  // Como lo arma el ERP (DocumentSequenceService).
+  const ejemploDeNumero = (prefijo, defecto) => t('config.fields.prefixHint', 'Así sale: {{numero}}', { numero: `${prefijo.trim().toUpperCase().replace(/-+$/, '') || defecto}-000001` });
   const [tab, setTab] = useState('empresa');
-  const [config, setConfig] = useState(MOCK_CONFIG);
+  const [config, setConfig] = useState(POR_DEFECTO);
   // Cargos por defecto: filas del editor; se guardan como JSON en config.defaultCharges.
   const [cargosDefecto, setCargosDefecto] = useState([]);
   const [cargosErrores, setCargosErrores] = useState({});
@@ -189,13 +197,21 @@ export default function Config({ pushToast }) {
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
-  // Carga lo guardado. Antes la pantalla arrancaba siempre con los valores de
-  // ejemplo y no reflejaba nada de lo que hubiera en la base.
+  // Sin lo guardado no se puede guardar: se escriben todas las claves, y las que
+  // no se leyeron quedarían con el valor por defecto encima del suyo.
+  const [carga, setCarga] = useState('cargando');   // 'lista' | 'error'
+  const [intento, setIntento] = useState(0);
+  // Con qué nombre y NIT se registró la empresa: es lo que sale si se deja vacío.
+  const [registrada, setRegistrada] = useState({});
+  useEffect(() => { getCompany().then((c) => setRegistrada(c || {})).catch(() => {}); }, []);
+
   useEffect(() => {
     let cancelled = false;
+    setCarga('cargando');
     listSettings()
       .then((rows) => {
-        if (cancelled || !Array.isArray(rows)) return;
+        if (cancelled) return;
+        if (!Array.isArray(rows)) { setCarga('error'); return; }
         const byKey = Object.fromEntries(rows.map((r) => [r.settingKey, r.settingValue]));
         setConfig((c) => {
           const next = { ...c };
@@ -208,12 +224,16 @@ export default function Config({ pushToast }) {
         const cargos = parseDefaultCharges(byKey['quotes.default_charges'], byKey['quotes.default_profit_pct'] ?? '');
         setCargosDefecto(cargos.rows);
         setGananciaDefecto(cargos.profit);
+        setCarga('lista');
       })
-      .catch(() => { /* sin conexión se queda con los valores por defecto */ });
+      .catch(() => { if (!cancelled) setCarga('error'); });
     return () => { cancelled = true; };
-  }, []);
+  }, [intento]);
 
-  const set = (k, v) => setConfig((prev) => ({ ...prev, [k]: v }));
+  // Qué se ha tocado desde que se cargó o se guardó.
+  const [tocado, setTocado] = useState({});
+  const tocar = (k) => setTocado((prev) => ({ ...prev, [k]: true }));
+  const set = (k, v) => { setConfig((prev) => ({ ...prev, [k]: v })); tocar(k); };
   // «Enviarme una prueba» del resumen de alertas por WhatsApp.
   const [probandoWa, setProbandoWa] = useState(false);
   const probarWhatsapp = async () => {
@@ -269,7 +289,7 @@ export default function Config({ pushToast }) {
   const [mailGuardado, setMailGuardado] = useState(null);
   const [probando, setProbando] = useState(false);
   const [prueba, setPrueba] = useState(null);   // { ok, message }
-  const setM = (k, v) => setMail((m) => ({ ...m, [k]: v }));
+  const setM = (k, v) => { setMail((m) => ({ ...m, [k]: v })); tocar('correo'); };
 
   useEffect(() => {
     let vigente = true;
@@ -319,7 +339,8 @@ export default function Config({ pushToast }) {
   };
 
   const handleSave = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
+    if (carga !== 'lista') return;
     const erroresCargos = validateDefaultCharges(cargosDefecto, gananciaDefecto);
     setCargosErrores(erroresCargos);
     if (Object.keys(erroresCargos).length) {
@@ -334,21 +355,26 @@ export default function Config({ pushToast }) {
     try {
       await Promise.all(Object.entries(SETTING_KEYS).map(([field, key]) =>
         putSetting(key, { settingValue: String(valores[field] ?? ''), category: CATEGORY_OF(key) })));
-      // La contraseña en blanco conserva la guardada: el backend solo la
-      // reemplaza si viene con algo.
-      const guardado = await saveMailSettings({
-        host: mail.host, port: Number(mail.port) || 587, username: mail.username,
-        password: mail.password || null, fromEmail: mail.fromEmail,
-        fromName: mail.fromName, security: mail.security, enabled: mail.enabled,
-      });
-      setHasPassword(!!guardado?.hasPassword);
-      setMail((m) => ({ ...m, password: '' }));
-      setMailGuardado({
-        host: guardado?.host || '', port: guardado?.port ?? 587,
-        username: guardado?.username || '', fromEmail: guardado?.fromEmail || '',
-        fromName: guardado?.fromName || '', security: guardado?.security || 'starttls',
-        enabled: !!guardado?.enabled,
-      });
+      // El correo solo si se tocó: si no se pudo leer, el formulario está vacío y
+      // guardarlo apagaría el correo de la empresa.
+      if (tocado.correo) {
+        // La contraseña en blanco conserva la guardada: el backend solo la
+        // reemplaza si viene con algo.
+        const guardado = await saveMailSettings({
+          host: mail.host, port: Number(mail.port) || 587, username: mail.username,
+          password: mail.password || null, fromEmail: mail.fromEmail,
+          fromName: mail.fromName, security: mail.security, enabled: mail.enabled,
+        });
+        setHasPassword(!!guardado?.hasPassword);
+        setMail((m) => ({ ...m, password: '' }));
+        setMailGuardado({
+          host: guardado?.host || '', port: guardado?.port ?? 587,
+          username: guardado?.username || '', fromEmail: guardado?.fromEmail || '',
+          fromName: guardado?.fromName || '', security: guardado?.security || 'starttls',
+          enabled: !!guardado?.enabled,
+        });
+      }
+      setTocado({});
       pushToast?.(t('config.saved', 'Configuración guardada correctamente'), 'success');
     } catch (err) {
       pushToast?.(t('config.saveFailed', 'No se pudo guardar: ') + err.message, 'danger');
@@ -356,6 +382,20 @@ export default function Config({ pushToast }) {
       setSaving(false);
     }
   };
+
+  // Para el recorrido guiado: por dónde va y qué puede hacer por la persona.
+  useTourScreen({
+    busy: saving || uploadingLogo || Object.keys(tocado).length > 0,
+    seccionConfig: tab,
+    marcaCambiada: Boolean((tocado.tagline && config.tagline.trim()) || tocado.primaryColor || tocado.secondaryColor || tocado.logoUrl),
+    verSeccionConfig: setTab,
+    ponerLema: (lema) => set('tagline', lema),
+    guardarConfig: () => { if (!saving) handleSave(); },
+  });
+
+  // El nombre con que saldría hoy en una cotización, con el mismo orden del ERP.
+  const nombreLegal = config.legalName.trim() || registrada.name || '';
+  const nombreVisible = config.tradeName.trim() || nombreLegal;
 
   const TABS = [
     { id: 'empresa',    label: t('config.tabs.company', 'Empresa'),      icon: 'settings' },
@@ -387,44 +427,67 @@ export default function Config({ pushToast }) {
           items={TABS}
           active={tab}
           onSelect={setTab}
+          data-tour="cfg-menu"
         />
 
         {/* Contenido */}
         <form style={{ flex: 1, minWidth: 0 }} onSubmit={handleSave}>
+          {carga === 'error' && (
+            <div className="cfg-note warn cfg-load-error" role="alert">
+              <Icon name="alert" size={18} />
+              <span>{t('config.loadFailed', 'No se pudo leer lo guardado. Lo que ves son valores por defecto, así que por ahora no se puede guardar.')}</span>
+              <Button size="sm" type="button" onClick={() => setIntento((n) => n + 1)}>{t('common.retry', 'Reintentar')}</Button>
+            </div>
+          )}
 
           {tab === 'empresa' && (
             <div className="card cfg-card">
-              <Section title={t('config.companyData', 'Datos de la empresa')} icon="settings">
-                <Field label={t('config.fields.legalName', 'Razón social *')} span={2}>
-                  <input className="field-input" value={config.legalName} onChange={e => set('legalName', e.target.value)} required />
+              <Section title={t('config.companyData', 'Datos de la empresa')} icon="settings" data-tour="cfg-company">
+                <Field label={t('config.fields.legalName', 'Razón social')} span={2}
+                  hint={t('config.fields.legalNameHint', 'Sale en tus tickets, reportes y recibos de planilla.')}>
+                  <input className="field-input" value={config.legalName} maxLength={160} placeholder={registrada.name || ''}
+                    onChange={e => set('legalName', e.target.value)} />
                 </Field>
-                <Field label={t('config.fields.tradeName', 'Nombre comercial')}>
-                  <input className="field-input" value={config.tradeName} onChange={e => set('tradeName', e.target.value)} />
+                <Field label={t('config.fields.tradeName', 'Nombre comercial')}
+                  hint={t('config.fields.tradeNameHint', 'Con el que te conocen tus clientes: sale en tus cotizaciones y tickets. Vacío, sale la razón social.')}>
+                  <input className="field-input" value={config.tradeName} maxLength={160} placeholder={nombreLegal}
+                    onChange={e => set('tradeName', e.target.value)} />
                 </Field>
-                <Field label={t('config.fields.nit', 'NIT *')}>
-                  <input className="field-input mono" value={config.nit} onChange={e => set('nit', e.target.value)} required />
+                <Field label="NIT">
+                  <input className="field-input mono" value={config.nit} placeholder={registrada.nit || '1234567-8'}
+                    onChange={e => set('nit', e.target.value)} />
                 </Field>
                 <Field label={t('config.fields.fiscalAddress', 'Dirección fiscal')} span={2}>
-                  <input className="field-input" value={config.address} onChange={e => set('address', e.target.value)} />
+                  <input className="field-input" value={config.address} onChange={e => set('address', e.target.value)}
+                    placeholder={t('config.fields.addressPlaceholder', 'Ej: 5a calle 12-34, zona 1, Guatemala')} />
                 </Field>
                 <Field label={t('common.phone', 'Teléfono')}>
-                  <input className="field-input" value={config.phone} onChange={e => set('phone', e.target.value)} />
+                  <input className="field-input" value={config.phone} onChange={e => set('phone', e.target.value)} placeholder="+502 0000-0000" />
                 </Field>
                 <Field label={t('config.fields.contactEmail', 'Correo de contacto')}>
-                  <input className="field-input" type="email" value={config.email} onChange={e => set('email', e.target.value)} />
+                  <input className="field-input" type="email" value={config.email} onChange={e => set('email', e.target.value)}
+                    placeholder={t('users.form.emailPlaceholder', 'usuario@empresa.com')} />
                 </Field>
               </Section>
 
               <Section title={t('config.docSeries', 'Series de documentos')} icon="tag">
-                <Field label={t('config.fields.ticketPrefix', 'Prefijo tickets (POS)')} hint={t('config.fields.ticketPrefixHint', 'Ej: T → T-2026-00001')}>
-                  <input className="field-input mono" value={config.ticketPrefix} onChange={e => set('ticketPrefix', e.target.value)} maxLength={5} />
+                <Field label={t('config.fields.ocPrefix', 'Prefijo órdenes de compra')} hint={ejemploDeNumero(config.ocPrefix, 'OC')}>
+                  <input className="field-input mono" value={config.ocPrefix} placeholder="OC" onChange={e => set('ocPrefix', e.target.value)} maxLength={5} />
                 </Field>
-                <Field label={t('config.fields.ocPrefix', 'Prefijo órdenes de compra')} hint={t('config.fields.ocPrefixHint', 'Ej: OC → OC-2026-00001')}>
-                  <input className="field-input mono" value={config.ocPrefix} onChange={e => set('ocPrefix', e.target.value)} maxLength={5} />
+                <Field label={t('config.fields.transferPrefix', 'Prefijo transferencias')} hint={ejemploDeNumero(config.transferPrefix, 'TR')}>
+                  <input className="field-input mono" value={config.transferPrefix} placeholder="TR" onChange={e => set('transferPrefix', e.target.value)} maxLength={5} />
                 </Field>
-                <Field label={t('config.fields.transferPrefix', 'Prefijo transferencias')} hint={t('config.fields.transferPrefixHint', 'Ej: TR → TR-00001')}>
-                  <input className="field-input mono" value={config.transferPrefix} onChange={e => set('transferPrefix', e.target.value)} maxLength={5} />
-                </Field>
+              </Section>
+
+              <Section title={t('config.tours.sectionTitle', 'Recorridos guiados')} icon="school">
+                <div className="span-2 field">
+                  <Switch checked={config.toursEnabled !== 'false'} onChange={(on) => set('toursEnabled', on ? 'true' : 'false')}>
+                    {t('config.tours.enabled', 'Mostrar el recorrido la primera vez que alguien abre una pantalla')}
+                  </Switch>
+                  <div className="cfg-hint">
+                    {t('config.tours.enabledHint', 'Tino enseña a usarla con una práctica que no guarda nada. Sale una sola vez a los usuarios nuevos. Aunque lo apagues, cada quien lo puede abrir desde el botón de ayuda.')}
+                  </div>
+                </div>
               </Section>
 
               <Section title={t('config.branding.sectionTitle', 'Marca / Branding')} icon="tag">
@@ -446,7 +509,7 @@ export default function Config({ pushToast }) {
                     )}
                   </div>
                 </Field>
-                <Field label={t('config.branding.tagline', 'Lema')} span={2}
+                <Field label={t('config.branding.tagline', 'Lema')} span={2} data-tour="cfg-tagline"
                   hint={t('config.branding.taglineHint', 'Frase corta que acompaña al nombre en el encabezado del PDF de cotización.')}>
                   <input className="field-input" value={config.tagline} maxLength={80}
                     placeholder={t('config.branding.taglinePlaceholder', 'Ej: Diseño que transforma, detalles que iluminan')}
@@ -472,7 +535,7 @@ export default function Config({ pushToast }) {
                 </Field>
               </Section>
 
-              <div className="cfg-preview">
+              <div className="cfg-preview" data-tour="cfg-brand">
                 <div className="cfg-preview-title">{t('config.branding.preview', 'Vista previa — encabezado del PDF')}</div>
                 <div className="cfg-brand-preview" style={{ borderTop: `4px solid ${config.primaryColor}` }}>
                   <div className="cfg-brand-logoframe">
@@ -486,7 +549,7 @@ export default function Config({ pushToast }) {
                     </div>
                   </div>
                   <div className="cfg-brand-meta">
-                    <div className="cfg-brand-name">{config.tradeName || config.legalName || t('config.branding.companyName', 'Nombre de empresa')}</div>
+                    <div className="cfg-brand-name">{nombreVisible || t('config.branding.companyName', 'Nombre de empresa')}</div>
                     {config.tagline && <div className="cfg-brand-tagline">{config.tagline}</div>}
                     <div className="cfg-brand-doc" style={{ color: config.primaryColor }}>{t('config.cotizacion', 'COTIZACIÓN')}</div>
                     <span className="cfg-brand-chip" style={{ background: config.secondaryColor }}>{t('config.cargoAdicional', 'Cargo adicional')}</span>
@@ -571,8 +634,8 @@ export default function Config({ pushToast }) {
                   hint={t('config.quotes.defaultChargesHint', 'Cada cotización nueva (también las del asistente y las que salen de un proyecto) nace con esta ganancia y estos cargos. El asesor los puede cambiar o quitar en cada una, y cambiarlos aquí no toca las que ya existen. Los cargos en % se calculan sobre el total de los productos, sin sumarse entre sí; la ganancia, sobre la base de «Cálculo del precio».')}>
                   <DefaultChargesEditor rows={cargosDefecto} errors={cargosErrores}
                     profit={gananciaDefecto} profitBase={config.profitBase === 'direct_cost' ? 'direct_cost' : 'total_cost'}
-                    onProfitChange={(g) => { setGananciaDefecto(g); setCargosErrores({}); }}
-                    onChange={(rows) => { setCargosDefecto(rows); setCargosErrores({}); }} />
+                    onProfitChange={(g) => { setGananciaDefecto(g); setCargosErrores({}); tocar('cargos'); }}
+                    onChange={(rows) => { setCargosDefecto(rows); setCargosErrores({}); tocar('cargos'); }} />
                 </Field>
               </Section>
               </div>
@@ -592,7 +655,7 @@ export default function Config({ pushToast }) {
                     <Field label={t('config.quotes.signatureName', 'Nombre bajo la línea')}
                       hint={t('config.quotes.signatureNameHint', 'Vacío = nombre de la empresa.')}>
                       <input className="field-input" maxLength={80} value={config.signatureName}
-                        placeholder={config.tradeName || config.legalName || ''}
+                        placeholder={nombreVisible}
                         onChange={(e) => set('signatureName', e.target.value)} />
                     </Field>
                     <Field label={t('config.quotes.signatureLabel', 'Leyenda')}
@@ -623,7 +686,8 @@ export default function Config({ pushToast }) {
                   <input className="field-input mono" value={config.felSeries} onChange={e => set('felSeries', e.target.value)} maxLength={5} />
                 </Field>
                 <Field label={t('config.fel.resolution', 'Resolución SAT')}>
-                  <input className="field-input mono" value={config.felResolution} onChange={e => set('felResolution', e.target.value)} />
+                  <input className="field-input mono" value={config.felResolution} onChange={e => set('felResolution', e.target.value)}
+                    placeholder={t('config.fel.resolutionPlaceholder', 'La que te dio la SAT')} />
                 </Field>
                 <Field label={t('config.fel.annulMaxHours', 'Plazo para anular (horas)')}
                   hint={t('config.fel.annulMaxHoursHint', 'Horas desde la emisión en que una venta todavía se puede anular. Vacío = sin plazo.')}>
@@ -634,15 +698,17 @@ export default function Config({ pushToast }) {
 
               <Section title={t('config.fel.issuerTitle', 'Datos del emisor (SAT)')} icon="shield">
                 <Field label={t('config.fel.satCategory', 'Categoría SAT')}>
-                  <input className="field-input" value={config.satCategory} onChange={e => set('satCategory', e.target.value)} />
+                  <input className="field-input" value={config.satCategory} onChange={e => set('satCategory', e.target.value)}
+                    placeholder={t('config.fel.satCategoryPlaceholder', 'Ej: Definitivo IVA')} />
                 </Field>
                 <Field label={t('config.fel.establishment', 'Establecimiento')}>
-                  <input className="field-input" value={config.establishment} onChange={e => set('establishment', e.target.value)} />
+                  <input className="field-input" value={config.establishment} onChange={e => set('establishment', e.target.value)}
+                    placeholder={t('config.fel.establishmentPlaceholder', 'Ej: Comercio al por menor · Est. 001')} />
                 </Field>
                 <Field label={t('config.fel.issuerNote', 'Identidad fiscal')} span={2}
                   hint={t('config.fel.issuerHint', 'El NIT, la razón social y la dirección fiscal se editan en la pestaña Empresa; el régimen fiscal, en Impuestos.')}>
                   <div className="cfg-readonly">
-                    {config.nit} · {config.legalName} · {config.taxRegime}
+                    {[config.nit.trim() || registrada.nit, nombreLegal, nombreDelRegimen(config.taxRegime)].filter(Boolean).join(' · ')}
                   </div>
                 </Field>
               </Section>
@@ -650,12 +716,12 @@ export default function Config({ pushToast }) {
           )}
 
           {tab === 'impuestos' && (
-            <div className="card cfg-card">
+            <div className="card cfg-card" data-tour="cfg-taxes">
               <Section title={t('config.taxes.sectionTitle', 'Configuración de impuestos (Guatemala)')} icon="tag">
                 <Field label={t('config.taxes.regime', 'Régimen fiscal')}>
                   <Autocomplete value={config.taxRegime}
                     onChange={(id) => set('taxRegime', id == null ? '' : String(id))}
-                    options={[{ id: 'General', name: t('config.taxes.regimeGeneral', 'Régimen General (IVA 12%)') }, { id: 'PequenioContribuyente', name: t('config.taxes.regimeSmall', 'Pequeño Contribuyente (5% sobre ventas)') }, { id: 'Exento', name: t('config.taxes.regimeExempt', 'Exento de IVA') }]}
+                    options={opcionesDeRegimen()}
                     allowClear={false}
                     emptyText={t('common.noMatches', 'Sin coincidencias')}
                     aria-label={t('config.taxes.regime', 'Régimen fiscal')} />
@@ -728,18 +794,12 @@ export default function Config({ pushToast }) {
 
           {tab === 'inventario' && (
             <div className="card cfg-card">
-              <Section title={t('config.inventory.sectionTitle', 'Parámetros de inventario')} icon="box">
-                <Field label={t('config.inventory.valuationMethod', 'Método de valoración de inventario')} span={2} hint={t('config.inventory.valuationMethodHint', 'Afecta el costo calculado para el kardex y los estados financieros.')}>
-                  <Autocomplete value={config.valuationMethod}
-                    onChange={(id) => set('valuationMethod', id == null ? '' : String(id))}
-                    options={[{ id: 'average', name: t('config.inventory.methodAverage', 'Promedio Ponderado (recomendado)') }, { id: 'fifo', name: t('config.inventory.methodFifo', 'PEPS — Primero en Entrar, Primero en Salir') }]}
-                    allowClear={false}
-                    emptyText={t('common.noMatches', 'Sin coincidencias')}
-                    aria-label={t('config.metodoDeValuacion', 'Método de valuación')} />
+              <Section title={t('config.inventory.sectionTitle', 'Cómo se lleva el inventario')} icon="box">
+                <Field label={t('config.inventory.valuationMethod', 'Costo de los productos')} span={2}>
+                  <div className="cfg-readonly">{t('config.inventory.averageHint', 'Costo promedio: se recalcula cada vez que entra mercadería.')}</div>
                 </Field>
-                <Field label={t('config.inventory.lowStockThreshold', 'Umbral de alerta de stock bajo')} hint={t('config.inventory.lowStockHint', 'Fracción del stock mínimo. 0.20 = alerta cuando stock ≤ 20% del mínimo.')}>
-                  <input className="field-input mono" value={config.lowStockThreshold}
-                    onChange={e => set('lowStockThreshold', e.target.value)} placeholder="0.20" />
+                <Field label={t('config.inventory.lowStock', 'Aviso de existencia baja')} span={2}>
+                  <div className="cfg-readonly">{t('config.inventory.lowStockHint', 'Sale cuando un producto baja de su mínimo. El mínimo se pone en cada producto, en Productos y stock.')}</div>
                 </Field>
               </Section>
 
@@ -827,14 +887,6 @@ export default function Config({ pushToast }) {
                   <span className="cfg-hint">{t('invAlerts.testHint', 'Manda el resumen de hoy a tu WhatsApp, con lo guardado. Guarda antes si cambiaste algo.')}</span>
                 </div>
               </Section>
-
-              <div className="cfg-preview">
-                <div className="cfg-preview-title">{t('config.inventory.methodDifference', 'Diferencia entre métodos')}</div>
-                <div className="cfg-readonly" style={{ fontFamily: 'var(--font-sans)', lineHeight: 1.7 }}>
-                  <strong>{t('config.inventory.weightedAverage', 'Promedio Ponderado')}:</strong> {t('config.inventory.weightedAverageDesc', 'el costo unitario se recalcula cada vez que entra mercancía nueva. Más simple y estable.')}<br />
-                  <strong>{t('config.inventory.fifo', 'PEPS')}:</strong> {t('config.inventory.fifoDesc', 'se vende primero el lote más antiguo. Refleja mejor el valor real en contextos inflacionarios. Requiere control de lotes.')}
-                </div>
-              </div>
             </div>
           )}
 
@@ -969,7 +1021,7 @@ export default function Config({ pushToast }) {
           )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-            <Button icon="check" variant="accent" type="submit" disabled={saving}>
+            <Button icon="check" variant="accent" type="submit" disabled={saving || carga !== 'lista'} data-tour="cfg-save">
               {saving ? t('config.saving', 'Guardando…') : t('config.saveChanges', 'Guardar cambios')}
             </Button>
           </div>

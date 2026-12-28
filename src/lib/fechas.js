@@ -43,6 +43,11 @@ export function diasDesde(iso) {
   return Math.round((new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()) - new Date(a, m - 1, d)) / 86400000) + 1;
 }
 
+/** Cuántos días lleva vencida una fecha YYYY-MM-DD: 0 si es hoy, negativo si aún no llega. */
+export function diasVencida(iso) {
+  return iso ? diasDesde(iso) - 1 : 0;
+}
+
 /** Los últimos `n` meses como YYYY-MM, el actual primero. */
 export function ultimosMeses(n) {
   const hoy = new Date();

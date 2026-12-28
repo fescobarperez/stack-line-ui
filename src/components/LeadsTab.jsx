@@ -13,6 +13,7 @@ import StatusBadge from './StatusBadge.jsx';
 import { setLeadStatus } from '../api/leads.js';
 import { enlaceWhatsApp } from '../lib/clients.js';
 import { fechaHoraISO } from '../lib/fechas.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const CLASE = { nuevo: 'info', contactado: 'warning', convertido: 'success', descartado: 'neutral' };
 const ABIERTOS = ['nuevo', 'contactado'];
@@ -58,6 +59,15 @@ export default function LeadsTab({ leads, loading, error, reload, onConvert, onO
 
   const abierto = leads.find((l) => l.id === abiertoId) || null;
 
+  const convertir = (lead) => { setAbiertoId(null); onConvert(lead); };
+
+  useTourScreen({
+    viendoProspecto: Boolean(abierto),
+    abrirProspecto: () => setAbiertoId(filas[0]?.id ?? null),
+    cerrarProspecto: () => setAbiertoId(null),
+    convertirProspecto: () => { if (abierto) convertir(abierto); },
+  });
+
   const cambiar = async (lead, status) => {
     setGuardando(true);
     try {
@@ -95,7 +105,7 @@ export default function LeadsTab({ leads, loading, error, reload, onConvert, onO
       )}
 
       <div className="table-wrap">
-        <DataTable
+        <DataTable data-tour="cli-leads"
           columns={[
             { key: 'name', header: t('leads.name', 'Prospecto'), sortable: true, card: 'title',
               render: (l) => (
@@ -179,7 +189,7 @@ export default function LeadsTab({ leads, loading, error, reload, onConvert, onO
                 <Button disabled={guardando} onClick={() => cambiar(abierto, 'nuevo')}>{t('leads.reopen', 'Volver a abrir')}</Button>
               )}
               {!abierto.clientId && (
-                <Button icon="user" variant="accent" onClick={() => { setAbiertoId(null); onConvert(abierto); }}>{t('leads.convert', 'Convertir en cliente')}</Button>
+                <Button icon="user" variant="accent" onClick={() => convertir(abierto)} data-tour="cli-convert">{t('leads.convert', 'Convertir en cliente')}</Button>
               )}
             </div>
           </div>

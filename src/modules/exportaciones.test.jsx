@@ -32,7 +32,7 @@ const D = vi.hoisted(() => {
       { id: 'PR-2', name: 'Vieja', type: 'pct_desc', status: 'expired', category: '', product: '', clientType: 'Mayorista', branches: 'Todas', minCompra: 0, horaInicio: '', horaFin: '', dateStart: '2026-01-01', dateEnd: '2026-01-31', uses: 0, savings: 0, dias: [], usesByDay: [] },
     ),
     bancos: lista({ id: 1, bankName: 'Industrial', alias: 'Dólares', accountNumber: '001', currency: 'USD', balance: 60, status: 'active' }),
-    activos: lista({ id: 5, assetCode: 'AF-5', name: 'Camión', category: 'vehiculos', purchaseCost: 60000, acquiredDate: '2020-01-01', status: 'active' }),
+    activos: lista({ id: 5, assetCode: 'AF-5', name: 'Camión', category: 'vehiculos', purchaseCost: 60000, acquiredDate: '2020-01-01', status: 'active', depreciationRate: 0.2, accumulatedDepreciation: 12000 }),
     empleados: lista({ backendId: 1, id: 'EMP-1', name: 'Ana <López>', dept: 'Ventas', pos: 'Vendedor', salary: 5000, status: 'active', dpi: '123' }),
     vacia: lista(),
   };
@@ -50,13 +50,16 @@ vi.mock('../hooks/useReports.js', () => ({ useReports: vi.fn(() => ({ source: 'a
   byCategory: [{ cat: undefined, sales: 62, cost: null, profit: null, marginPct: null }, { cat: 'Hogar', sales: 40, cost: 30, profit: 10, marginPct: 25 },
     { cat: undefined, sales: 10, cost: 4, profit: 6, marginPct: 60 }],
   salesDetail: [], salesBook: [{ d: '2026-12-24', tickets: 1, taxable: 100, iva: 12, total: 112 }] } })) }));
-vi.mock('../api/wave3.js', () => ({ bankMovements: vi.fn(async () => [
+vi.mock('../api/wave3.js', () => ({ assetDepreciation: vi.fn(async (period) => ({ period, pending: 1000, registered: 0, problem: null, earlierPending: [],
+  assets: [{ assetId: 5, assetCode: 'AF-5', name: 'Camión', category: 'vehiculos', amount: 1000, registered: false }],
+  entry: [{ accountCode: '520104', accountName: 'Depreciaciones', description: 'Dep', debit: 1000, credit: 0 }, { accountCode: '120201', accountName: 'Acumulada', description: 'Dep', debit: 0, credit: 1000 }] })), bankMovements: vi.fn(async () => [
   { id: 1, bankAccountId: 1, movementDate: '2026-12-20', description: 'Cobro', reference: 'REC-1', movementType: 'deposito', amount: 65.5, runningBalance: 65.5 },
   { id: 2, bankAccountId: 1, movementDate: '2026-12-21', description: 'Pago', reference: 'CHQ-7', movementType: 'retiro', amount: -5.5, runningBalance: 60 }]) }));
 
 import { api } from '../api/client.js';
 import { useReports } from '../hooks/useReports.js';
 import { fechaISO } from '../lib/fechas.js';
+import { ConfirmProvider } from '../components/ConfirmDialog.jsx';
 import { descargarBlob } from '../lib/saleTicket.js';
 import Banks from './Banks.jsx';
 import Dashboard from './Dashboard.jsx';
@@ -129,7 +132,7 @@ describe('lo que exporta cada pantalla', () => {
   });
 
   it('Usuarios: los que dejan los filtros, sin inventar correos', async () => {
-    render(<Users pushToast={pushToast} />);
+    render(<Users pushToast={pushToast} />, { wrapper: ConfirmProvider });
     let p = await exportarPdf();
     expect(p.blocks[0].rows).toEqual([['Ana', 'ana@x.gt', '55551111', 'Cajero', 'Central', '24/12/26', 'Activo'], ['Beto', '', '', 'Gerente', '', 'Nunca', 'Inactivo']]);
     expect(filtros(p)).toEqual(['Rol: Todos', 'Sucursal: Todas', 'Estado: Todos']);
@@ -162,18 +165,20 @@ describe('lo que exporta cada pantalla', () => {
   });
 
   it('Activos fijos: la depreciación con sus totales', async () => {
-    render(<FixedAssets pushToast={pushToast} />);
+    render(<FixedAssets pushToast={pushToast} />, { wrapper: ConfirmProvider });
     pestana('Depreciación del período');
+    await screen.findByText('520104 · Depreciaciones');
     const p = await exportarPdf();
-    expect(p.blocks[0].rows).toEqual([['AF-5', 'Camión', 'Vehículos', 'Q 60,000.00', '20', 'Q 12,000.00', 'Q 1,000.00', 'Q 60,000.00', 'Q 0.00']]);
-    expect(p.blocks[0].totals.slice(5)).toEqual(['Q 12,000.00', 'Q 1,000.00', 'Q 60,000.00', 'Q 0.00']);
+    expect(p.blocks[0].rows).toEqual([['AF-5', 'Camión', 'Vehículos', 'Q 60,000.00', '20', 'Q 1,000.00', 'Q 12,000.00', 'Q 48,000.00', 'Por registrar']]);
+    expect(p.blocks[0].totals.slice(5, 8)).toEqual(['Q 1,000.00', 'Q 12,000.00', 'Q 48,000.00']);
+    expect(p.blocks[1].rows).toEqual([['520104 · Depreciaciones', 'Dep', 'Q 1,000.00', 'Q 0.00'], ['120201 · Acumulada', 'Dep', 'Q 0.00', 'Q 1,000.00']]);
     expect(filtros(p)).toEqual([expect.stringMatching(/^Período: [A-Z][a-z]+ \d{4} \(01\/\d\d\/\d{4} – \d\d\/\d\d\/\d{4}\)$/)]);
     expect(p.archivo).toMatch(/^depreciacion-\d{4}-\d{2}\.pdf$/);
   });
 
   it('Planilla: el detalle con totales, y el recibo con su línea para firmar', async () => {
     sessionStorage.setItem('maya_session', JSON.stringify({ company: { name: 'Madera Viva' } }));
-    render(<Payroll pushToast={pushToast} />);
+    render(<Payroll pushToast={pushToast} />, { wrapper: ConfirmProvider });
     let p = await exportarPdf();
     expect(p.blocks[0].rows[0].slice(0, 7)).toEqual(['EMP-1', 'Ana <López>', 'Vendedor', 'Ventas', '5,000.00', '250.00', '241.50']);
     expect(p.blocks[0].totals.slice(4, 7)).toEqual(['5,000.00', '250.00', '241.50']);
@@ -181,7 +186,7 @@ describe('lo que exporta cada pantalla', () => {
     expect(filtros(p)).toEqual([expect.stringMatching(/^Período: [A-Z][a-z]+ \d{4} \(01\//)]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver' }));
-    expect(screen.getByText('Madera Viva')).toBeInTheDocument();
+    expect(await screen.findByText('Madera Viva')).toBeInTheDocument();
     p = await exportarPdf(1);
     expect(p.signature).toBe('Firma del empleado');
     expect(p.blocks[1].totals).toEqual(['Total', 'Q 5,250.00', expect.stringMatching(/^Q /)]);

@@ -45,13 +45,21 @@ export function periodoEscrito(periodo) {
 /** El filtro de lo escrito en el buscador. */
 export const filtroBusqueda = (texto) => [i18n.t('exportar.busqueda', 'Búsqueda'), texto.trim() && `«${texto.trim()}»`];
 
+/** La razón social de Configuración; sin ella, el nombre con que se registró la empresa. */
+export const razonSocial = (ajustes) => ajustes['company.legal_name']?.trim() || sessionCompany()?.name || '';
+
+/** Lo que la empresa guardó en Configuración, por clave. Vacío si el ERP no responde. */
+export async function ajustesDeEmpresa() {
+  const guardados = await listSettings({ timeoutMs: 8000 }).catch(() => []);
+  return Object.fromEntries((Array.isArray(guardados) ? guardados : guardados?.content || []).map((s) => [s.settingKey, String(s.settingValue ?? '').trim()]));
+}
+
 /**
  * El encabezado completo. Los datos de la empresa se piden al ERP; si no
  * responde, el reporte sale con el nombre, que ya está en la sesión.
  */
 export async function encabezadoDe({ titulo, nota = '', filtros = [] }) {
-  const guardados = await listSettings({ timeoutMs: 8000 }).catch(() => []);
-  const ajustes = Object.fromEntries((Array.isArray(guardados) ? guardados : guardados?.content || []).map((s) => [s.settingKey, String(s.settingValue ?? '').trim()]));
+  const ajustes = await ajustesDeEmpresa();
   const nit = ajustes['company.nit'];
   const [dia, hora] = fechaHoraISO(new Date()).split(' ');
   const fecha = `${fechaCorta(dia)} ${hora.slice(0, 5)}`;
@@ -59,7 +67,7 @@ export async function encabezadoDe({ titulo, nota = '', filtros = [] }) {
   const color = ajustes['brand.primary_color'];
   const logo = ajustes['company.logo_url'];
   return {
-    empresa: sessionCompany()?.name || '',
+    empresa: razonSocial(ajustes),
     logo: /^https?:\/\//i.test(logo || '') ? logo : '',
     contacto: [nit && `NIT ${nit}`, ajustes['company.address'], ajustes['company.phone']].filter(Boolean).join(' · '),
     titulo,

@@ -46,7 +46,8 @@ const TRAZO = 1.6;
 function Ojo({ tipo, a }) {
   switch (tipo) {
     case 'happy':
-      return <path className={a('tino-hop')} d="M28 27q5-6 10 0" fill="none" stroke={C.ojo} strokeWidth="2.6" strokeLinecap="round" />;
+      // Con un solo ojo, el arco hacia abajo («ojo cerrado») se lee como boca triste.
+      return <path className={a('tino-hop')} d="M28 23.5q5 6 10 0" fill="none" stroke={C.ojo} strokeWidth="2.6" strokeLinecap="round" />;
     case 'think':
       return (
         <>

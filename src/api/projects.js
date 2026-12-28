@@ -10,8 +10,13 @@ export const createProject = (data) => api.post('/api/projects', data);
  */
 export const duplicateProject = (id, data) => api.post(`/api/projects/${id}/duplicate`, data);
 
+/** De qué cuentas de banco y de caja puede salir un gasto. */
+export const listExpenseAccounts = () => api.get('/api/projects/expense-accounts');
 export const addProjectCost = (id, data) => api.post(`/api/projects/${id}/costs`, data);
 export const deleteProjectCost = (id, costId) => api.del(`/api/projects/${id}/costs/${costId}`);
+/** Le asigna un centro de costo, o se lo quita con null; vale de aquí en adelante. */
+export const setProjectCostCenter = (id, costCenterId) => api.put(`/api/projects/${id}/cost-center`, { costCenterId });
+
 /** `note` justifica cerrar con costo sin facturar; en los demás casos sobra. */
 export const setProjectStatus = (id, status, note) =>
   api.put(`/api/projects/${id}/status/${status}`

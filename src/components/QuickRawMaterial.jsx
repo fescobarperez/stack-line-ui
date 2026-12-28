@@ -9,11 +9,14 @@ import Button from './Button.jsx';
 import Autocomplete from './Autocomplete.jsx';
 import { createProduct } from '../api/catalog.js';
 import { useSuppliers } from '../hooks/useMasters.js';
-import { skuFromName, RAW_UNITS } from '../lib/templates.js';
+import { useUomUnits } from '../hooks/useOperations.js';
+import { skuFromName } from '../lib/templates.js';
+import { unidadesDeProducto } from '../lib/unidades.js';
 
 export default function QuickRawMaterial({ initialName = '', pushToast, onClose, onCreated }) {
   const { t } = useTranslation();
   const { items: proveedores } = useSuppliers();
+  const { items: unidades } = useUomUnits();
   const [f, setF] = useState({ name: initialName, sku: skuFromName(initialName), skuTocado: false, unit: 'Unidad', supplierId: '', cost: '' });
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
@@ -69,7 +72,7 @@ export default function QuickRawMaterial({ initialName = '', pushToast, onClose,
             <div className="field">
               <label className="field-label">{t('rawmat.unit', 'Unidad de uso')}</label>
               <Autocomplete value={f.unit} allowClear={false} onChange={(id) => id && set('unit', id)}
-                options={RAW_UNITS.map((u) => ({ id: u, name: u }))} aria-label={t('rawmat.unit', 'Unidad de uso')} />
+                options={unidadesDeProducto(unidades, f.unit, t)} aria-label={t('rawmat.unit', 'Unidad de uso')} />
             </div>
             <div className="field">
               <label className="field-label">{t('rawmat.supplier', 'Proveedor')} *</label>

@@ -14,6 +14,7 @@ import ExportMenu from '../components/ExportMenu.jsx';
 import { hoyISO } from '../lib/fechas.js';
 import { periodoEscrito } from '../lib/encabezado.js';
 import { imprimirReporte } from '../lib/imprimir.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import { useTranslation } from 'react-i18next';
 
 const Q  = (v) => `Q ${Math.abs(Number(v) || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -54,6 +55,13 @@ export default function FinancialStatements({ pushToast }) {
   // Cerrado el ejercicio, su resultado ya es parte de las cuentas de capital.
   const trasladado = Number(bs?.transferredResult || 0) !== 0;
   const balanced = bs && Math.abs((bs.totalAssets || 0) - (bs.totalLiabilitiesAndEquity || 0)) < 0.05;
+
+  // Para el recorrido guiado (tours/financials.js). Aquí no se captura nada: nunca hay trabajo a medias.
+  useTourScreen({
+    busy: false,
+    sinDatos: !loading && Boolean(inc && bs) && ![inc.totalIncome, inc.totalExpenses, bs.totalAssets].some(Number),
+    verPestana: setTab,
+  });
 
   // ── Exportar e imprimir: el estado de la pestaña abierta, con los subtotales en negrita ──
   const enResultados = tab === 'income';
@@ -110,20 +118,22 @@ export default function FinancialStatements({ pushToast }) {
           </div>
         </div>
         <div className="page-head-actions">
-          <Autocomplete value={periodId ?? ''} onChange={(id) => setPeriodId(id ? Number(id) : null)}
-            options={periods.map((p2) => ({ id: p2.id, name: p2.name }))}
-            placeholder={t('financials.allPeriods', 'Todos los períodos')}
-            emptyText={t('accounting.noPeriods', 'Sin períodos')}
-            aria-label={t('accounting.period', 'Período')} />
-          <ExportMenu {...documento} disabled={!datos} nombre={`${enResultados ? 'estado-de-resultados' : 'balance-general'}-${hoyISO()}`}
+          <div data-tour="fin-period">
+            <Autocomplete value={periodId ?? ''} onChange={(id) => setPeriodId(id ? Number(id) : null)}
+              options={periods.map((p2) => ({ id: p2.id, name: p2.name }))}
+              placeholder={t('financials.allPeriods', 'Todos los períodos')}
+              emptyText={t('accounting.noPeriods', 'Sin períodos')}
+              aria-label={t('accounting.period', 'Período')} />
+          </div>
+          <ExportMenu data-tour="fin-export" {...documento} disabled={!datos} nombre={`${enResultados ? 'estado-de-resultados' : 'balance-general'}-${hoyISO()}`}
             bloques={bloques} pushToast={pushToast} />
-          <Button icon="print" disabled={!datos} onClick={() => imprimirReporte({ ...documento, bloques: bloques() })}>{t('common.print', 'Imprimir')}
+          <Button icon="print" data-tour="fin-print" disabled={!datos} onClick={() => imprimirReporte({ ...documento, bloques: bloques() })}>{t('common.print', 'Imprimir')}
           </Button>
         </div>
       </div>
 
       {/* KPIs */}
-      <div className="stat-grid" style={{ marginBottom: 20 }}>
+      <div className="stat-grid" style={{ marginBottom: 20 }} data-tour="fin-figures">
         <StatCard icon="cash"
           label={t('financials.periodRevenue', 'Ingresos del período')}
           value={Q(inc?.totalIncome)}
@@ -158,7 +168,7 @@ export default function FinancialStatements({ pushToast }) {
         <SlideIndicator />
       </div>
 
-      <div className="card" style={{ borderTopLeftRadius: 0, overflow: 'hidden' }}>
+      <div className="card" style={{ borderTopLeftRadius: 0, overflow: 'hidden' }} data-tour="fin-statement">
         <div className="table-wrap" style={{ border: 'none', borderRadius: 0, margin: 0 }}>
           {loading && <div className="empty" style={{ padding: 24 }}>{t('common.loading', 'Cargando…')}</div>}
 

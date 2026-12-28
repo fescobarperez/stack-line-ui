@@ -8,12 +8,14 @@ import i18n from 'i18next';
 
 vi.mock('../hooks/useOperations.js', () => ({ usePendingAuthorizations: { refresh: vi.fn() } }));
 vi.mock('../api/authorizations.js', () => ({ evaluateAuthorization: vi.fn(), createAuthorization: vi.fn() }));
-vi.mock('../api/pos.js', () => ({ createSale: vi.fn() }));
+vi.mock('../api/pos.js', () => ({ createSale: vi.fn(), listCashRegisters: vi.fn() }));
+vi.mock('../api/auth.js', async (original) => ({ ...(await original()), sessionUser: () => ({ id: 5 }) }));
 vi.mock('../api/partners.js', () => ({ getClient: vi.fn() }));
 
 import { createAuthorization, evaluateAuthorization } from '../api/authorizations.js';
 import { getClient } from '../api/partners.js';
-import { createSale } from '../api/pos.js';
+import { createSale, listCashRegisters } from '../api/pos.js';
+import { hoyISO } from '../lib/fechas.js';
 import ProjectInvoiceModal from './ProjectInvoiceModal.jsx';
 
 const PROYECTO = { id: 4, code: 'PRY-4', name: 'Pérgola', clientId: 7, pendingToInvoice: 500 };
@@ -57,7 +59,31 @@ describe('Factura de proyecto · límite de crédito', () => {
     expect(createSale).not.toHaveBeenCalled();
   });
 
-  it('sin límite o de contado no pregunta', async () => {
+  it('de contado entra a mi turno de hoy, con su forma de pago', async () => {
+    const turno = { id: 31, status: 'open', userId: 5, businessDate: hoyISO(), branchId: 2, cashPointName: 'Caja 1' };
+    listCashRegisters.mockResolvedValue([{ ...turno, id: 30, userId: 6 }, { ...turno, id: 29, businessDate: '2026-01-02' }, turno]);
+    const { onDone } = montar();
+    fireEvent.click(screen.getByRole('switch'));
+    expect(await screen.findByText('Entra a tu turno abierto en Caja 1.')).toBeInTheDocument();
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Forma de pago' }));
+    fireEvent.mouseDown(await screen.findByRole('option', { name: 'Tarjeta' }));
+    emitir();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(createSale).toHaveBeenCalledWith(expect.objectContaining({ credit: false, paymentMethod: 'tarjeta', cashRegisterId: 31, branchId: 2 }));
+    expect(evaluateAuthorization).not.toHaveBeenCalled();
+  });
+
+  it('de contado sin turno lo dice y no deja emitir; a crédito no hace falta', async () => {
+    listCashRegisters.mockResolvedValue([]);
+    montar();
+    fireEvent.click(screen.getByRole('switch'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('abre primero tu turno en Caja y Cortes');
+    expect(screen.getByRole('button', { name: 'Emitir' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('switch'));
+    expect(screen.getByRole('button', { name: 'Emitir' })).toBeEnabled();
+  });
+
+  it('sin límite no pregunta', async () => {
     getClient.mockResolvedValue({ id: 7, creditLimit: 0, balance: 700 });
     const { onDone } = montar();
     emitir();

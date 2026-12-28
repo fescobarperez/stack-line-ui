@@ -27,7 +27,10 @@ import { useCashPoints } from '../hooks/useOperations.js';
 import { useProductSearch } from '../hooks/useProductSearch.js';
 import { addDays, gtDate, gtTime, todayGt } from '../lib/agenda.js';
 import { PAYMENT_METHODS, Q } from '../lib/caja.js';
+import { hasPerm } from '../lib/patients.js';
 import { SUPPLY_STATUS } from '../lib/supplies.js';
+import { useUltimoPedido } from '../hooks/useUltimoPedido.js';
+import { useTourScreen } from '../tours/TourContext.js';
 import {
   MAX_PAYMENTS, addPayment, amountDue, billToKey, blockers, cashDue, change, creditApplicable, creditApplied, grandTotal, initialForm,
   lineTotals, payload, sameFamily,
@@ -181,12 +184,14 @@ export default function SaludCaja({ pushToast }) {
     if (location.state?.appointmentId) navigate(location.pathname, { replace: true, state: null });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const nuevoPedido = useUltimoPedido();
   const cargarCola = useCallback(() => {
+    const vale = nuevoPedido();
     setCola((c) => ({ ...c, loading: true }));
     return getCajaQueue({ from: desde, to: hasta, professionalId: profId })
-      .then((rows) => setCola({ items: Array.isArray(rows) ? rows : [], loading: false, error: null }))
-      .catch((e) => setCola({ items: [], loading: false, error: e }));
-  }, [desde, hasta, profId]);
+      .then((rows) => vale() && setCola({ items: Array.isArray(rows) ? rows : [], loading: false, error: null }))
+      .catch((e) => vale() && setCola({ items: [], loading: false, error: e }));
+  }, [desde, hasta, profId, nuevoPedido]);
   useEffect(() => { cargarCola(); }, [cargarCola]);
 
   // La cuenta de lo elegido.
@@ -281,6 +286,25 @@ export default function SaludCaja({ pushToast }) {
     }
   };
 
+  // Lo que falta para cobrar, si la persona no lo puso.
+  const ponerPago = () => {
+    const payments = frenos.length ? initialForm(account).payments : form.payments;
+    setForm((f) => ({ ...f, payments, received: String(Math.ceil(cashDue({ payments }, aPagar) / 50) * 50) }));
+  };
+  useTourScreen({
+    busy: selected.length > 0 || showOpen,
+    puedeFacturar: hasPerm(user?.perms ?? ['*'], 'salud_billing', 'crear'),
+    conCuenta: Boolean(account && form),
+    conNombre: Boolean(form && (form.billTo !== 'otro' || form.other)),
+    conPago: Boolean(form) && !frenos.length && (efectivo <= 0 || vuelto != null),
+    listaParaFacturar: !frenos.length,
+    marcarCita: () => { if (filtrada[0]) setSelected([filtrada[0].appointmentId]); },
+    soltarCitas: () => setSelected([]),
+    ponerNombre: () => setForm((f) => ({ ...f, billTo: billToKey(account.billTo), other: null })),
+    ponerPago,
+    facturarCitas: facturar,
+  });
+
   const mensajeFreno = (b) => ({
     suppliesPending: t('cajaClinica.block.suppliesPending', 'Faltan los insumos de la cita de {{patient}}', { patient: b.patient }),
     noPrice: t('cajaClinica.block.noPrice', '«{{type}}» no tiene precio: indícalo', { type: b.type }),
@@ -333,7 +357,7 @@ export default function SaludCaja({ pushToast }) {
                 onChange={(e) => setBuscar(e.target.value)} />
             </div>
           </div>
-          <p className="muted body-small caja-hint">
+          <p className="muted body-small caja-hint" data-tour="cob-hint">
             {t('cajaClinica.queueHint', 'Marca una o varias citas para cobrarlas juntas. Lo atrasado sale primero.')}
             {familia.length > 0 && (
               <Button type="button" size="sm" variant="ghost" icon="plus" onClick={() => setSelected((s) => [...s, ...familia])}>
@@ -346,14 +370,14 @@ export default function SaludCaja({ pushToast }) {
           ) : (
             <DataTable rowKey={(c) => c.appointmentId} columns={columns} rows={filtrada} loading={cola.loading}
               selectable selected={selected} onSelectedChange={(keys) => setSelected(keys.map(Number))}
-              density="compact" cards="tablet" pageSize={25} onRefresh={cargarCola}
+              density="compact" cards="tablet" pageSize={25} onRefresh={cargarCola} data-tour="cob-queue"
               empty={t('cajaClinica.queueEmpty', 'No hay citas por cobrar en estas fechas.')} emptyIcon="check" />
           )}
         </section>
 
         <section className="caja-account card">
           {result ? (
-            <div className="caja-result">
+            <div className="caja-result" data-tour="cob-result">
               <Icon name="check" size={28} />
               <h3>{result.saleNumber
                 ? t('cajaClinica.resultInvoice', 'Factura {{number}} por {{total}}', { number: result.saleNumber, total: Q(Number(result.total) - Number(result.creditApplied || 0)) })
@@ -389,35 +413,39 @@ export default function SaludCaja({ pushToast }) {
                 </div>
               )}
 
-              {account.appointments.map((a) => (
-                <AppointmentBlock key={a.appointmentId} appt={a} line={form.lines[a.appointmentId] ?? {}}
-                  onLine={(l) => setLine(a.appointmentId, l)} canEdit={account.canEditPrices} />
-              ))}
+              <div className="salud-stack" data-tour="cob-visit">
+                {account.appointments.map((a) => (
+                  <AppointmentBlock key={a.appointmentId} appt={a} line={form.lines[a.appointmentId] ?? {}}
+                    onLine={(l) => setLine(a.appointmentId, l)} canEdit={account.canEditPrices} />
+                ))}
+              </div>
 
               <div className="form-grid">
-                <div className="field-group span-2">
-                  <label className="field-label">{t('cajaClinica.billTo', 'Facturar a')}</label>
-                  <Autocomplete value={form.billTo} allowClear={false}
-                    onChange={(id) => setForm((f) => ({ ...f, billTo: id == null ? billToKey(account.billTo) : String(id), other: null }))}
-                    options={[
-                      ...account.billToOptions.map((b) => ({ id: billToKey(b), name: `${b.name}${b.nit ? ` · NIT ${b.nit}` : ''} (${kindLabel(b.kind)})` })),
-                      { id: 'otro', name: t('cajaClinica.otherClient', 'Otro cliente…') },
-                    ]}
-                    aria-label={t('cajaClinica.billTo', 'Facturar a')} />
-                </div>
-                {form.billTo === 'otro' && (
-                  <div className="field-group span-2">
-                    <label className="field-label">{t('cajaClinica.client', 'Cliente')}</label>
-                    <Autocomplete value={form.other?.id ?? ''} onQueryChange={buscarClientes}
-                      onChange={(id) => {
-                        const c = clientes.find((x) => String(x.id) === String(id));
-                        setForm((f) => ({ ...f, other: c ? { id: c.id, name: c.name } : null }));
-                      }}
-                      options={clientes.map((c) => ({ id: c.id, name: `${c.name}${c.nit ? ` · NIT ${c.nit}` : ''}` }))}
-                      placeholder={t('cajaClinica.clientPlaceholder', 'Buscar por nombre o NIT…')}
-                      emptyText={t('common.noResults', 'Sin coincidencias')} aria-label={t('cajaClinica.client', 'Cliente')} />
+                <div className="span-2 salud-stack" data-tour="cob-name">
+                  <div className="field-group">
+                    <label className="field-label">{t('cajaClinica.billTo', 'Facturar a')}</label>
+                    <Autocomplete value={form.billTo} allowClear={false}
+                      onChange={(id) => setForm((f) => ({ ...f, billTo: id == null ? billToKey(account.billTo) : String(id), other: null }))}
+                      options={[
+                        ...account.billToOptions.map((b) => ({ id: billToKey(b), name: `${b.name}${b.nit ? ` · NIT ${b.nit}` : ''} (${kindLabel(b.kind)})` })),
+                        { id: 'otro', name: t('cajaClinica.otherClient', 'Otro cliente…') },
+                      ]}
+                      aria-label={t('cajaClinica.billTo', 'Facturar a')} />
                   </div>
-                )}
+                  {form.billTo === 'otro' && (
+                    <div className="field-group">
+                      <label className="field-label">{t('cajaClinica.client', 'Cliente')}</label>
+                      <Autocomplete value={form.other?.id ?? ''} onQueryChange={buscarClientes}
+                        onChange={(id) => {
+                          const c = clientes.find((x) => String(x.id) === String(id));
+                          setForm((f) => ({ ...f, other: c ? { id: c.id, name: c.name } : null }));
+                        }}
+                        options={clientes.map((c) => ({ id: c.id, name: `${c.name}${c.nit ? ` · NIT ${c.nit}` : ''}` }))}
+                        placeholder={t('cajaClinica.clientPlaceholder', 'Buscar por nombre o NIT…')}
+                        emptyText={t('common.noResults', 'Sin coincidencias')} aria-label={t('cajaClinica.client', 'Cliente')} />
+                    </div>
+                  )}
+                </div>
                 {account.credits?.length > 0 && total > 0 && (
                   <div className="field-group span-2 caja-credit">
                     <Switch checked={form.useCredit} onChange={(v) => setForm((f) => ({ ...f, useCredit: v, creditAmount: '' }))}>
@@ -440,7 +468,7 @@ export default function SaludCaja({ pushToast }) {
                   </div>
                 )}
                 {aPagar > 0 && (
-                  <div className="field-group span-2">
+                  <div className="field-group span-2" data-tour="cob-pay">
                     <label className="field-label">{t('cajaClinica.paymentMethod', 'Forma de pago')}</label>
                     <div className="caja-pays">
                       {form.payments.map((p, i) => (
@@ -484,7 +512,7 @@ export default function SaludCaja({ pushToast }) {
                       <input type="number" min="0" step="0.01" className="field-input mono" value={form.received}
                         onChange={(e) => setForm((f) => ({ ...f, received: e.target.value }))} />
                     </div>
-                    <div className="field-group">
+                    <div className="field-group" data-tour="cob-change">
                       <label className="field-label">{t('cajaClinica.change', 'Vuelto')}</label>
                       <div className="caja-change mono">{vuelto != null ? Q(vuelto) : '—'}</div>
                     </div>
@@ -513,7 +541,7 @@ export default function SaludCaja({ pushToast }) {
                     </div>
                   )}
                 </div>
-                <Button type="button" variant="accent" icon="receipt" disabled={busy || frenos.length > 0} onClick={facturar}>
+                <Button type="button" variant="accent" icon="receipt" disabled={busy || frenos.length > 0} onClick={facturar} data-tour="cob-charge">
                   {aPagar > 0
                     ? t('cajaClinica.invoice', 'Facturar {{total}}', { total: Q(aPagar) })
                     : credito > 0

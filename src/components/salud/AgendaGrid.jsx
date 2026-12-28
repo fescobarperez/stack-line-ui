@@ -46,7 +46,7 @@ export default function AgendaGrid({ columns, hours, appointmentsFor, blocksFor,
   for (let m = hours.start; m < hours.end; m += 60) marcas.push(m);
 
   return (
-    <div className="ag-scroll">
+    <div className="ag-scroll" data-tour={columns.some((c) => c.date === today) ? 'age-today' : undefined}>
       <div className="ag-grid" style={{ '--ag-cols': columns.length }}>
         <div className="ag-corner" />
         {columns.map((c) => (

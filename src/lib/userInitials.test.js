@@ -6,6 +6,7 @@ describe('iniciales del usuario', () => {
     expect(userInitials('Administrador Demo')).toBe('AD');
     expect(userInitials('christian coronado')).toBe('CC');
     expect(userInitials('Ángela Núñez Pérez')).toBe('ÁN');
+    expect(userInitials('maría bolaños')).toBe('MB');
   });
 
   it('ignora signos y espacios de más', () => {

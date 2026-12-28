@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  marcasEje, porcentajes,
+  convertidasDelMes, marcasEje, porcentajes,
   montoCorto, porMes, ticketPromedio, ultimoConteo, usosDelMes, variacion, variacionTicketSemanal,
 } from './indicadores.js';
 
 const semana = (total, tickets) => Array.from({ length: 7 }, () => ({ total, tickets }));
+
+afterEach(() => vi.useRealTimers());
 
 describe('indicadores', () => {
   it('la variación no divide entre cero', () => {
@@ -42,6 +44,14 @@ describe('indicadores', () => {
     expect(usosDelMes([{ usesMonth: 3, usesPrevMonth: 1 }, { usesMonth: 2, usesPrevMonth: 4 }])).toEqual({ mes: 5, anterior: 5 });
     expect(usosDelMes([])).toEqual({ mes: 0, anterior: 0 });
     expect(usosDelMes([{ usesMonth: 3, usesPrevMonth: 1 }, { usesMonth: null, usesPrevMonth: null }])).toBeNull();
+  });
+
+  it('las convertidas del mes se cuentan por cuándo se convirtieron, no por cuándo se hicieron', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 27, 12, 0) });
+    const q = (status, a, m, d) => ({ status, date: '2026-10-02', convertedAt: a ? new Date(a, m - 1, d, 23, 30).toISOString() : null });
+    expect(convertidasDelMes([q('convertida', 2026, 12, 1), q('convertida', 2026, 12, 27), q('convertida', 2026, 11, 30), q('convertida', 2025, 12, 5), q('aprobada')])).toBe(2);
+    expect(convertidasDelMes([q('aprobada')])).toBe(0);
+    expect(convertidasDelMes([q('convertida')])).toBeNull();
   });
 
   it('el último conteo es el completado más reciente', () => {

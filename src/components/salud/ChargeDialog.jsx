@@ -51,12 +51,13 @@ export function ChargeSummary({ charge: c }) {
   );
 }
 
-export default function ChargeDialog({ appointmentId, canVoid = false, canCourtesy = false, onDone, onClose, pushToast }) {
+export default function ChargeDialog({ appointmentId, canVoid = false, canVoidInvoice = false, canCourtesy = false, onDone, onClose, pushToast }) {
   const { t } = useTranslation();
   const [opts, setOpts] = useState(null);
   const [f, setF] = useState(null);
   const [saving, setSaving] = useState(false);
   const [anular, setAnular] = useState(null); // motivo en edición
+  const [conFactura, setConFactura] = useState(true); // anular también su factura
 
   const cargar = () => getChargeOptions(appointmentId)
     .then((o) => { setOpts({ ...o, packages: o?.packages || [] }); setF(initialCharge({ ...o, packages: o?.packages || [] })); })
@@ -81,10 +82,11 @@ export default function ChargeDialog({ appointmentId, canVoid = false, canCourte
     }
   };
 
+  const anulaFactura = Boolean(opts?.charge?.saleId && canVoidInvoice && conFactura);
   const confirmarAnulacion = async () => {
     setSaving(true);
     try {
-      const r = await voidCharge(opts.charge.id, anular.trim());
+      const r = await voidCharge(opts.charge.id, anular.trim(), anulaFactura);
       pushToast?.(r?.warning || t('caja.voidedOk', 'Cobro anulado'), r?.warning ? 'info' : 'success');
       onDone?.(r?.charge);
     } catch (err) {
@@ -136,9 +138,16 @@ export default function ChargeDialog({ appointmentId, canVoid = false, canCourte
                       <label className="field-label">{t('caja.voidReasonLabel', 'Motivo de la anulación *')}</label>
                       <input className="field-input" autoFocus value={anular} maxLength={300} onChange={(e) => setAnular(e.target.value)}
                         aria-label={t('caja.voidReasonLabel', 'Motivo de la anulación *')} />
+                      {opts.charge.saleId && canVoidInvoice && (
+                        <label className="period-accept">
+                          <input type="checkbox" checked={conFactura} onChange={(e) => setConFactura(e.target.checked)} />
+                          <span>{t('caja.voidInvoiceToo', 'Anular también la factura {{n}}', { n: opts.charge.saleNumber || '' })}</span>
+                        </label>
+                      )}
                       <span className="muted salud-help">
-                        {opts.charge.saleId
-                          ? t('caja.voidInvoiceHint', 'La factura no se anula aquí: emite la nota de crédito en Facturación.')
+                        {anulaFactura ? t('caja.voidInvoiceOn', 'Se anula también en Contabilidad y ante la SAT. Las otras citas de esa factura quedan por cobrar.')
+                          : opts.charge.saleId
+                          ? t('caja.voidInvoiceHint', 'La factura sigue vigente: anúlala en Facturación o hazle una nota de crédito.')
                           : t('caja.voidHint', 'Se devuelve la sesión del paquete o el anticipo aplicado.')}
                       </span>
                     </div>

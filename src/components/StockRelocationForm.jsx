@@ -10,6 +10,7 @@ import Autocomplete from './Autocomplete.jsx';
 import { listLots, relocateStock } from '../api/inventory.js';
 import { useProductSearch } from '../hooks/useProductSearch.js';
 import { BODEGA, fechaCorta, locationOptions } from '../lib/lots.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const inicial = (branchId, init = {}) => ({
   productId: init.productId ?? '',
@@ -83,6 +84,9 @@ export default function StockRelocationForm({
       setSaving(false);
     }
   };
+
+  // Igual que en el ajuste: lo que está a medio llenar no se pierde.
+  useTourScreen({ reubicando: Boolean(f.productId || f.quantity || f.note) });
 
   const cuerpo = (
     <>

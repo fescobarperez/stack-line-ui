@@ -6,6 +6,7 @@ import Button from './Button.jsx';
 import Icon from './Icon.jsx';
 import { listClients } from '../api/partners.js';
 import { createLoyaltyAccount } from '../api/wave3.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const nombreDe = (c) => `${c.name} · NIT ${c.nit || 'CF'}`;
 
@@ -28,12 +29,13 @@ export default function LoyaltyMemberDialog({ inscritos, onDone, onClose, pushTo
     return () => { vigente = false; clearTimeout(h); };
   }, [consulta]);
 
-  const opciones = encontrados.filter((c) => !inscritos.has(c.id));
+  const sinInscribir = (lista) => lista.filter((c) => !inscritos.has(c.id));
+  const opciones = sinInscribir(encontrados);
   // El elegido sigue en la lista aunque la búsqueda ya sea otra: si no, el campo se ve vacío.
   if (cliente && !opciones.some((c) => c.id === cliente.id)) opciones.unshift(cliente);
 
   const guardar = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     if (!cliente) { pushToast?.(t('loyalty.pickClient', 'Elige el cliente a inscribir'), 'danger'); return; }
     setGuardando(true);
     try {
@@ -46,6 +48,16 @@ export default function LoyaltyMemberDialog({ inscritos, onDone, onClose, pushTo
     }
   };
 
+  useTourScreen({
+    conCliente: Boolean(cliente),
+    // Recién abierto, la búsqueda todavía no ha contestado.
+    elegirCliente: async () => {
+      const [primero] = opciones.length ? opciones : sinInscribir((await listClients({ size: 20 }))?.content ?? []);
+      setCliente(primero ?? null);
+    },
+    inscribir: guardar,
+  });
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <form className="modal" style={{ width: 420 }} onClick={(e) => e.stopPropagation()} onSubmit={guardar}>
@@ -54,7 +66,7 @@ export default function LoyaltyMemberDialog({ inscritos, onDone, onClose, pushTo
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close', 'Cerrar')}><Icon name="x" /></button>
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="field">
+          <div className="field" data-tour="loy-client">
             <label className="field-label">{t('common.client', 'Cliente')}</label>
             <Autocomplete value={cliente?.id ?? ''} onQueryChange={setConsulta}
               onChange={(id) => setCliente(encontrados.find((c) => String(c.id) === String(id)) ?? null)}
@@ -72,7 +84,7 @@ export default function LoyaltyMemberDialog({ inscritos, onDone, onClose, pushTo
         </div>
         <div className="modal-foot">
           <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" type="submit" disabled={guardando}>{t('loyalty.enroll', 'Inscribir')}</Button>
+          <Button icon="check" variant="accent" type="submit" disabled={guardando} data-tour="loy-enroll">{t('loyalty.enroll', 'Inscribir')}</Button>
         </div>
       </form>
     </div>

@@ -16,6 +16,7 @@ import { hasPerm } from '../lib/patients.js';
 import { dueLabel, followUpDate } from '../lib/clinical.js';
 import { Q, pct, reportRange } from '../lib/caja.js';
 import { todayGt } from '../lib/agenda.js';
+import { useTourScreen } from '../tours/TourContext.js';
 
 const fecha = (iso) => { const [a, m, d] = String(iso).split('-'); return `${d}/${m}/${a}`; };
 const num = (v) => Number(v || 0).toLocaleString('es-GT', { maximumFractionDigits: 3 });
@@ -74,6 +75,11 @@ export default function SaludReports({ pushToast }) {
   const elegir = (p) => { setPreset(p); setRange(reportRange(p, hoy)); };
   const tot = data?.totals;
 
+  useTourScreen({
+    busy: false,
+    sinDatos: !loading && !consumoLoading && Boolean(tot) && !tot.appointments && !tot.charges && !Number(tot.cashIn) && !consumo?.totals?.appointments,
+  });
+
   return (
     <div className="page">
       <div className="page-head">
@@ -83,7 +89,7 @@ export default function SaludReports({ pushToast }) {
         </div>
       </div>
 
-      <div className="toolbar ag-toolbar">
+      <div className="toolbar ag-toolbar" data-tour="rsa-range">
         <div className="slide-seg" role="radiogroup" aria-label={t('saludReports.period', 'Periodo')}>
           {PRESETS.map((p) => (
             <button key={p.id} type="button" role="radio" aria-checked={preset === p.id}
@@ -100,7 +106,7 @@ export default function SaludReports({ pushToast }) {
         </div>
       </div>
 
-      <div className="stat-grid">
+      <div className="stat-grid" data-tour="rsa-figures">
         <StatCard icon="calendar" tone="pri" label={t('saludReports.kpis.appointments', 'Citas')} value={tot?.appointments ?? '—'}
           foot={tot ? t('saludReports.kpis.completedFoot', '{{n}} atendidas', { n: tot.completed }) : undefined} />
         <StatCard icon="alert" tone="err" label={t('saludReports.kpis.noShow', 'Tasa de inasistencia')} value={pct(tot?.noShowRate)}
@@ -112,7 +118,7 @@ export default function SaludReports({ pushToast }) {
       </div>
 
       <div className="salud-stack">
-        <section className="card">
+        <section className="card" data-tour="rsa-services">
           <div className="card-head">
             <h3>{t('saludReports.byService', 'Ingresos por servicio')}</h3>
           </div>
@@ -142,7 +148,7 @@ export default function SaludReports({ pushToast }) {
           )}
         </section>
 
-        <section className="card">
+        <section className="card" data-tour="rsa-supplies">
           <div className="card-head">
             <h3>{t('saludReports.supplies.title', 'Consumo de insumos')}</h3>
           </div>
@@ -204,7 +210,7 @@ export default function SaludReports({ pushToast }) {
           )}
         </section>
 
-        <section className="card">
+        <section className="card" data-tour="rsa-professionals">
           <div className="card-head"><h3>{t('saludReports.byProfessional', 'Citas por profesional')}</h3></div>
           <DataTable
             columns={[
@@ -235,7 +241,7 @@ export default function SaludReports({ pushToast }) {
           />
         </section>
 
-        <section className="card">
+        <section className="card" data-tour="rsa-overdue">
           <div className="card-head">
             <h3>{t('saludReports.overdue', 'Pacientes con control vencido')} <span className="count">{data?.overdueFollowUps?.length ?? 0}</span></h3>
           </div>
