@@ -73,6 +73,7 @@ export default defineConfig(({ mode }) => {
     '/api/establishments': 'admin',
     '/api/settings': 'admin',
     '/api/audit-log': 'admin',
+    '/api/me': 'admin',
     '/api/dashboard': 'admin',
     '/api/notifications': 'admin',
     '/api/search': 'admin',

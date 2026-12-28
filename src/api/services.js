@@ -88,6 +88,7 @@ export const ROUTES = [
   { prefix: '/api/establishments',   service: 'admin' },
   { prefix: '/api/settings',         service: 'admin' },
   { prefix: '/api/audit-log',        service: 'admin' },
+  { prefix: '/api/me',               service: 'admin' },
   { prefix: '/api/dashboard',        service: 'admin' },
   { prefix: '/api/notifications',    service: 'admin' },
   { prefix: '/api/search',           service: 'admin' },

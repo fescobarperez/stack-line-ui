@@ -30,6 +30,14 @@ describe('TopbarMoreMenu', () => {
     expect(screen.getByText('Claro')).toBeInTheDocument();
   });
 
+  it('«Ayuda» abre el recorrido y cierra el menú', () => {
+    const { onHelp } = montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Ayuda/ }));
+    expect(onHelp).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('muestra el aviso de FEL solo si el ERP dice cómo se certifica', () => {
     montar();
     fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));

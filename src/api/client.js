@@ -37,6 +37,41 @@ export class ApiError extends Error {
   }
 }
 
+// ── Práctica (recorridos guiados) ───────────────────────────────────────────
+let practica = null;
+
+/**
+ * Enciende la práctica: `responder({ path, method, body })` contesta sin salir
+ * a la red. Si devuelve `undefined`, una lectura va al servidor y una escritura
+ * se rechaza: practicando nunca se guarda nada, ni siquiera lo que se agregue
+ * a la pantalla mañana. Devuelve la función que la apaga.
+ *
+ * Lo único que sale de verdad es lo que se pide con `fueraDePractica` (anotar que ya se vio el recorrido).
+ */
+export function iniciarPractica(responder) {
+  const esta = { responder };
+  practica = esta;
+  return () => { if (practica === esta) practica = null; };
+}
+
+export const enPractica = () => practica != null;
+
+const soloPractica = () => new ApiError(0, i18n.t('tour.notSaved', 'Estás practicando: esto no se guarda.'));
+
+/** Lo que empezó en la práctica se responde ahí, y si ella terminó mientras tanto, ya no sigue. */
+async function request(path, opts = {}) {
+  const esta = practica;
+  if (!esta || opts.fueraDePractica) return pedir(path, opts);
+  const method = opts.method ?? 'GET';
+  const respuesta = await esta.responder({ path, method, body: opts.body });
+  if (respuesta !== undefined) return respuesta;
+  if (method !== 'GET') throw soloPractica();
+  const real = await pedir(path, opts);
+  // Una venta de práctica a medio cobrar no puede seguir contra el servidor.
+  if (practica !== esta) throw soloPractica();
+  return real;
+}
+
 /**
  * @param {object}  opts
  * @param {boolean} opts.silent  Exime ESTA llamada del velo de carga. Para el
@@ -46,7 +81,7 @@ export class ApiError extends Error {
  *   límite). Una petición abortada se reporta como ApiError de estado 0.
  * @param {boolean} opts.blob  Devuelve el cuerpo como Blob en vez de JSON.
  */
-async function request(path, {
+async function pedir(path, {
   method = 'GET',
   body,
   headers,

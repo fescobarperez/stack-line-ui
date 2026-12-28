@@ -1,5 +1,5 @@
 // Stackline — App shell (ES module)
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { usePendingAuthorizations } from './hooks/useOperations.js';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +28,7 @@ import Billing from './modules/Billing.jsx';
 import Inventory from './modules/Inventory.jsx';
 import Catalog from './modules/Catalog.jsx';
 import AssistantWidget from './assistant/AssistantWidget.jsx';
+import { useTour } from './tours/useTour.jsx';
 import { screenEnabled, moduleEnabled } from './lib/modules.js';
 import { navCounter, sectionCounter } from './lib/navCounters.js';
 import { useNavCounters } from './hooks/useNavCounters.js';
@@ -243,6 +244,7 @@ export default function App({ session, onLogout }) {
 
   const toggleLang = () => i18n.changeLanguage(i18n.language === 'es' ? 'en' : 'es');
 
+  const enRecorrido = useRef(false);
   const abrirBusqueda = useCallback(() => setShowSearch(true), []);
   const cerrarBusqueda = useCallback(() => setShowSearch(false), []);
 
@@ -251,7 +253,8 @@ export default function App({ session, onLogout }) {
     const handler = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
-        setShowSearch(s => !s);
+        // Durante un recorrido guiado quedaría detrás de lo oscuro.
+        if (!enRecorrido.current) setShowSearch(s => !s);
       }
     };
     window.addEventListener('keydown', handler);
@@ -287,20 +290,26 @@ export default function App({ session, onLogout }) {
     items: sec.items.filter(it => puedeAbrir(it.id)),
   })).filter(sec => sec.items.length > 0);
 
-  const pushToast = (msg, kind = '') => {
+  const pushToast = useCallback((msg, kind = '') => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, msg, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
-  };
+  }, []);
+  // Practicando no se avisa «venta registrada»: no hubo tal. Los errores sí.
+  const avisoDePractica = useCallback((msg, kind = '') => { if (kind === 'danger') pushToast(msg, kind); }, [pushToast]);
 
   const ModuleComponent = MODULE_MAP[route];
+  const permitida = Boolean(ModuleComponent) && puedeAbrir(route);
+  // Recorrido guiado: sale solo la primera vez que se abre una pantalla que lo tenga.
+  const tour = useTour({ session, route, permitida, pushToast });
+  enRecorrido.current = Boolean(tour.recorrido);
   const module = !ModuleComponent
     ? <div className="page">{t('shell.underConstruction')}</div>
     : !screenEnabled(route, session.enabledModules)
     ? <NotInPlan />
     : !puedeVer(route)
     ? <AccessDenied />
-    : <ModuleComponent pushToast={pushToast} />;
+    : tour.envolver(<ModuleComponent pushToast={tour.practicando ? avisoDePractica : pushToast} />);
 
   const currentNav = NAV.flatMap((s) => s.items).find((i) => i.id === route);
 
@@ -467,7 +476,7 @@ export default function App({ session, onLogout }) {
             >
               <Icon name={tweaks.theme === 'dark' ? 'light_mode' : 'moon'} size={24} />
             </button>
-            <button className="icon-btn topbar-help" title={t('common.help', 'Ayuda')}>
+            <button className="icon-btn topbar-help" title={t('common.help', 'Ayuda')} aria-label={t('common.help', 'Ayuda')} onClick={tour.abrir}>
               <Icon name="help" size={24} />
             </button>
             <div className="avatar topbar-avatar" title={session.user.name} style={{ width: 32, height: 32, fontSize: 12, marginLeft: 8 }}>
@@ -481,12 +490,13 @@ export default function App({ session, onLogout }) {
               felMode={felMode}
               onToggleLanguage={toggleLang}
               onToggleTheme={() => setTweak('theme', tweaks.theme === 'dark' ? 'light' : 'dark')}
+              onHelp={tour.abrir}
               onLogout={onLogout}
             />
           </div>
         </header>
 
-        <div className="content" data-route={route} key={route}>
+        <div className="content" data-route={route} key={`${route}·${tour.vuelta}`}>
           {module}
         </div>
       </main>
@@ -515,6 +525,8 @@ export default function App({ session, onLogout }) {
 
       {/* Asistente comercial: flota sobre cualquier módulo */}
       {moduleEnabled('ai', session.enabledModules) && <AssistantWidget pushToast={pushToast} />}
+
+      {tour.recorrido}
 
       {/* Toasts */}
       <div className="toast-stack">
