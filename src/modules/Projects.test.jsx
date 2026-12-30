@@ -2,7 +2,7 @@
 // tabla de gastos suma lo mismo que su ejecutado.
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import '../i18n/index.js';
 import i18n from 'i18next';
@@ -313,5 +313,66 @@ describe('Gastos de un proyecto', () => {
     fireEvent.focus(screen.getByRole('combobox', { name: 'Producto' }));
     expect(await screen.findByRole('option', { name: /Tabla de pino/ })).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Pérgola/ })).toBeNull();
+  });
+});
+
+describe('Los botones de un proyecto', () => {
+  const abrir = (cambios) => {
+    api.get.mockResolvedValue([]);
+    const p = { pushToast: vi.fn(), onChanged: vi.fn(), onClose: vi.fn() };
+    render(<MemoryRouter><ConfirmProvider>
+      <ProjectDrawer clients={[]} {...p} project={{ id: 3, code: 'PRY-3', name: 'Cocina', contracted: 1000, executed: 0, pendingToInvoice: 400, costs: [], quotes: [], ...cambios }} />
+    </ConfirmProvider></MemoryRouter>);
+    return p;
+  };
+  const pie = () => document.querySelector('.drawer-foot');
+  const botones = () => [...pie().querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.lastChild.textContent);
+  const menu = () => {
+    fireEvent.click(within(pie()).getByRole('button', { name: 'Más opciones' }));
+    return screen.getAllByRole('menuitem').map((b) => b.lastChild.textContent);
+  };
+  const estados = () => [...api.post.mock.calls, ...api.put.mock.calls, ...api.patch.mock.calls].filter(([u]) => u.includes('/status'));
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    await i18n.changeLanguage('es');
+    [api.post, api.put, api.patch].forEach((f) => f.mockResolvedValue({}));
+  });
+
+  it('con algo por facturar resalta «Facturar» en todo el panel', () => {
+    abrir({ status: 'open' });
+    expect(botones()).toEqual(['Cerrar', 'Más opciones', 'Nueva cotización', 'Facturar']);
+    expect([...document.querySelectorAll('.drawer .btn.accent')].map((b) => b.lastChild.textContent)).toEqual(['Facturar']);
+    expect(menu()).toEqual(['Duplicar', 'Terminar proyecto', 'Cancelar proyecto']);
+  });
+
+  it('ya facturado, lo que sigue es terminarlo', () => {
+    abrir({ status: 'open', pendingToInvoice: 0 });
+    expect(botones()).toEqual(['Cerrar', 'Más opciones', 'Nueva cotización', 'Terminar proyecto']);
+    expect(menu()).toEqual(['Duplicar', 'Cancelar proyecto']);
+  });
+
+  it('en borrador resalta aprobarlo; cerrado, no resalta nada y duplicar queda a la vista', () => {
+    abrir({ status: 'draft' });
+    expect(botones()).toEqual(['Cerrar', 'Más opciones', 'Nueva cotización', 'Aprobar proyecto']);
+    expect(menu()).toEqual(['Duplicar', 'Cancelar proyecto']);
+    cleanup();
+    abrir({ status: 'closed' });
+    expect(botones()).toEqual(['Cerrar', 'Duplicar', 'Nueva cotización']);
+    expect(pie().querySelector('.accent')).toBeNull();
+  });
+
+  it.each([['Cancelar proyecto', 'cancelled'], ['Terminar proyecto', 'closed']])('«%s» pregunta antes', async (accion, estado) => {
+    const { onChanged } = abrir({ status: 'open' });
+    const pedir = async () => {
+      menu();
+      fireEvent.click(screen.getByRole('menuitem', { name: accion }));
+      return screen.findByRole('alertdialog');
+    };
+    fireEvent.click(within(await pedir()).getByRole('button', { name: 'Regresar' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(estados()).toHaveLength(0);
+    fireEvent.click(within(await pedir()).getByRole('button', { name: accion }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(JSON.stringify(estados())).toContain(estado);
   });
 });

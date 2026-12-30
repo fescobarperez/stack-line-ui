@@ -12,6 +12,7 @@ import { getClientByNit } from '../api/partners.js';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
+import ActionMenu from '../components/ActionMenu.jsx';
 import { useClientQuotes, useSupplierRfqs, mapQuote, mapRfq, formatDimensions } from '../hooks/useQuotes.js';
 import { getQuote, getQuotePdf, createQuote as apiCreateQuote, updateQuoteStatus, setQuoteAdjustment, resendQuoteEmail, resendQuoteWhatsapp, takeQuote } from '../api/wave2.js';
 import QuoteChangeRequestsPanel from '../components/QuoteChangeRequestsPanel.jsx';
@@ -600,6 +601,14 @@ export default function Quotes({ pushToast }) {
 
   const cerrarNueva = () => { setShowCreate(false); setBuilderProject(null); setPrefillClient(null); };
   const enviarSeleccionada = () => updateStatus(selQuote.id, 'enviada', 'Enviada al cliente por correo electrónico', t('quotes.toast.sent', 'Cotización enviada'));
+  const rechazarSeleccionada = async () => {
+    const ok = await confirm({
+      title: t('quotes.rejectTitle', '¿Rechazar la cotización?'),
+      message: t('quotes.rejectMsg', '{{code}} queda como rechazada y sus materiales quedan libres para otra cotización. Desde aquí no se puede deshacer.', { code: selQuote.id }),
+      confirmLabel: t('quotes.reject', 'Rechazar'), cancelLabel: t('common.back', 'Regresar'), danger: true,
+    });
+    if (ok) updateStatus(selQuote.id, 'rechazada', 'Rechazada', t('quotes.toast.rejected', 'Cotización rechazada'), 'danger');
+  };
   const aprobarSeleccionada = () => updateStatus(selQuote.id, 'aprobada', 'Aprobada por el cliente', t('quotes.toast.approved', 'Cotización aprobada'));
 
   useTourScreen({
@@ -1038,58 +1047,18 @@ export default function Quotes({ pushToast }) {
               )}
             </div>
 
-            <div className="drawer-foot" style={{ flexWrap: 'wrap', gap: 8 }}>
+            {/* Un solo botón relleno: el paso que sigue según el estado. */}
+            <div className="drawer-foot drawer-foot--ranked">
               <Button variant="ghost" onClick={() => setSelected(null)}>{t('common.close', 'Cerrar')}</Button>
-              <Button
-                icon="download"
-                variant="tonal"
-                disabled={generatingPdf || !selectedQuoteExpirationValid}
-                title={selectedQuoteExpirationValid ? '' : t('quotes.expirationRequiredBeforeActions', 'Define una fecha de expiración vigente antes de enviar o generar el PDF.')}
-                onClick={handleGeneratePdf}
-              >
-                {generatingPdf ? t('quotes.generatingPdf', 'Generando PDF…') : t('quotes.generatePdf', 'Generar PDF')}
-              </Button>
               <div className="drawer-foot-actions">
-                {selQuote.status === 'borrador' && (
-                  <>
-                    <Button onClick={() => setShowDraftEdit(true)}>
-                      {t('quotes.editDraft', 'Editar borrador')}
-                    </Button>
-                    <Button data-tour="quo-send"
-                      disabled={selectedPlanBalanced !== true || !selectedQuoteExpirationValid}
-                      title={!selectedQuoteExpirationValid
-                        ? t('quotes.expirationRequiredBeforeActions', 'Define una fecha de expiración vigente antes de enviar o generar el PDF.')
-                        : selectedPlanBalanced === true
-                          ? ''
-                          : t('quotes.sendRequiresBalancedPlan', 'Completa el plan de pagos para enviar la cotización')}
-                      onClick={enviarSeleccionada}>
-                      {t('quotes.sendToClient', 'Enviar al cliente')}
-                    </Button>
-                  </>
-                )}
                 {selQuote.status === 'enviada' && (
-                  <>
-                    <Button style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => { updateStatus(selQuote.id, 'rechazada', 'Rechazada', t('quotes.toast.rejected', 'Cotización rechazada'), 'danger'); }}>
-                      {t('quotes.reject', 'Rechazar')}
-                    </Button>
-                    <Button icon="bell" disabled={reenviando}
-                      onClick={() => reenviarCorreo(selQuote.backendId)}>
-                      {reenviando ? t('quotes.resending', 'Reenviando…') : t('quotes.resendEmail', 'Reenviar correo')}
-                    </Button>
-                    {isFromWhatsapp(selQuote) && (
-                      <Button icon="send" disabled={reenviandoWa}
-                        onClick={() => reenviarWhatsapp(selQuote.backendId)}>
-                        {reenviandoWa ? t('quotes.resending', 'Reenviando…') : t('quotes.resendWhatsapp', 'Reenviar por WhatsApp')}
-                      </Button>
-                    )}
-                    <Button data-tour="quo-approve" onClick={aprobarSeleccionada}>
-                      {t('quotes.markApproved', 'Marcar aprobada')}
-                    </Button>
-                  </>
-                )}
-                {selQuote.status === 'aprobada' && (
-                  <Button data-tour="quo-sell" icon="receipt" disabled={preparandoVenta} onClick={convertirEnVenta}>{t('quotes.convertToSale', 'Convertir a venta')}
-                  </Button>
+                  <ActionMenu iconOnly icon="dots" title={t('shell.moreOptions', 'Más opciones')} items={[
+                    { icon: 'bell', label: t('quotes.resendEmail', 'Reenviar correo'), disabled: reenviando,
+                      onClick: () => reenviarCorreo(selQuote.backendId) },
+                    isFromWhatsapp(selQuote) && { icon: 'send', label: t('quotes.resendWhatsapp', 'Reenviar por WhatsApp'), disabled: reenviandoWa,
+                      onClick: () => reenviarWhatsapp(selQuote.backendId) },
+                    { icon: 'x', label: t('quotes.reject', 'Rechazar'), danger: true, onClick: rechazarSeleccionada },
+                  ]} />
                 )}
                 {selQuote.status === 'aprobada' && (
                   selQuote.projectId ? (
@@ -1099,6 +1068,41 @@ export default function Quotes({ pushToast }) {
                   ) : (
                     <span className="badge-m3 warning">{t('quotes.proyectoPendienteDeAsignar', 'Proyecto pendiente de asignar')}</span>
                   )
+                )}
+                {selQuote.status === 'borrador' && (
+                  <Button onClick={() => setShowDraftEdit(true)}>
+                    {t('quotes.editDraft', 'Editar borrador')}
+                  </Button>
+                )}
+                <Button
+                  icon="download"
+                  disabled={generatingPdf || !selectedQuoteExpirationValid}
+                  title={selectedQuoteExpirationValid ? '' : t('quotes.expirationRequiredBeforeActions', 'Define una fecha de expiración vigente antes de enviar o generar el PDF.')}
+                  onClick={handleGeneratePdf}
+                >
+                  {generatingPdf ? t('quotes.generatingPdf', 'Generando PDF…') : t('quotes.generatePdf', 'Generar PDF')}
+                </Button>
+                {selQuote.status === 'borrador' && (
+                  <Button variant="accent" icon="send" data-tour="quo-send"
+                    disabled={selectedPlanBalanced !== true || !selectedQuoteExpirationValid}
+                    title={!selectedQuoteExpirationValid
+                      ? t('quotes.expirationRequiredBeforeActions', 'Define una fecha de expiración vigente antes de enviar o generar el PDF.')
+                      : selectedPlanBalanced === true
+                        ? ''
+                        : t('quotes.sendRequiresBalancedPlan', 'Completa el plan de pagos para enviar la cotización')}
+                    onClick={enviarSeleccionada}>
+                    {t('quotes.sendToClient', 'Enviar al cliente')}
+                  </Button>
+                )}
+                {selQuote.status === 'enviada' && (
+                  <Button variant="accent" icon="check" data-tour="quo-approve" onClick={aprobarSeleccionada}>
+                    {t('quotes.markApproved', 'Marcar aprobada')}
+                  </Button>
+                )}
+                {selQuote.status === 'aprobada' && (
+                  <Button variant="accent" icon="receipt" data-tour="quo-sell" disabled={preparandoVenta} onClick={convertirEnVenta}>
+                    {t('quotes.convertToSale', 'Convertir a venta')}
+                  </Button>
                 )}
               </div>
             </div>
@@ -1270,26 +1274,26 @@ export default function Quotes({ pushToast }) {
               )}
             </div>
 
-            <div className="drawer-foot" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <div className="drawer-foot drawer-foot--ranked">
               <Button variant="ghost" onClick={() => setSelectedRfq(null)}>{t('common.close', 'Cerrar')}</Button>
               <div className="drawer-foot-actions">
                 {selRfq.status === 'solicitada' && (
-                  <Button onClick={() => { updateRfqStatus(selRfq.id, 'recibida', 'Cotización recibida del proveedor', t('quotes.toast.reply', 'Respuesta registrada')); }}>
+                  <Button variant="accent" onClick={() => { updateRfqStatus(selRfq.id, 'recibida', 'Cotización recibida del proveedor', t('quotes.toast.reply', 'Respuesta registrada')); }}>
                     {t('quotes.registerResponse', 'Registrar respuesta')}
                   </Button>
                 )}
                 {selRfq.status === 'recibida' && (
                   <>
-                    <Button style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => { updateRfqStatus(selRfq.id, 'rechazada', 'Cotización rechazada — condiciones no aceptadas', t('quotes.toast.rejected', 'Cotización rechazada'), 'danger'); }}>
+                    <Button variant="danger-outline" onClick={() => { updateRfqStatus(selRfq.id, 'rechazada', 'Cotización rechazada — condiciones no aceptadas', t('quotes.toast.rejected', 'Cotización rechazada'), 'danger'); }}>
                       {t('quotes.reject', 'Rechazar')}
                     </Button>
-                    <Button onClick={() => { updateRfqStatus(selRfq.id, 'aprobada', 'Cotización aprobada — mejor precio y condiciones', t('quotes.toast.approved', 'Cotización aprobada')); }}>
+                    <Button variant="accent" icon="check" onClick={() => { updateRfqStatus(selRfq.id, 'aprobada', 'Cotización aprobada — mejor precio y condiciones', t('quotes.toast.approved', 'Cotización aprobada')); }}>
                       {t('quotes.approve', 'Aprobar')}
                     </Button>
                   </>
                 )}
                 {selRfq.status === 'aprobada' && (
-                  <Button icon="truck" onClick={() => setOrdenDeRfq(selRfq)}>{t('quotes.convertToPO', 'Convertir a OC')}
+                  <Button variant="accent" icon="truck" onClick={() => setOrdenDeRfq(selRfq)}>{t('quotes.convertToPO', 'Convertir a OC')}
                   </Button>
                 )}
               </div>

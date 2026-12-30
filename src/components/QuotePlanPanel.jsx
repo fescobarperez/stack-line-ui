@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { useTourScreen } from '../tours/TourContext.js';
 import { useTaxRate } from '../hooks/useOperations.js';
 import { hoyISO } from '../lib/fechas.js';
+import { etiquetaMetodoPago } from '../lib/pagos.js';
 
 const Q = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -366,7 +367,7 @@ export default function QuotePlanPanel({ quote, canEdit = true, pushToast, onPla
           {(plan.payments || []).map((p) => (
             <tr key={p.id}>
               <td className="stack-title">{p.paymentDate}</td>
-              <td data-label={t('projects.method', 'Método')}>{p.method || '—'}</td>
+              <td data-label={t('projects.method', 'Método')}>{etiquetaMetodoPago(p.method, t)}</td>
               <td data-label={t('quotes.reference', 'Referencia')}>{p.reference || p.receiptNumber || '—'}</td>
               <td className="num" data-label={t('projects.amount', 'Monto')} style={{ textAlign: 'right' }}>{Q(p.amount)}</td>
             </tr>

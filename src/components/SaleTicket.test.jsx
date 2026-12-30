@@ -1,99 +1,24 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import SaleReceiptDialog, { SaleTicketPaper } from './SaleTicket.jsx';
+import SaleReceiptDialog from './SaleTicket.jsx';
 import * as api from '../api/pos.js';
 
 vi.mock('../api/pos.js', () => ({
-  getSaleTicket: vi.fn(),
+  getSaleDocument: vi.fn(),
   getSaleTicketPdf: vi.fn(),
   sendSaleTicket: vi.fn(),
 }));
 
-const TICKET = {
-  saleId: 7, docType: 'FACT', docNumber: 'FAC-000123', saleDate: '2026-11-28T05:22:00Z',
-  companyName: 'Madera Viva', legalName: 'Madera Viva, S.A.', companyNit: '1234567-8',
-  companyAddress: 'Km 15 Carretera', companyPhone: '+502 3050 8989', companyEmail: 'ventas@maderaviva.gt',
-  branchName: 'Central', cashier: 'Ana López', clientName: 'Juan Pérez', clientNit: 'CF', clientEmail: 'juan@correo.com',
-  lines: [{ description: 'Pérgola', quantity: 2, unit: 'm2', unitPrice: 560, discount: 20, total: 1100 }],
-  subtotal: 1120, discountTotal: 20, taxableBase: 982.14, tax: 117.86, taxRate: 12, total: 1100,
-  paymentMethod: 'efectivo', credit: false, fel: null,
-};
-
-describe('SaleTicketPaper', () => {
-  it('pinta los datos reales de la venta, sin los de ejemplo', () => {
-    render(<SaleTicketPaper ticket={TICKET} extras={{ cashGiven: 1200, change: 100 }} />);
-    expect(screen.getByText('Madera Viva')).toBeInTheDocument();
-    expect(screen.getByText('Ana López')).toBeInTheDocument();
-    expect(screen.getByText('Juan Pérez')).toBeInTheDocument();
-    expect(screen.getByText(/NIT 1234567-8 · Tel \+502 3050 8989/)).toBeInTheDocument();
-    expect(screen.getByText('Q 1,200.00')).toBeInTheDocument();          // con cuánto pagó
-    expect(screen.getByText('Q 100.00')).toBeInTheDocument();            // cambio
-    expect(screen.getByText('Documento sin certificación FEL')).toBeInTheDocument();
-    expect(screen.queryByText(/Stackline · TIENDA/)).toBeNull();
-    expect(screen.queryByText(/Carlos M\./)).toBeNull();
-    expect(screen.queryByText(/ventas@maderaviva\.gt/)).toBeNull();      // el correo no va impreso
-  });
-
-  it('al crédito dice CRÉDITO y con DTE muestra su autorización', () => {
-    render(<SaleTicketPaper ticket={{ ...TICKET, credit: true,
-      fel: { dteType: 'FACT', series: 'A', number: '00123', authorization: 'ABC123', resolution: null } }} />);
-    expect(screen.getByText(/CRÉDITO/)).toBeInTheDocument();
-    expect(screen.getByText(/ABC123/)).toBeInTheDocument();
-  });
-
-  it('lo fiado dice cuándo vence y lleva dónde firmar, salvo que esté anulado', () => {
-    const fiado = { ...TICKET, credit: true, paymentMethod: 'credito', onCredit: { dueDate: '2027-01-28', signature: true } };
-    const { rerender } = render(<SaleTicketPaper ticket={fiado} />);
-    expect(screen.getByText('Al crédito, vence el 28/01/2027')).toBeInTheDocument();
-    expect(screen.getByText('Recibí conforme: Juan Pérez')).toHaveClass('ticket-sign');
-    rerender(<SaleTicketPaper ticket={{ ...fiado, status: 'cancelled' }} />);
-    expect(screen.queryByText(/Recibí conforme/)).toBeNull();
-    rerender(<SaleTicketPaper ticket={{ ...fiado, onCredit: { dueDate: '2027-01-28', signature: false } }} />);
-    expect(screen.getByText(/vence el 28/)).toBeInTheDocument();
-    expect(screen.queryByText(/Recibí conforme/)).toBeNull();
-  });
-
-  it('separa el descuento del canje de puntos y dice cuántos le quedan', () => {
-    render(<SaleTicketPaper ticket={{ ...TICKET, discountTotal: 25, loyalty: { earned: 11, redeemed: 50, discount: 5, balance: 61 } }} />);
-    const fila = (texto) => screen.getByText(texto).parentElement;
-    expect(fila('Descuento')).toHaveTextContent('-Q 20.00');
-    expect(fila('Canje de 50 puntos')).toHaveTextContent('-Q 5.00');
-    expect(fila('Puntos ganados')).toHaveTextContent('11');
-    expect(fila('Puntos disponibles')).toHaveTextContent('61');
-  });
-
-  it('una nota de crédito dice qué factura modifica y no da las gracias', () => {
-    render(<SaleTicketPaper ticket={{ ...TICKET, docType: 'NCRE', docNumber: 'NCR-000004', credit: true, paymentMethod: 'credito',
-      relatedDocNumber: 'FAC-000044', reason: 'Llegó golpeada' }} />);
-    expect(screen.getByText('FAC-000044')).toBeInTheDocument();
-    expect(screen.getByText(/Llegó golpeada/)).toBeInTheDocument();
-    expect(screen.getByText(/Devuelto en: SU CUENTA/)).toBeInTheDocument();
-    expect(screen.queryByText(/GRACIAS/)).toBeNull();
-  });
+const TICKET = { saleId: 7, docType: 'FACT', docNumber: 'FAC-000123', clientEmail: 'juan@correo.com', fel: null };
+/** Lo que contesta el ERP: los datos y la página ya dibujada. */
+const factura = (fel = null, texto = 'Madera Viva') => ({
+  ticket: { ...TICKET, fel },
+  html: `<!DOCTYPE html><html><head><title>FACTURA FAC-000123</title></head><body>${texto}</body></html>`,
 });
+const papel = () => screen.findByTitle('Factura');
 
-const FEL = { dteType: 'FACT', status: 'autorizado', mode: 'pruebas', series: '1A2B3C4D', number: '123', authorization: '1a2b3c4d-uuid',
-  phrases: 'Sujeto a retención definitiva ISR', certifierName: 'DIGIFACT', certifierNit: '77454820', certifiedAt: '2026-12-29T18:00:00Z' };
-
-describe('SaleTicketPaper con factura de la SAT', () => {
-  it('lleva la autorización, las frases y quién la certificó, y dice si es de prueba', () => {
-    const { container } = render(<SaleTicketPaper ticket={{ ...TICKET, fel: FEL }} />);
-    ['1a2b3c4d-uuid', 'Sujeto a retención definitiva ISR', 'DIGIFACT · NIT 77454820', 'SIN VALIDEZ FISCAL']
-      .forEach((x) => expect(container.textContent).toContain(x));
-  });
-
-  it('sin autorizar le dice al cliente con qué número pedirla', () => {
-    for (const status of ['pendiente', 'rechazado']) {
-      const { container, unmount } = render(<SaleTicketPaper ticket={{ ...TICKET, fel: { dteType: 'FACT', status, mode: 'produccion', error: 'NIT inactivo' } }} />);
-      expect(container.textContent).toContain('Factura en proceso de certificación.');
-      expect(container.textContent).toContain('FAC-000123.');
-      expect(container.textContent, 'el motivo es asunto de la tienda').not.toContain('NIT inactivo');
-      expect(container.textContent).not.toContain('SIN VALIDEZ');
-      unmount();
-    }
-  });
-});
+const FEL = { status: 'autorizado', authorization: '1a2b3c4d-uuid' };
 
 describe('SaleReceiptDialog', () => {
   const abrir = vi.fn();
@@ -101,55 +26,56 @@ describe('SaleReceiptDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     toast = vi.fn();
-    api.getSaleTicket.mockResolvedValue(TICKET);
+    api.getSaleDocument.mockResolvedValue(factura());
     window.open = abrir;
     globalThis.URL.createObjectURL = vi.fn(() => 'blob:ticket');
     globalThis.URL.revokeObjectURL = vi.fn();
   });
   afterEach(() => { delete window.open; });
 
-  const montar = () => render(<SaleReceiptDialog saleId={7} extras={{ cashGiven: 1200, change: 100 }}
+  const montar = () => render(<SaleReceiptDialog saleId={7} cash={1200}
     pushToast={toast} onClose={vi.fn()} />);
 
-  it('carga el ticket real de la venta y habilita las acciones', async () => {
+  it('muestra la factura que dibujó el ERP, sin dejarla ejecutar nada, y habilita las acciones', async () => {
     montar();
     expect(screen.getByRole('button', { name: 'Imprimir' })).toBeDisabled();
-    expect(await screen.findByText('Madera Viva')).toBeInTheDocument();
-    expect(api.getSaleTicket).toHaveBeenCalledWith(7);
+    const marco = await papel();
+    expect(marco).toHaveAttribute('srcdoc', expect.stringContaining('Madera Viva'));
+    expect(marco).toHaveAttribute('sandbox', 'allow-same-origin');
+    expect(api.getSaleDocument).toHaveBeenCalledWith(7, 1200);           // con cuánto pagó: el cambio lo saca el ERP
     expect(screen.getByRole('button', { name: 'Imprimir' })).toBeEnabled();
   });
 
   it('espera la autorización de la SAT para imprimir con ella', async () => {
     vi.useFakeTimers();
     try {
-      api.getSaleTicket.mockResolvedValue({ ...TICKET, fel: { ...FEL, status: 'pendiente', authorization: null } });
+      api.getSaleDocument.mockResolvedValue(factura({ status: 'pendiente' }));
       montar();
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(screen.getByRole('button', { name: 'Certificando…' })).toBeDisabled();
-      api.getSaleTicket.mockResolvedValue({ ...TICKET, fel: FEL });
+      api.getSaleDocument.mockResolvedValue(factura(FEL, 'Autorización SAT: 1a2b3c4d-uuid'));
       await act(() => vi.advanceTimersByTimeAsync(1000));
       expect(screen.getByRole('button', { name: 'Imprimir' })).toBeEnabled();
-      expect(screen.getByText(/1a2b3c4d-uuid/)).toBeInTheDocument();
-      const llamadas = api.getSaleTicket.mock.calls.length;
+      expect(screen.getByTitle('Factura')).toHaveAttribute('srcdoc', expect.stringContaining('1a2b3c4d-uuid'));
+      const llamadas = api.getSaleDocument.mock.calls.length;
       await act(() => vi.advanceTimersByTimeAsync(5000));
-      expect(api.getSaleTicket).toHaveBeenCalledTimes(llamadas);
+      expect(api.getSaleDocument).toHaveBeenCalledTimes(llamadas);
     } finally { vi.useRealTimers(); }
   });
 
   it('si la SAT no contesta deja de esperar, y la rechazada se le dice al cajero', async () => {
     vi.useFakeTimers();
     try {
-      const pendiente = { ...TICKET, fel: { ...FEL, status: 'pendiente', authorization: null } };
-      api.getSaleTicket.mockResolvedValue(pendiente);
+      api.getSaleDocument.mockResolvedValue(factura({ status: 'pendiente' }));
       const { unmount } = montar();
       await act(() => vi.advanceTimersByTimeAsync(0));
       await act(() => vi.advanceTimersByTimeAsync(9000));
       expect(screen.getByRole('button', { name: 'Imprimir' })).toBeEnabled();
       expect(screen.getByText(/La SAT no ha contestado/)).toBeInTheDocument();
-      expect(api.getSaleTicket.mock.calls.length).toBeLessThanOrEqual(10);
+      expect(api.getSaleDocument.mock.calls.length).toBeLessThanOrEqual(10);
       unmount();
 
-      api.getSaleTicket.mockResolvedValue({ ...TICKET, fel: { ...FEL, status: 'rechazado', error: 'El NIT está inactivo.' } });
+      api.getSaleDocument.mockResolvedValue(factura({ status: 'rechazado', error: 'El NIT está inactivo.' }));
       montar();
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(screen.getByRole('alert')).toHaveTextContent('El NIT está inactivo. La venta quedó guardada; corrígela en Facturación.');
@@ -161,17 +87,31 @@ describe('SaleReceiptDialog', () => {
     const escrito = [];
     abrir.mockReturnValue({ document: { open: vi.fn(), write: (h) => escrito.push(h), close: vi.fn() } });
     montar();
-    await screen.findByText('Madera Viva');
+    await papel();
     fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
     expect(abrir).toHaveBeenCalled();
     expect(escrito.join('')).toContain('Madera Viva');
     expect(escrito.join('')).toContain('window.print()');
   });
 
+  it('una factura en hoja se ve entera, a escala, y se imprime en una ventana ancha', async () => {
+    api.getSaleDocument.mockResolvedValue({ ...factura(), paper: 'letter' });
+    abrir.mockReturnValue({ document: { open: vi.fn(), write: vi.fn(), close: vi.fn() } });
+    const ancho = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(408);
+    montar();
+    const marco = await papel();
+    expect(marco).toHaveAttribute('width', '816');
+    expect(marco).toHaveStyle({ transform: 'scale(0.5)' });
+    expect(marco.parentElement).toHaveStyle({ width: '408px', height: '528px' });
+    fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
+    expect(abrir).toHaveBeenCalledWith('', '_blank', 'width=900,height=1000');
+    ancho.mockRestore();
+  });
+
   it('avisa si el navegador bloquea la ventana de impresión', async () => {
     abrir.mockReturnValue(null);
     montar();
-    await screen.findByText('Madera Viva');
+    await papel();
     fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
     expect(toast).toHaveBeenCalledWith(expect.stringContaining('ventanas emergentes'), 'danger');
   });
@@ -180,7 +120,7 @@ describe('SaleReceiptDialog', () => {
     api.getSaleTicketPdf.mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }));
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     montar();
-    await screen.findByText('Madera Viva');
+    await papel();
     fireEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }));
     await waitFor(() => expect(click).toHaveBeenCalled());
     expect(api.getSaleTicketPdf).toHaveBeenCalledWith(7);
@@ -192,7 +132,7 @@ describe('SaleReceiptDialog', () => {
     api.sendSaleTicket.mockResolvedValueOnce({ ok: true, message: 'ok' })
       .mockResolvedValueOnce({ ok: false, message: 'El correo saliente está desactivado en la configuración.' });
     montar();
-    await screen.findByText('Madera Viva');
+    await papel();
 
     fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }));
     const campo = screen.getByLabelText('Correo del cliente');
@@ -210,7 +150,7 @@ describe('SaleReceiptDialog', () => {
 
   it('cancelar el correo no lo envía', async () => {
     montar();
-    await screen.findByText('Madera Viva');
+    await papel();
     fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(api.sendSaleTicket).not.toHaveBeenCalled();
@@ -224,19 +164,24 @@ describe('Reimprimir desde una lista', () => {
     const escrito = [];
     const ventana = { document: { open: vi.fn(), write: (h) => escrito.push(h), close: vi.fn() }, close: vi.fn() };
     window.open = vi.fn(() => ventana);
-    api.getSaleTicket.mockResolvedValue(TICKET);
+    api.getSaleDocument.mockResolvedValue(factura());
     const pendiente = printSaleTicketById(7, { pushToast: vi.fn() });
     expect(window.open).toHaveBeenCalled();            // antes de esperar al servidor
     await pendiente;
     expect(escrito.join('')).toContain('Madera Viva');
     expect(escrito.join('')).toContain('window.print()');
+    // La ventana se abrió antes de saber el papel: si resulta una hoja, se agranda.
+    ventana.resizeTo = vi.fn();
+    api.getSaleDocument.mockResolvedValue({ ...factura(), paper: 'half_letter' });
+    await printSaleTicketById(7, { pushToast: vi.fn() });
+    expect(ventana.resizeTo).toHaveBeenCalledWith(900, 1000);
   });
 
   it('si no carga el ticket cierra la ventana y lo dice', async () => {
     const { printSaleTicketById } = await import('./SaleTicket.jsx');
     const ventana = { document: { open: vi.fn(), write: vi.fn(), close: vi.fn() }, close: vi.fn() };
     window.open = vi.fn(() => ventana);
-    api.getSaleTicket.mockRejectedValue(new Error('sin conexión'));
+    api.getSaleDocument.mockRejectedValue(new Error('sin conexión'));
     const toast = vi.fn();
     await printSaleTicketById(7, { pushToast: toast });
     expect(ventana.close).toHaveBeenCalled();

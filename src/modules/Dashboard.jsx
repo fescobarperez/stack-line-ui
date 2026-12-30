@@ -429,7 +429,7 @@ function DashboardModule({ pushToast }) {
               <tbody>
                 {recentTickets.slice(0,6).map(tk => (
                   <tr key={tk.id}>
-                    <td className="num stack-title">{tk.total < 0 ? tk.id : tk.id.slice(-6)}</td>
+                    <td className="num stack-title">{tk.id}</td>
                     <td className="num" data-label={t('dashboard.headers.time', 'Hora')}>{fechaHoraISO(tk.date).slice(11, 16)}</td>
                     <td data-label={t('dashboard.headers.payment', 'Pago')}>{etiquetaMetodoPago(tk.pay, t)}</td>
                     <td className="r num" data-label={t('common.total', 'Total')}>{Q(tk.total)}</td>

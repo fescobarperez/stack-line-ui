@@ -131,7 +131,7 @@ export default function ProjectInvoiceModal({ project, cotizacion = null, onDone
             || `${project.code} — avance de proyecto`,
         }],
       });
-      pushToast?.(t('projects.invoicedDoc', 'Documento {{doc}} emitido', { doc: venta?.docNumber || '' }), 'success');
+      pushToast?.(t('projects.invoicedDoc', 'Factura emitida'), 'success');
       olvidar();
       onDone(venta);
     } catch (err) {

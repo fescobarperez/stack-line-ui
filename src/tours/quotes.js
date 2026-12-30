@@ -90,7 +90,7 @@ export default {
     {
       id: 'aprobar', donde: 'quo-approve', sinAnterior: true, sin: viendo,
       titulo: ['tour.quotes.approveTitle', 'Cuando te diga que sí'],
-      texto: ['tour.quotes.approveText', 'Márcala aprobada y su proyecto queda abierto. Si te dijo que no, con «Rechazar» los materiales quedan libres para otra.'],
+      texto: ['tour.quotes.approveText', 'Márcala aprobada y su proyecto queda abierto. Si te dijo que no, con «Rechazar», en el menú ⋮, los materiales quedan libres para otra.'],
       falta: ['tour.quotes.approveAsk', 'Toca «Marcar aprobada»'],
       hecho: (p) => p.viendo === 'aprobada', ayuda: (p) => p.aprobarCotizacion(),
     },

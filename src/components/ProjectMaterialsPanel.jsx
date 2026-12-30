@@ -510,7 +510,7 @@ function ProjectMaterialTree({ project, plan, groups, onCreateGroup, onAddMateri
         {isRoot && <span className={`mono ${projectTreeStyles.cost}`}>{Q(plan.estimatedCost)}</span>}
         {isRoot && <div className={`${treeStyles.actions} ${projectTreeStyles.actions}`} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
           <Button type="button" variant="ghost" size="sm" icon="plus" onClick={() => { setRenamingFolderId(null); setCreatingFolderFor('project-root'); }} disabled={!canEdit || busy}>{t('projectMaterials.carpeta', 'Carpeta')}</Button>
-          <Button type="button" variant="accent" size="sm" icon="plus" data-tour="pro-material" onClick={onAddMaterial} disabled={!canEdit || busy}>{t('projectMaterials.material', 'Material')}</Button>
+          <Button type="button" variant="tonal" size="sm" icon="plus" data-tour="pro-material" onClick={onAddMaterial} disabled={!canEdit || busy}>{t('projectMaterials.material', 'Material')}</Button>
         </div>}
         {isFolder && <div className={`${treeStyles.actions} ${projectTreeStyles.actions}`} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
           <Button type="button" variant="ghost" size="sm" icon="copy" title={t('projectMaterials.copiarFolder', 'Copiar folder')} aria-label={t('projectMaterials.copiarFolder', 'Copiar folder')} onClick={() => copyGroup(node.data.groupId)} disabled={!canEdit || busy}>{t('projectMaterials.copiar', 'Copiar')}</Button>

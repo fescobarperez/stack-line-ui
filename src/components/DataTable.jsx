@@ -36,7 +36,7 @@
 // `hideOnTablet: true` oculta la columna en tablet (≤ 1024 px), donde no
 // caben todas: para lo secundario, nunca para montos ni estados.
 // `hideOnLaptop: true` la oculta además en laptops (< 1440 px).
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import { useLayout } from '../hooks/useLayout.js';
 import { useTranslation } from 'react-i18next';
@@ -63,6 +63,7 @@ export default function DataTable({
   onSelectedChange,
   pageSize = 0,              // 0 = sin paginación; si >0 es el valor inicial
   pageSizeOptions = [12, 25, 50, 100],
+  resetKey,                  // los filtros de la pantalla: al cambiar, vuelve a la primera página
   skeletonRows = 6,
   loading = false,
   empty,
@@ -92,6 +93,7 @@ export default function DataTable({
   const sort = remote ? remote.sort : sortInternal;
   const page = remote ? remote.page : pageInternal;
   const rowsPerPage = remote ? remote.pageSize : rowsPerPageInternal;
+  useEffect(() => { setPageInternal(0); }, [resetKey]);
   const irA = (n) => (remote ? remote.onChange({ page: n }) : setPageInternal(n));
   /** Otro orden empieza por la primera página. */
   const ordenar = (nuevo) => {

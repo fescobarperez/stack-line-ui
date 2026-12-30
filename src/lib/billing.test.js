@@ -25,7 +25,7 @@ describe('facturación unificada', () => {
     expect(rows[1].nit).toBe('CF');
     expect(rows[2].felState).toBe('annulled');     // el 11 gana al 9
     expect(rows[2].cancelled).toBe(true);
-    expect(rows[2].pay).toBe('crédito');
+    expect(rows[2].pay).toBe('credito');
   });
 
   it('estado FEL de los nombres que usa el backend', () => {
@@ -44,8 +44,17 @@ describe('facturación unificada', () => {
     expect(filtrarVentas(rows, { fel: 'sin' }).map((r) => r.saleId)).toEqual([2]);
     expect(filtrarVentas(rows, { fel: 'con' }).map((r) => r.saleId)).toEqual([1, 3]);
     expect(filtrarVentas(rows, { pago: 'tarjeta' }).map((r) => r.saleId)).toEqual([2]);
+    expect(filtrarVentas(rows, { pago: 'credito' }).map((r) => r.saleId)).toEqual([3]);
+    // El POS guarda «Efectivo» y otros «efectivo»: es la misma forma de pago.
+    expect(unirVentasYFel([{ id: 4, paymentMethod: 'Efectivo' }, { id: 5, paymentMethod: 'efectivo' }]).map((r) => r.pay)).toEqual(['efectivo', 'efectivo']);
     expect(filtrarVentas(rows, { sucursal: 'Central' }).map((r) => r.saleId)).toEqual([1]);
     expect(filtrarVentas(rows, { search: 'abc-uu' }).map((r) => r.saleId)).toEqual([1]);
+  });
+
+  it('certificada se llama como la SAT, y se encuentra también por el correlativo', () => {
+    const l = unirVentasYFel([{ ...SALES[0], fiscalNumber: '17629DA1-798639410' }, SALES[1]], []);
+    expect(l.map((r) => [r.id, r.interno])).toEqual([['17629DA1-798639410', 'FAC-1'], ['FAC-2', null]]);
+    for (const search of ['798639410', '17629da1', 'fac-1']) expect(filtrarVentas(l, { search }).map((r) => r.saleId), search).toEqual([1]);
   });
 
   it('las que la SAT no ha autorizado no pasan por certificadas ni por «sin FEL»', () => {

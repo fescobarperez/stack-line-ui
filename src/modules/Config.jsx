@@ -1,6 +1,7 @@
 // Stackline — Módulo de Configuración del sistema
 import React, { useState, useEffect } from 'react';
 import Autocomplete from '../components/Autocomplete.jsx';
+import InvoiceDesignSettings from '../components/InvoiceDesignSettings.jsx';
 import { PRICE_DISPLAY_OPTIONS } from '../components/QuoteDraftEditModal.jsx';
 import QuoteConditionsEditor from '../components/QuoteConditionsEditor.jsx';
 import Icon from '../components/Icon.jsx';
@@ -19,8 +20,10 @@ import Switch from '../components/Switch.jsx';
 import { useTourScreen } from '../tours/TourContext.js';
 import { ALERT_TYPES, DEFAULTS as ALERT_DEFAULTS, HOURS, WEEKDAYS, parseDays, parseTypes, permissionOptions, toggleDay, toggleType } from '../lib/inventoryAlerts.js';
 import { SIN_EXISTENCIA } from '../lib/existencia.js';
+import { BILLETES, MONEDAS, leerValores } from '../lib/conteo.js';
 import { nombreDelRegimen, opcionesDeRegimen } from '../lib/regimen.js';
 import { getCompany } from '../api/org.js';
+import { getInvoiceDesigns, saveInvoiceDesigns } from '../api/invoiceDesigns.js';
 import { listSettings, putSetting, uploadCompanyLogo, getMailSettings, saveMailSettings, testMailSettings } from '../api/wave2.js';
 
 // Clave en company_settings de cada campo. Lo que no esté aquí no se persiste.
@@ -73,6 +76,8 @@ const SETTING_KEYS = {
   attachmentRetentionDays: 'assistant.attachments.retention_days',
   // Cómo vende la caja (lo aplican PosCreditService y SaleStockPolicy).
   posCreditEnabled: 'pos.credit_enabled', posCreditRequiresLimit: 'pos.credit_requires_limit', posStockPolicy: 'pos.stock_policy',
+  // Qué billetes y monedas se cuentan al cerrar la caja (los lee lib/conteo).
+  posCashBills: 'pos.cash_bills', posCashCoins: 'pos.cash_coins',
   purchaseCostIncludesTax: 'purchasing.cost_includes_tax',
   purchaseRecoverableTaxes: 'purchasing.recoverable_taxes',
 };
@@ -137,6 +142,8 @@ const POR_DEFECTO = {
   posCreditEnabled: 'false',
   posCreditRequiresLimit: 'true',
   posStockPolicy: SIN_EXISTENCIA.AVISAR,
+  posCashBills: BILLETES,
+  posCashCoins: MONEDAS,
   purchaseCostIncludesTax: 'false',
   purchaseRecoverableTaxes: 'IVA',
 };
@@ -321,6 +328,18 @@ export default function Config({ pushToast }) {
     return () => { vigente = false; };
   }, []);
 
+  // El diseño de las facturas tampoco: es por área y tiene su propio endpoint. Se lee al abrir su sección.
+  const [disenos, setDisenos] = useState(null);
+  const [errorDisenos, setErrorDisenos] = useState(null);
+  const [guardados, setGuardados] = useState(0);   // cuántas veces se guardó: la muestra se vuelve a pedir
+  const leerDisenos = async () => {
+    setErrorDisenos(null);
+    // Si ya hay algo en pantalla, puede tener cambios: una respuesta tardía no lo pisa.
+    try { const leido = await getInvoiceDesigns(); setDisenos((d) => d || leido); } catch (err) { setErrorDisenos(err.message); }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab === 'facturas' && !disenos) leerDisenos(); }, [tab]);
+
   /**
    * Prueba la configuración GUARDADA, sin tocar nada.
    *
@@ -383,6 +402,11 @@ export default function Config({ pushToast }) {
           enabled: !!guardado?.enabled,
         });
       }
+      if (tocado.disenos) {
+        const { areas } = await saveInvoiceDesigns(disenos.areas);
+        setDisenos((d) => ({ ...d, areas }));
+      }
+      setGuardados((n) => n + 1);
       setTocado({});
       pushToast?.(t('config.saved', 'Configuración guardada correctamente'), 'success');
     } catch (err) {
@@ -409,6 +433,8 @@ export default function Config({ pushToast }) {
   const TABS = [
     { id: 'empresa',    label: t('config.tabs.company', 'Empresa'),      icon: 'settings' },
     { id: 'fel',        label: 'FEL / SAT',                              icon: 'receipt'  },
+    // Las áreas que facturan; cuáles tiene la empresa lo dice el ERP.
+    ...(['pos', 'salud', 'quotes'].some((m) => moduleEnabled(m)) ? [{ id: 'facturas', label: t('config.tabs.invoice', 'Diseño de factura'), icon: 'print' }] : []),
     { id: 'impuestos',  label: t('config.tabs.taxes', 'Impuestos'),      icon: 'tag'      },
     ...(screenEnabled('pos') ? [{ id: 'caja', label: t('config.tabs.pos', 'Punto de venta'), icon: 'pos' }] : []),
     { id: 'cotizaciones', label: t('config.tabs.quotes', 'Cotizaciones'), icon: 'receipt' },
@@ -502,7 +528,7 @@ export default function Config({ pushToast }) {
 
               <Section title={t('config.branding.sectionTitle', 'Marca / Branding')} icon="tag">
                 <Field label={t('config.branding.logo', 'Logo de la empresa')} span={2}
-                  hint={t('config.branding.logoHint', 'PNG, JPG, WEBP o SVG (máx 2 MB). Se sube a S3 y se usa en el encabezado del PDF de cotización.')}>
+                  hint={t('config.branding.logoHint', 'PNG o JPG (máx 2 MB) para que salga en tus cotizaciones y facturas. En las facturas, WEBP y SVG no salen.')}>
                   <div className="cfg-logo-upload">
                     <label className={`btn-file${uploadingLogo ? ' is-loading' : ''}`}>
                       <Icon name={uploadingLogo ? 'clock' : 'upload'} size={14} />
@@ -839,6 +865,19 @@ export default function Config({ pushToast }) {
                     aria-label={t('config.pos.stockPolicy', 'Si no alcanza la existencia')} />
                 </Field>
               </Section>
+
+              <Section title={t('config.pos.countSection', 'Conteo de efectivo')} icon="cash">
+                {[['posCashBills', BILLETES, t('config.pos.countBills', 'Billetes que se cuentan')],
+                  ['posCashCoins', MONEDAS, t('config.pos.countCoins', 'Monedas que se cuentan')]].map(([campo, defecto, rotulo]) => (
+                  <Field key={campo} label={rotulo} span={2}
+                    hint={t('config.pos.countHint', 'Separa los valores con comas. Al cerrar la caja sale: {{valores}}.', {
+                      valores: leerValores(config[campo], defecto).map((v) => `Q ${(v / 100).toFixed(2)}`).join(' · '),
+                    })}>
+                    <input className="field-input" aria-label={rotulo} value={config[campo]} placeholder={defecto}
+                      onChange={(e) => set(campo, e.target.value)} />
+                  </Field>
+                ))}
+              </Section>
             </div>
           )}
 
@@ -1006,6 +1045,25 @@ export default function Config({ pushToast }) {
                     onChange={(e) => set('purchaseRecoverableTaxes', e.target.value)} />
                 </Field>
               </Section>
+            </div>
+          )}
+
+          {tab === 'facturas' && (
+            <div className="card cfg-card">
+              {disenos?.areas.length > 0 ? (
+                <InvoiceDesignSettings value={disenos} version={guardados}
+                  onChange={(areas) => { setDisenos((d) => ({ ...d, areas })); tocar('disenos'); }} />
+              ) : errorDisenos ? (
+                <div className="cfg-note warn cfg-load-error" role="alert">
+                  <Icon name="alert" size={18} />
+                  <span>{t('config.invoice.loadError', 'No se pudieron leer tus diseños: ')}{errorDisenos}</span>
+                  <Button size="sm" type="button" onClick={leerDisenos}>{t('common.retry', 'Reintentar')}</Button>
+                </div>
+              ) : (
+                <div className="cfg-hint">
+                  {disenos ? t('config.invoice.noAreas', 'Tu plan no incluye ninguna parte del sistema que facture.') : t('common.loading', 'Cargando…')}
+                </div>
+              )}
             </div>
           )}
 

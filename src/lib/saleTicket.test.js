@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { archivoTicket, cantidad, correoValido, desglosePagos, estilosDelTicket, huboEfectivo, nombreTipo } from './saleTicket.js';
+import { archivoTicket, cantidad, correoValido, nombreTipo, paraPantalla } from './saleTicket.js';
 
 describe('ticket de venta', () => {
   it('nombra el documento como el backend', () => {
@@ -12,6 +12,11 @@ describe('ticket de venta', () => {
     expect(archivoTicket({ docNumber: 'FAC-000123' })).toBe('Ticket-FAC-000123.pdf');
     expect(archivoTicket({ docNumber: 'A/1 2' })).toBe('Ticket-A_1_2.pdf');
     expect(archivoTicket({ saleId: 7 })).toBe('Ticket-venta-7.pdf');
+    // Certificada, el de la SAT; los de una simulada son inventados.
+    const fel = { series: '17629DA1', number: '798639410', mode: 'pruebas' };
+    expect(archivoTicket({ docNumber: 'FAC-000123', fel })).toBe('Ticket-17629DA1-798639410.pdf');
+    expect(archivoTicket({ docNumber: 'FAC-000123', fel: { ...fel, mode: 'simulado' } })).toBe('Ticket-FAC-000123.pdf');
+    expect(archivoTicket({ docNumber: 'FAC-000123', fel: { mode: 'pruebas', status: 'pendiente' } })).toBe('Ticket-FAC-000123.pdf');
   });
 
   it('cantidades sin ceros de relleno', () => {
@@ -26,27 +31,11 @@ describe('ticket de venta', () => {
     expect(correoValido('')).toBe(false);
   });
 
-  it('toma solo las reglas del ticket y salta las hojas que no se pueden leer', () => {
-    const doc = { styleSheets: [
-      { cssRules: [{ selectorText: '.ticket .row', cssText: '.ticket .row { display: flex; }' }, { selectorText: '.btn', cssText: '.btn {}' }] },
-      { get cssRules() { throw new Error('otro origen'); } },
-    ] };
-    expect(estilosDelTicket(doc)).toBe('.ticket .row { display: flex; }');
-  });
-
-  it('detalla el pago dividido y una sola forma solo con referencia', () => {
-    const mixto = { paymentMethod: 'mixto', payments: [{ method: 'efectivo', amount: 100 }, { method: 'tarjeta', amount: 85, reference: '4455' }] };
-    expect(desglosePagos(mixto)).toHaveLength(2);
-    expect(desglosePagos({ paymentMethod: 'tarjeta', payments: [{ method: 'tarjeta', amount: 185 }] })).toEqual([]);
-    expect(desglosePagos({ paymentMethod: 'tarjeta', payments: [{ method: 'tarjeta', amount: 185, reference: 'A1' }] })).toHaveLength(1);
-    expect(desglosePagos({ ...mixto, credit: true })).toEqual([]);
-    expect(desglosePagos({ paymentMethod: 'Efectivo' })).toEqual([]);
-  });
-
-  it('sabe si hubo efectivo, con o sin formas de pago guardadas', () => {
-    expect(huboEfectivo({ paymentMethod: 'Efectivo' })).toBe(true);
-    expect(huboEfectivo({ paymentMethod: 'mixto', payments: [{ method: 'efectivo' }, { method: 'tarjeta' }] })).toBe(true);
-    expect(huboEfectivo({ paymentMethod: 'tarjeta', payments: [{ method: 'tarjeta' }] })).toBe(false);
-    expect(huboEfectivo({ paymentMethod: 'efectivo', credit: true })).toBe(false);
+  it('en pantalla lleva la letra que ya cargó la aplicación, y si no hay queda igual', () => {
+    const html = '<!DOCTYPE html><html><head><style>td{}</style></head><body>$& Q 5</body></html>';
+    const letra = '<link rel="stylesheet" href="https://letras.test/css2?family=Roboto&amp;family=IBM+Plex+Mono">';
+    const con = new DOMParser().parseFromString(`<head><link rel="stylesheet" href="/otra.css">${letra}</head>`, 'text/html');
+    expect(paraPantalla(html, con)).toBe(html.replace('</head>', () => `${letra}</head>`));
+    expect(paraPantalla(html, new DOMParser().parseFromString('', 'text/html'))).toBe(html);
   });
 });

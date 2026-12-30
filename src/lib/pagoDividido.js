@@ -120,10 +120,8 @@ export function pagoDeVenta(pagos = [], total = 0) {
   return { paymentMethod: cuerpo[0]?.method ?? null, payments: cuerpo };
 }
 
-/** Con cuánto pagó en efectivo y el vuelto, para el ticket; null si no hubo efectivo. */
-export function efectivoDelTicket(pagos = [], total = 0, recibido = '') {
+/** Con cuánto pagó en efectivo, para que la factura lleve el cambio; null si no hubo efectivo. */
+export function efectivoRecibido(pagos = [], total = 0, recibido = '') {
   const efectivo = efectivoDelPos(pagos, total);
-  if (!(efectivo > 0)) return null;
-  const r = n(recibido) ?? efectivo;
-  return { cashGiven: r2(r), change: r2(Math.max(0, r - efectivo)) };
+  return efectivo > 0 ? r2(n(recibido) ?? efectivo) : null;
 }

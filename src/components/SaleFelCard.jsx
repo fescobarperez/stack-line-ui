@@ -77,7 +77,7 @@ export default function SaleFelCard({ row, pushToast, onChanged }) {
   };
   const bajar = async (pedir, fin) => {
     try {
-      descargarBlob(await pedir(fel.id), `${row.id}-${fel.uuid}${fin}`);
+      descargarBlob(await pedir(fel.id), `DTE-${row.id}${fin}`);
     } catch (err) {
       pushToast?.(err.message, 'danger');
     }

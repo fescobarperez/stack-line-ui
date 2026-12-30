@@ -73,13 +73,15 @@ describe('qué contestan las prácticas', () => {
       b('POST', '/api/sales/-3/void', { reason: 'Error de precio' });
       expect(logra).toHaveBeenCalledWith('anulada');
       expect(cifras(b)).toMatchObject({ vigentes: 3, conFel: 1, anuladas: 1, montoAnulado: 66, facturado: antes.facturado - 66 });
-      expect(b('GET', '/api/sales/-3/ticket')).toMatchObject({ status: 'cancelled', voidReason: 'Error de precio' });
+      const { ticket, html } = b('GET', '/api/sales/-3/document');
+      expect(ticket).toMatchObject({ status: 'cancelled', voidReason: 'Error de precio' });
+      expect(html).toMatch(/ANULADA[^]*Motivo: Error de precio/);
     });
 
     it('el ticket cuadra con la venta, y no tiene PDF', () => {
       const b = practica('billing');
       for (const v of b('GET', '/api/sales').content) {
-        const ticket = b('GET', `/api/sales/${v.id}/ticket`);
+        const { ticket } = b('GET', `/api/sales/${v.id}/document`);
         expect(ticket).toMatchObject({ docNumber: v.docNumber, total: v.total, tax: v.tax, companyName: 'Tienda' });
         expect(suma(ticket.lines, 'total')).toBe(v.total);
       }
@@ -934,6 +936,7 @@ describe('qué contestan las prácticas', () => {
       expect(logra).toHaveBeenCalledWith('configGuardada');
       expect(p('PUT', '/api/company/mail-settings', { host: 'x', password: 'abc' })).toEqual({ host: 'x', hasPassword: true });
       expect(p('POST', '/api/company/mail-settings/test', {})).toBeUndefined();
+      expect(p('PUT', '/api/company/invoice-designs', { areas: [{ area: 'pos', designId: 5, footer: null }] })).toEqual({ areas: [{ area: 'pos', designId: 5, footer: null }] });
       expect(p('POST', '/api/quote-conditions', {})).toBeUndefined();
     });
   });

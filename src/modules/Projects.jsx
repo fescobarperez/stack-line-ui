@@ -13,6 +13,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import Switch from '../components/Switch.jsx';
 import Button from '../components/Button.jsx';
+import ActionMenu from '../components/ActionMenu.jsx';
 import InlineCreate from '../components/InlineCreate.jsx';
 import DataTable from '../components/DataTable.jsx';
 import StatCard from '../components/StatCard.jsx';
@@ -43,6 +44,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import { monedaAparte } from '../lib/movimientosBanco.js';
+import { etiquetaMetodoPago } from '../lib/pagos.js';
 import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
@@ -385,7 +387,7 @@ function CloseNoteModal({ reason, onConfirm, onClose }) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>{t('projects.closeAnyway', 'Cerrar con costo sin facturar')}</h3>
+          <h3>{t('projects.closeAnyway', 'Terminar con costo sin facturar')}</h3>
           <Button variant="ghost" iconOnly icon="x" onClick={onClose} />
         </div>
         <form onSubmit={submit}>
@@ -845,12 +847,20 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
   // Un proyecto sin monto contratado no tiene techo contra el cual medir, así
   // que ahí se deja disponible; el backend tampoco le aplica umbral.
   const contracted = Number(project.contracted) || 0;
-  const canInvoice = contracted <= 0 || (Number(project.pendingToInvoice) || 0) > 0;
+  const enCurso = ['draft', 'open'].includes(project.status);
+  const puedeFacturar = project.status === 'open' && (contracted <= 0 || (Number(project.pendingToInvoice) || 0) > 0);
+
+  // Terminado o cancelado ya no se factura, cobra ni carga nada, y aquí no hay cómo reabrirlo.
+  const confirmarFin = (title, confirmLabel, danger) => confirm({
+    title, confirmLabel, danger, cancelLabel: t('common.back', 'Regresar'),
+    message: t('projects.endMsg', 'A {{code}} ya no se le podrá facturar, cobrar ni cargar gastos. Desde aquí no se puede reabrir.', { code: project.code }),
+  });
 
   // Se intenta cerrar en seco. El backend es quien sabe si falta facturar
   // —tiene los cargos y las ventas—, así que no se replica esa cuenta aquí:
   // se pide la justificación solo cuando él la exige.
   const closeProject = async () => {
+    if (!await confirmarFin(t('projects.finishTitle', '¿Terminar el proyecto?'), t('projects.close', 'Terminar proyecto'), false)) return;
     try {
       await setProjectStatus(project.id, 'closed');
       pushToast?.(t('projects.statusChanged', 'Estado actualizado'), 'success');
@@ -875,6 +885,10 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
       pushToast?.(t('projects.statusChanged', 'Estado actualizado'), 'success');
       onChanged();
     } catch (err) { pushToast?.(err.message, 'danger'); }
+  };
+
+  const cancelProject = async () => {
+    if (await confirmarFin(t('projects.cancelTitle', '¿Cancelar el proyecto?'), t('projects.cancel', 'Cancelar proyecto'), true)) changeStatus('cancelled');
   };
 
   return (
@@ -1077,7 +1091,7 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
                 <Button size="sm" icon="box" onClick={() => setConsumeModal(true)}>
                   {t('projects.consumeMaterial', 'Consumir materia prima')}
                 </Button>
-                <Button size="sm" icon="plus" variant="accent" onClick={() => setCostModal(true)}>
+                <Button size="sm" icon="plus" variant="tonal" onClick={() => setCostModal(true)}>
                   {t('projects.addCost', 'Registrar gasto')}
                 </Button>
               </>
@@ -1092,7 +1106,7 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
                 render: (x) => <span className="mono">{x.receiptNumber || '—'}</span> },
               { key: 'paymentDate', header: t('common.date', 'Fecha'), sortable: true },
               { key: 'method', header: t('projects.method', 'Método'), sortable: true, card: 'badge',
-                render: (x) => <span className="badge-m3">{x.method || '—'}</span> },
+                render: (x) => <span className="badge-m3">{etiquetaMetodoPago(x.method, t)}</span> },
               { key: 'quoteId', header: t('projects.quote', 'Cotización'), sortable: true,
                 render: (x) => {
                   if (!x.quoteId) return <span className="muted">—</span>;
@@ -1116,48 +1130,50 @@ export function ProjectDrawer({ project, clients, onClose, onChanged, onDuplicat
             emptyIcon="card"
             totals={{ amount: <span className="num">{Q(project.collected)}</span> }}
             toolbar={project.status === 'open' && (
-              <Button size="sm" icon="cash" variant="accent" onClick={() => setPayModal(true)}>
+              <Button size="sm" icon="cash" variant="tonal" onClick={() => setPayModal(true)}>
                 {t('projects.addPayment', 'Registrar cobro')}
               </Button>
             )}
           />
         </div>
 
-        <div className="drawer-foot">
-          <Button onClick={onClose}>{t('common.close', 'Cerrar')}</Button>
-          <Button icon="receipt" data-tour="pro-quote" onClick={() => setQuoteBuilder(true)}>
-            {t('projects.nuevaCotizacion', 'Nueva cotización')}
-          </Button>
-          {/* Sin condición de estado: un proyecto cerrado es justo el que más
-              sirve de plantilla. */}
-          <Button icon="copy" onClick={() => setDuplicateModal(true)}>
-            {t('projects.duplicar', 'Duplicar')}
-          </Button>
-          {project.status === 'draft' && (
-            <>
-              <Button variant="danger" onClick={() => changeStatus('cancelled')}>
-                {t('projects.cancel', 'Cancelar proyecto')}
+        {/* Un solo botón relleno: el paso que sigue. Con algo por facturar es «Facturar»;
+            ya facturado, terminarlo. */}
+        <div className="drawer-foot drawer-foot--ranked">
+          <Button variant="ghost" onClick={onClose}>{t('common.close', 'Cerrar')}</Button>
+          <div className="drawer-foot-actions">
+            {enCurso && (
+              <ActionMenu iconOnly icon="dots" data-tour="pro-more" title={t('shell.moreOptions', 'Más opciones')} items={[
+                { icon: 'copy', label: t('projects.duplicar', 'Duplicar'), onClick: () => setDuplicateModal(true) },
+                puedeFacturar && { icon: 'check', label: t('projects.close', 'Terminar proyecto'), onClick: closeProject },
+                { icon: 'x', label: t('projects.cancel', 'Cancelar proyecto'), danger: true, onClick: cancelProject },
+              ]} />
+            )}
+            {/* Un proyecto cerrado es justo el que más sirve de plantilla: ahí va a la vista. */}
+            {!enCurso && (
+              <Button icon="copy" onClick={() => setDuplicateModal(true)}>
+                {t('projects.duplicar', 'Duplicar')}
               </Button>
+            )}
+            <Button data-tour="pro-quote" onClick={() => setQuoteBuilder(true)}>
+              {t('projects.nuevaCotizacion', 'Nueva cotización')}
+            </Button>
+            {project.status === 'draft' && (
               <Button icon="check" variant="accent" onClick={() => changeStatus('open')}>
                 {t('projects.approve', 'Aprobar proyecto')}
               </Button>
-            </>
-          )}
-          {project.status === 'open' && (
-            <>
-              <Button variant="danger" onClick={() => changeStatus('cancelled')}>
-                {t('projects.cancel', 'Cancelar proyecto')}
+            )}
+            {puedeFacturar && (
+              <Button icon="receipt" variant="accent" data-tour="pro-invoice" onClick={() => setInvoiceModal(true)}>
+                {t('projects.invoiceShort', 'Facturar')}
               </Button>
-              {canInvoice && (
-                <Button icon="receipt" data-tour="pro-invoice" onClick={() => setInvoiceModal(true)}>
-                  {t('projects.invoiceShort', 'Facturar')}
-                </Button>
-              )}
-              <Button icon="check" variant="accent" data-tour="pro-close" onClick={closeProject}>
-                {t('projects.close', 'Cerrar proyecto')}
+            )}
+            {project.status === 'open' && !puedeFacturar && (
+              <Button icon="check" variant="accent" onClick={closeProject}>
+                {t('projects.close', 'Terminar proyecto')}
               </Button>
-            </>
-          )}
+            )}
+          </div>
         </div>
 
         {duplicateModal && (

@@ -9,7 +9,7 @@ import * as fel from '../api/fel.js';
 
 vi.mock('../api/pos.js', () => ({
   listSales: vi.fn(), voidSale: vi.fn(), deliverSale: vi.fn(),
-  getSaleTicket: vi.fn(), getSaleTicketPdf: vi.fn(), sendSaleTicket: vi.fn(),
+  getSaleDocument: vi.fn(), getSaleTicketPdf: vi.fn(), sendSaleTicket: vi.fn(),
 }));
 vi.mock('../api/fel.js', () => ({
   listFelDocuments: vi.fn(), certifyFel: vi.fn(), retryFel: vi.fn(), getFelPdf: vi.fn(), getFelXml: vi.fn(),
@@ -37,7 +37,7 @@ describe('Facturación unificada', () => {
     vi.clearAllMocks();
     pos.listSales.mockResolvedValue({ content: SALES });
     fel.listFelDocuments.mockResolvedValue({ content: FEL });
-    pos.getSaleTicket.mockResolvedValue(TICKET);
+    pos.getSaleDocument.mockResolvedValue({ ticket: TICKET, html: '<!doctype html><html><head></head><body>Madera Viva</body></html>' });
   });
 
   it('cada venta muestra su flag FEL', async () => {
@@ -48,13 +48,40 @@ describe('Facturación unificada', () => {
     expect(screen.getAllByText('FEL').length).toBeGreaterThan(0);
   });
 
+  it('una certificada muestra el número de la SAT y abajo el correlativo', async () => {
+    pos.listSales.mockResolvedValue({ content: [{ ...SALES[0], fiscalNumber: '17629DA1-798639410' }, SALES[1]] });
+    montar();
+    const fila = await screen.findByText('17629DA1-798639410');
+    expect(screen.getByText('FAC-1')).toHaveClass('billing-internal');
+    fireEvent.click(fila);
+    const detalle = await screen.findByRole('dialog', { name: /17629DA1-798639410/ });
+    expect(within(detalle).getByText('Correlativo interno').nextSibling).toHaveTextContent('FAC-1');
+  });
+
+  it('la forma de pago se escribe igual, venga como venga guardada', async () => {
+    const base = { docType: 'FACT', total: 10, tax: 1, status: 'paid', saleDate: '2026-11-28T10:00:00Z' };
+    pos.listSales.mockResolvedValue({ content: [
+      { ...base, id: 1, docNumber: 'FAC-1', paymentMethod: 'efectivo' }, { ...base, id: 2, docNumber: 'FAC-2', paymentMethod: 'Efectivo' },
+      { ...base, id: 3, docNumber: 'FAC-3', paymentMethod: 'credito', credit: true }, { ...base, id: 4, docNumber: 'FAC-4' },
+    ] });
+    montar();
+    await screen.findByText('FAC-1');
+    const pagos = [...document.querySelectorAll('.badge-m3')].map((b) => b.textContent);
+    expect(pagos.filter((p) => p === 'Efectivo')).toHaveLength(2);
+    expect(pagos).toContain('Crédito');
+    expect(pagos).not.toContain('efectivo');
+    fireEvent.click(screen.getByRole('button', { name: 'Efectivo' }));
+    await waitFor(() => expect(screen.queryByText('FAC-3')).not.toBeInTheDocument());
+    expect(screen.getByText('FAC-2')).toBeInTheDocument();
+  });
+
   it('el detalle junta la venta, su DTE y las acciones; anular pide motivo', async () => {
     pos.voidSale.mockResolvedValue({});
     montar();
     fireEvent.click(await screen.findByText('FAC-1'));
     const detalle = await screen.findByRole('dialog', { name: /FAC-1/ });
     expect(within(detalle).getByText('abc-uuid')).toBeInTheDocument();
-    expect(await within(detalle).findByText('Madera Viva')).toBeInTheDocument();
+    expect(await within(detalle).findByTitle('Factura')).toHaveAttribute('srcdoc', expect.stringContaining('Madera Viva'));
 
     fireEvent.click(within(detalle).getByRole('button', { name: 'Anular venta' }));
     const dialogo = await screen.findByRole('dialog', { name: 'Anular venta' });

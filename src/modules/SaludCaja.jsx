@@ -276,7 +276,7 @@ export default function SaludCaja({ pushToast }) {
       setResult(r);
       setSelected([]);
       pushToast?.(r.saleNumber
-        ? t('cajaClinica.invoiced', 'Factura {{number}} emitida', { number: r.saleNumber })
+        ? t('cajaClinica.invoiced', 'Factura emitida')
         : t('cajaClinica.chargedNoInvoice', 'Cobro registrado sin factura'), 'success');
       await cargarCola();
     } catch (err) {
@@ -380,7 +380,7 @@ export default function SaludCaja({ pushToast }) {
             <div className="caja-result" data-tour="cob-result">
               <Icon name="check" size={28} />
               <h3>{result.saleNumber
-                ? t('cajaClinica.resultInvoice', 'Factura {{number}} por {{total}}', { number: result.saleNumber, total: Q(Number(result.total) - Number(result.creditApplied || 0)) })
+                ? t('cajaClinica.resultInvoice', 'Factura emitida por {{total}}', { total: Q(Number(result.total) - Number(result.creditApplied || 0)) })
                 : t('cajaClinica.resultNoInvoice', 'Cobro registrado sin factura')}</h3>
               <p className="muted">{t('cajaClinica.resultTo', 'A nombre de {{name}} · {{n}} cita(s)', { name: result.billToName, n: result.charges?.length ?? 0 })}</p>
               {Number(result.creditApplied) > 0 && (

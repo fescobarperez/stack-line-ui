@@ -3,6 +3,7 @@
 //
 // Los id van en negativo: ninguno puede ser el de un registro de verdad.
 import { centavos, ejemplos, hace, ivaDe, pagina, sinPdf, ticketDePractica } from './practice.js';
+import { documentoDePractica } from './practiceTicket.js';
 
 const SERIE = 'EJEMPLO';
 
@@ -53,7 +54,7 @@ export function practicaBilling({ session, t, logra }) {
     }
     const [, id, accion] = ruta.match(/^\/api\/sales\/(-\d+)\/([\w.-]+)$/) ?? [];
     const una = ventas.find((v) => String(v.id) === id);
-    if (una && method === 'GET' && accion === 'ticket') return ticket(una);
+    if (una && method === 'GET' && accion === 'document') return documentoDePractica(ticket(una), path);
     if (una && method === 'GET' && accion === 'ticket.pdf') return sinPdf(t);
     if (method !== 'POST') return undefined;
     if (una && accion === 'void') {

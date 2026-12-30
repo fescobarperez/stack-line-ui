@@ -72,7 +72,7 @@ describe('Recorridos de Operación', () => {
       expect(lecturas('/api/sales')).toHaveLength(1);   // la de antes de empezar
       fireEvent.click(screen.getByText('EJ-103'));
       await paso('Vuelve a dar el ticket');
-      expect(await screen.findByText('Jugo de naranja')).toBeInTheDocument();
+      expect(await screen.findByTitle('Factura')).toHaveAttribute('srcdoc', expect.stringContaining('Jugo de naranja'));
       siguiente();
       await paso('Su factura ante la SAT');
       siguiente();
@@ -202,7 +202,7 @@ describe('Recorridos de Operación', () => {
       await paso('Cierra al terminar');
       fireEvent.click(document.querySelector('[data-tour="cash-close"]'));
       await paso('Cuenta el efectivo');
-      fireEvent.change(document.querySelector('[data-tour="cash-count"] input'), { target: { value: '615' } });
+      fireEvent.change(screen.getByLabelText(/Efectivo contado/), { target: { value: '615' } });
       expect(screen.getByText(/Faltante/)).toBeInTheDocument();
       siguiente();
       await paso('Guarda el corte');

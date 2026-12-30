@@ -180,7 +180,7 @@ describe('Recorridos de Salud', () => {
       await paso('Factúrala');
       tocar('cob-charge');
       await paso('Quedó cobrada');
-      await waitFor(() => expect(marca('cob-result')).toHaveTextContent('EJ-231'));
+      await waitFor(() => expect(marca('cob-result')).toHaveTextContent('Factura emitida por'));
       expect(marca('cob-result')).toHaveTextContent('Q 355.00');
       expect(marca('cob-result')).toHaveTextContent('Andrea Méndez');
       expect(marca('cob-queue')).not.toHaveTextContent('Sofía Méndez');

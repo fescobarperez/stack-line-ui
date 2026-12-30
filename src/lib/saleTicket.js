@@ -1,12 +1,11 @@
-// Ticket de venta: textos y utilidades sin React (formato, nombre de archivo,
-// descarga e impresión). El ticket se arma en el backend con los datos reales
-// de la venta (GET /api/sales/{id}/ticket); antes la pantalla los traía
-// inventados (empresa, NIT, cajero, autorización SAT).
+// Factura de venta: textos y utilidades sin React (formato, nombre de archivo,
+// descarga e impresión). La dibuja el backend (InvoiceDocument) y llega como una
+// página completa: la misma se ve, se imprime y sale en el PDF.
 
 export const Q = (n) =>
   `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Mismo criterio que SaleTicketService.nombreTipo en el backend. */
+/** Mismo criterio que InvoiceRoll.nombreTipo en el backend. */
 export function nombreTipo(docType) {
   switch (String(docType || '').toUpperCase()) {
     case 'FACT': case 'FCAM': return 'FACTURA';
@@ -18,9 +17,18 @@ export function nombreTipo(docType) {
   }
 }
 
+/**
+ * El número que lleva impreso: serie y número de la SAT, o el correlativo mientras no los tenga (los de
+ * una certificación simulada son inventados). Mismo criterio que InvoiceText.numero en el backend.
+ */
+export function numeroTicket(ticket) {
+  const f = ticket?.fel;
+  return f?.series && f.number && f.mode !== 'simulado' ? `${f.series}-${f.number}` : ticket?.docNumber || null;
+}
+
 /** Mismo nombre que SaleTicketService.archivo en el backend. */
 export function archivoTicket(ticket) {
-  const base = ticket?.docNumber || `venta-${ticket?.saleId ?? ''}`;
+  const base = numeroTicket(ticket) || `venta-${ticket?.saleId ?? ''}`;
   return `Ticket-${String(base).replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`;
 }
 
@@ -29,26 +37,6 @@ export const cantidad = (n) => {
   const v = Number(n || 0);
   return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(3)));
 };
-
-/**
- * Las formas de pago que se detallan en el ticket (mismo criterio que
- * SaleTicketService.desglose): todas si son varias; una sola solo si lleva
- * autorización o referencia. Al crédito, ninguna.
- */
-export function desglosePagos(ticket) {
-  const pagos = ticket?.payments ?? [];
-  if (ticket?.credit || !pagos.length) return [];
-  if (pagos.length === 1 && !String(pagos[0].reference || '').trim()) return [];
-  return pagos;
-}
-
-/** Hubo efectivo en la venta: contra eso van lo recibido y el cambio. */
-export function huboEfectivo(ticket) {
-  if (ticket?.credit) return false;
-  const pagos = ticket?.payments ?? [];
-  if (pagos.length) return pagos.some((p) => String(p.method).toLowerCase() === 'efectivo');
-  return String(ticket?.paymentMethod || '').toLowerCase() === 'efectivo';
-}
 
 export const correoValido = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s || '').trim());
 
@@ -65,22 +53,23 @@ export function descargarBlob(blob, nombre) {
 }
 
 /**
- * Las reglas de estilo del ticket (.ticket …) de las hojas cargadas, para la
- * ventana de impresión. Así el impreso usa el mismo diseño que la pantalla
- * sin copiar el CSS. Una hoja de otro origen (fuentes) no deja leer sus
- * reglas: se salta.
+ * La página, para verla en la aplicación: con la letra que ya cargó `index.html`. Impresa usa la
+ * del sistema, para que la caja no espere a internet.
  */
-export function estilosDelTicket(doc = document) {
-  const reglas = [];
-  for (const hoja of Array.from(doc.styleSheets || [])) {
-    let lista;
-    try { lista = hoja.cssRules; } catch { continue; }
-    for (const r of Array.from(lista || [])) {
-      if (r.selectorText && r.selectorText.includes('.ticket')) reglas.push(r.cssText);
-    }
-  }
-  return reglas.join('\n');
+export function paraPantalla(html, doc = document) {
+  const letra = doc.querySelector('link[rel="stylesheet"][href*="IBM+Plex+Mono"]');
+  return letra ? html.replace('</head>', () => `${letra.outerHTML}</head>`) : html;
 }
+
+/**
+ * Cuánto mide una hoja en la pantalla (96 puntos por pulgada). Los papeles los define el ERP
+ * (InvoiceStyle); el rollo no está: mide lo que la venta.
+ */
+const HOJAS = { half_letter: { ancho: 816, alto: 528 }, letter: { ancho: 816, alto: 1056 } };
+export const hojaDe = (paper) => HOJAS[paper] || null;
+
+/** La ventana de impresión: angosta para un rollo, y que quepa el ancho si es una hoja. */
+const tamano = (paper) => (hojaDe(paper) ? [900, 1000] : [420, 720]);
 
 /** Abre la ventana de impresión vacía (en el mismo clic, para que no la bloqueen). */
 export function abrirVentanaTicket() {
@@ -91,32 +80,23 @@ export function abrirVentanaTicket() {
   return w || null;
 }
 
-/** Escribe el ticket en la ventana con los estilos de la pantalla y la manda a imprimir. */
-export function escribirTicket(w, markup, titulo = 'Ticket') {
-  const css = estilosDelTicket();
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/** Escribe la página en la ventana y la manda a imprimir. Con `paper` la ajusta a su tamaño. */
+export function escribirTicket(w, html, paper) {
+  if (hojaDe(paper)) w.resizeTo?.(...tamano(paper));
   w.document.open();
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(titulo)}</title>
-    <style>
-      :root { --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace; }
-      @page { size: 80mm auto; margin: 0; }
-      html, body { margin: 0; background: #fff; }
-      ${css}
-      /* En papel: sin sombra ni dientes de la vista en pantalla, al ancho del rollo. */
-      .ticket { box-shadow: none !important; border-radius: 0 !important; width: 72mm !important; margin: 0 auto; }
-      .ticket::before, .ticket::after { display: none !important; }
-    </style></head><body>${markup}<script>window.onload=function(){window.focus();window.print();}<\/script></body></html>`);
+  w.document.write(html.replace('</body>', () => '<script>window.onload=function(){window.focus();window.print();}<\/script></body>'));
   w.document.close();
 }
 
 /**
- * Abre una ventana solo con el ticket y la manda a imprimir (mismo patrón que
+ * Abre una ventana solo con la factura y la manda a imprimir (mismo patrón que
  * el recibo de caja: no se manda la aplicación entera a la impresora).
  * Devuelve false si el navegador bloqueó la ventana.
  */
-export function imprimirTicket(markup, titulo = 'Ticket') {
-  const w = window.open('', '_blank', 'width=420,height=720');
+export function imprimirTicket(html, paper) {
+  const [ancho, alto] = tamano(paper);
+  const w = window.open('', '_blank', `width=${ancho},height=${alto}`);
   if (!w) return false;
-  escribirTicket(w, markup, titulo);
+  escribirTicket(w, html);
   return true;
 }

@@ -8,7 +8,7 @@ const VENTA = { paymentMethod: 'cash', clientId: null, discountTotal: 5, items: 
 let responde;
 const post = (path, body) => responde({ path, method: 'POST', body });
 const get = (path) => responde({ path, method: 'GET' });
-const ticketDe = async (mas) => { post('/api/sales', { ...VENTA, ...mas }); return get('/api/sales/0/ticket'); };
+const ticketDe = async (mas) => { post('/api/sales', { ...VENTA, ...mas }); return (await get('/api/sales/0/document')).ticket; };
 
 describe('práctica del Punto de venta · qué contesta', () => {
   beforeEach(() => {
@@ -22,6 +22,20 @@ describe('práctica del Punto de venta · qué contesta', () => {
     const ticket = await ticketDe();
     expect(ticket).toMatchObject({ docNumber: 'PRÁCTICA', cashier: 'Ana', clientName: 'Consumidor final', clientNit: 'CF', subtotal: 130, discountTotal: 18, total: 112, taxableBase: 100, tax: 12 });
     expect(ticket.lines).toEqual([expect.objectContaining({ description: 'Puerta', quantity: 2, total: 117 })]);
+  });
+
+  it('la factura de práctica se ve como la de verdad: con el cambio, y sin pasar por el ERP', async () => {
+    post('/api/promotions/apply', { items: [{ productId: 7, name: 'Puerta <b>' }] });
+    post('/api/sales', VENTA);
+    const conCambio = (await get('/api/sales/0/document?cash=120')).html;
+    ['<!doctype html>', 'PRÁCTICA', 'Puerta &lt;b&gt;', 'Q 117.00', '-Q 18.00', 'Q 120.00', 'Cambio</td><td>Q 8.00', 'sin certificación FEL']
+      .forEach((x) => expect(conCambio).toContain(x));
+    expect((await get('/api/sales/0/document')).html).not.toContain('Cambio');
+
+    post('/api/sales', { ...VENTA, payments: [{ method: 'efectivo', amount: 100 }, { method: 'tarjeta', amount: 12, reference: '44' }] });
+    const dividido = (await get('/api/sales/0/document?cash=200')).html;
+    ['Pago: MIXTO</td><td>Q 112.00', 'Tarjeta · Ref. 44</td><td>Q 12.00', 'Efectivo recibido</td><td>Q 200.00', 'Cambio</td><td>Q 100.00'].forEach((x) => expect(dividido).toContain(x));
+    expect(fetch.mock.calls.filter(([url]) => /\/api\/sales/.test(url))).toEqual([]);
   });
 
   it('el ticket va a nombre del cliente elegido, o del que se escribió', async () => {

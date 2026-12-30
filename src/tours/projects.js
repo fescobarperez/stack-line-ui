@@ -96,9 +96,9 @@ export default {
       texto: ['tour.projects.paymentsText', 'Anticipos y pagos, cada uno con su recibo. También bajan el saldo del cliente en Cuentas por Cobrar.'],
     },
     {
-      id: 'cerrar', donde: 'pro-close', hasta: 'pro-invoice', soloVer: true, sin: viendo,
+      id: 'cerrar', donde: 'pro-more', hasta: 'pro-invoice', soloVer: true, sin: viendo,
       titulo: ['tour.projects.finishTitle', 'Al terminar'],
-      texto: ['tour.projects.finishText', '«Facturar» hace la factura, completa o por avances. «Cerrar proyecto» lo da por terminado y lo manda a tus reportes.'],
+      texto: ['tour.projects.finishText', '«Facturar» hace la factura, completa o por avances. «Terminar proyecto», en el menú ⋮, lo cierra y lo manda a tus reportes.'],
     },
   ],
 };

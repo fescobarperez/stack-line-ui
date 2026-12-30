@@ -7,6 +7,7 @@ export function practicaConfig({ logra }) {
     const ruta = path.split('?')[0];
     const [, clave] = ruta.match(/^\/api\/settings\/([^/]+)$/) ?? [];
     if (clave) { logra('configGuardada'); return { settingKey: decodeURIComponent(clave), ...body }; }
+    if (ruta === '/api/company/invoice-designs') return { areas: body.areas };
     if (ruta !== '/api/company/mail-settings') return undefined;
     // La contraseña no se devuelve: solo si la hay.
     const { password, ...correo } = body;

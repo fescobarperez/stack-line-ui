@@ -63,6 +63,9 @@ caja, `usePosProducts`.
 `danger`, `icon`…). `className` es solo para posicionamiento puntual, nunca para
 variantes. `variant="icon"` da el botón redondo sin borde de las filas de tabla;
 `iconOnly` es otra cosa — un botón con borde que solo lleva icono.
+Un solo `accent` a la vista por panel: el paso que sigue. Una o dos acciones más
+quedan al lado y las que se usan poco van en `ActionMenu` (`⋮`); las que no se
+pueden deshacer, al final, con `danger` y pidiendo confirmación.
 
 **Tipografía Material Design 3.** Los tamaños y pesos salen de las utilidades y
 los tokens de `global.css` (`--md-sys-color-*`, `--font-sans`, `--shape-*`). No
@@ -135,6 +138,10 @@ precio**, quetzales.
 
 Conceptos que conviene entender antes de tocar sus pantallas:
 
+- **La factura la dibuja el ERP** — `GET /api/sales/{id}/document` trae la página completa;
+  aquí solo se muestra en un marco (`SaleTicketPaper`, que con `paper` carta o media carta
+  la ve a escala) y se imprime. No se arma otra en JSX. Cada una conserva el diseño con que
+  salió; cuál llevan las nuevas se elige por área en Configuración → Diseño de factura. La de la práctica guiada es la excepción: `tours/practiceTicket.js`
 - **Turnos de caja** — una caja abierta se cierra con su arqueo antes de operar
   al día siguiente
 - **Autorizaciones** — descuentos y sobrecostos que exigen aprobación de un

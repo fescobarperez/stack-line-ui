@@ -7,6 +7,7 @@ import { api } from '../api/client.js';
 import { hoyISO } from '../lib/fechas.js';
 import { claveDe } from '../lib/unidadesDeVenta.js';
 import { ejemplos, pagina, sinPdf, ticketDePractica } from './practice.js';
+import { documentoDePractica } from './practiceTicket.js';
 
 /** Solo para la empresa que todavía no tiene productos: sin ellos no hay qué enseñar. */
 function catalogo(t) {
@@ -101,7 +102,7 @@ export function practicaPos({ session, t, conEjemplos }) {
       }
       // La consulta a la SAT la cobra el certificador: practicar no la gasta.
       if (ruta === '/api/fel/receptor') return { estado: 'SIN_CONSULTA' };
-      if (ruta === '/api/sales/0/ticket' && venta) return ticket();
+      if (ruta === '/api/sales/0/document' && venta) return ticket().then((v) => documentoDePractica(v, path));
       if (ruta === '/api/sales/0/ticket.pdf') return sinPdf(t);
       if (muestra) {
         if (ruta === '/api/pos/products') return buscarEnMuestra(muestra, path);

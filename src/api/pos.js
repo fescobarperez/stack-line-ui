@@ -28,8 +28,12 @@ export function listSales({ page = 0, size = 50 } = {}) {
 export const getSale = (id) => api.get(`/api/sales/${id}`);
 export const createSale = (data) => api.post('/api/sales', data);
 
-// Ticket de la venta con los datos reales (empresa, sucursal, cajero, cliente, DTE).
-export const getSaleTicket = (id) => api.get(`/api/sales/${id}/ticket`, { silent: true });
+/**
+ * La factura como la dibuja el ERP → { ticket, html }: los datos con que se hizo y la página lista
+ * para verla o imprimirla. `cash` es con cuánto pagó en efectivo, que no se guarda en la venta.
+ */
+export const getSaleDocument = (id, cash = null) =>
+  api.get(`/api/sales/${id}/document${cash == null ? '' : `?cash=${cash}`}`, { silent: true });
 export const getSaleTicketPdf = (id) => api.get(`/api/sales/${id}/ticket.pdf`, { blob: true });
 /**
  * Anula la venta de punta a punta: DTE, partida, inventario, caja abierta y

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  agregarPago, cuerpoDePagos, diferencia, efectivoDelPos, efectivoDelTicket, frenosDelPos, frenosDePago, nuevoPago,
+  agregarPago, cuerpoDePagos, diferencia, efectivoDelPos, efectivoRecibido, frenosDelPos, frenosDePago, nuevoPago,
   pagoDeVenta, quitarPago, vuelto,
 } from './pagoDividido.js';
 
@@ -58,9 +58,9 @@ describe('cobro del POS', () => {
     expect(frenosDelPos(p, 185, '')).toEqual([]);
     expect(frenosDelPos(p, 185, '90')).toEqual([{ key: 'insufficientCash', amount: 100 }]);
   });
-  it('el ticket lleva lo recibido y el vuelto del efectivo', () => {
-    expect(efectivoDelTicket(pagos(['efectivo', '100'], ['tarjeta', '85']), 185, '200')).toEqual({ cashGiven: 200, change: 100 });
-    expect(efectivoDelTicket(pagos(['efectivo', '100'], ['tarjeta', '85']), 185, '')).toEqual({ cashGiven: 100, change: 0 });
-    expect(efectivoDelTicket([nuevoPago('tarjeta')], 185, '')).toBeNull();
+  it('la factura lleva con cuánto pagó en efectivo, y si no se indicó, lo justo', () => {
+    expect(efectivoRecibido(pagos(['efectivo', '100'], ['tarjeta', '85']), 185, '200')).toBe(200);
+    expect(efectivoRecibido(pagos(['efectivo', '100'], ['tarjeta', '85']), 185, '')).toBe(100);
+    expect(efectivoRecibido([nuevoPago('tarjeta')], 185, '')).toBeNull();
   });
 });

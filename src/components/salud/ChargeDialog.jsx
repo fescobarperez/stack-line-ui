@@ -13,6 +13,7 @@ import { chargeAppointment, getChargeOptions, voidCharge } from '../../api/salud
 import {
   CHARGE_METHODS, PAYMENT_METHODS, Q, chargeErrors, chargePayload, initialCharge, packageSummary, parseAmount, split,
 } from '../../lib/caja.js';
+import { etiquetaMetodoPago } from '../../lib/pagos.js';
 
 function Linea({ label, value, strong }) {
   return (
@@ -44,7 +45,7 @@ export function ChargeSummary({ charge: c }) {
           <Linea label={t('caja.total', 'Total')} value={Q(c.total)} strong />
         </>
       )}
-      {c.saleNumber && <div className="muted">{t('caja.invoice', 'Factura {{n}}', { n: c.saleNumber })}{c.paymentMethod ? ` · ${c.paymentMethod}` : ''}</div>}
+      {c.saleNumber && <div className="muted">{t('caja.invoice', 'Factura {{n}}', { n: c.saleNumber })}{c.paymentMethod ? ` · ${etiquetaMetodoPago(c.paymentMethod, t)}` : ''}</div>}
       {c.notes && <div className="muted">{c.notes}</div>}
       {c.voidReason && <div className="muted">{t('caja.voidReason', 'Motivo de anulación: {{r}}', { r: c.voidReason })}</div>}
     </div>

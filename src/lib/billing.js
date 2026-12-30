@@ -2,6 +2,7 @@
 // React, para probarlos solos.
 import { estadoDe } from './estados.js';
 import { fechaISO, hoyISO } from './fechas.js';
+import { normalizaMetodoPago } from './pagos.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -86,7 +87,10 @@ export function mapVenta(s, fel = null, modo = null) {
   const signo = nota ? -1 : 1;
   return {
     saleId: s.id,
-    id: s.docNumber || `T-${s.id}`,
+    // El de su factura electrónica, que es con el que el cliente la pide.
+    id: s.fiscalNumber || s.docNumber || `T-${s.id}`,
+    // El correlativo del ERP: con él la nombran la caja, las partidas y el inventario.
+    interno: s.fiscalNumber ? s.docNumber : null,
     docType: s.docType || 'FACT',
     nota,
     series: s.series || null,
@@ -96,7 +100,7 @@ export function mapVenta(s, fel = null, modo = null) {
     client: s.clientName || fel?.receptorName || 'Consumidor final',
     nit: fel?.receptorNit || (s.clientName ? '—' : 'CF'),
     items: (s.items || []).length,
-    pay: s.credit ? 'crédito' : (s.paymentMethod || '—'),
+    pay: normalizaMetodoPago(s.credit ? 'credito' : s.paymentMethod),
     total: signo * Number(s.total || 0),
     tax: signo * Number(s.tax || 0),
     status: s.status || 'paid',
@@ -131,13 +135,13 @@ export function unirVentasYFel(sales = [], felDocs = [], modo = null) {
 export function filtrarVentas(rows, { search = '', estado = 'all', fel = 'all', pago = 'all', sucursal = '' } = {}) {
   const q = search.trim().toLowerCase();
   return rows.filter((r) => {
-    if (q && ![r.id, r.client, r.nit, r.fel?.uuid, r.fel?.number].some((v) => String(v || '').toLowerCase().includes(q))) return false;
+    if (q && ![r.id, r.interno, r.client, r.nit, r.fel?.uuid, r.fel?.number].some((v) => String(v || '').toLowerCase().includes(q))) return false;
     if (estado === 'vigentes' && r.cancelled) return false;
     if (estado === 'anuladas' && !r.cancelled) return false;
     if (fel === 'con' && (['none', 'discarded'].includes(r.felState) || porCertificar(r.felState))) return false;
     if (fel === 'sin' && r.felState !== 'none') return false;
     if (fel === 'por' && !porCertificar(r.felState)) return false;
-    if (pago !== 'all' && String(r.pay).toLowerCase() !== pago) return false;
+    if (pago !== 'all' && r.pay !== pago) return false;
     if (sucursal && r.branch !== sucursal) return false;
     return true;
   });

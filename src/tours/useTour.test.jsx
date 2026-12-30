@@ -89,9 +89,8 @@ describe('Recorrido del Punto de venta', () => {
     await hasta('Confirma y entrega');
     tocar('Siguiente');
     await paso('ya sabes vender');
-    expect(await screen.findByText('Puerta', { selector: '.ticket *' })).toBeInTheDocument();
-    expect(screen.getAllByText('PRÁCTICA').length).toBeGreaterThan(0);
-    expect(screen.getByText('Consumidor final', { selector: '.ticket *' })).toBeInTheDocument();
+    const papel = (await screen.findByTitle('Factura')).getAttribute('srcdoc');
+    ['Puerta', 'PRÁCTICA', 'Consumidor final', 'Cambio</td><td>Q 35.00'].forEach((x) => expect(papel).toContain(x));
 
     expect(escrituras()).toEqual([{ method: 'PUT', ruta: '/api/me/tours/pos', body: { version: 2, status: 'completed', lastStep: null } }]);
     expect(pushToast).not.toHaveBeenCalledWith(expect.anything(), 'danger');

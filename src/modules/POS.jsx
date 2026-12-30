@@ -37,7 +37,7 @@ import { SIN_EXISTENCIA, faltantes, pesoDeLoQueFalta } from '../lib/existencia.j
 import { useLayout, useMediaQuery } from '../hooks/useLayout.js';
 import { useTourScreen } from '../tours/TourContext.js';
 import {
-  CREDITO, MAX_PAYMENTS, PAYMENT_METHODS, agregarPago, efectivoDelPos, efectivoDelTicket, frenosDePago, frenosDelPos, nuevoPago,
+  CREDITO, MAX_PAYMENTS, PAYMENT_METHODS, agregarPago, efectivoDelPos, efectivoRecibido, frenosDePago, frenosDelPos, nuevoPago,
   pagoDeVenta, quitarPago,
 } from '../lib/pagoDividido.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
@@ -375,9 +375,9 @@ function POSModule({ pushToast }) {
         items,
       });
       olvidarAuth();
-      // El ticket lo arma el backend con los datos reales de la venta; aquí solo
-      // va lo que no se guarda: con cuánto pagó en efectivo y el cambio.
-      setShowReceipt({ saleId: sale.id, extras: efectivoDelTicket(pagos, total, cashGiven) });
+      // La factura la arma el backend con los datos reales de la venta; aquí solo
+      // va lo que no se guarda: con cuánto pagó en efectivo.
+      setShowReceipt({ saleId: sale.id, cash: efectivoRecibido(pagos, total, cashGiven) });
       setShowCharge(false);
       setCart([]);
       setDiscount(0);
@@ -388,7 +388,7 @@ function POSModule({ pushToast }) {
       setPagos([nuevoPago()]);
       if (unaVista) setTouchView('products');
       productos.refrescar(items.map((i) => i.productId));
-      pushToast && pushToast(t('pos.saleRegistered', { id: sale.docNumber || sale.id }), 'success');
+      pushToast && pushToast(t('pos.saleRegistered', 'Venta registrada'), 'success');
     } catch (err) {
       pushToast && pushToast(t('pos.noSePudoRegistrarLaVenta', 'No se pudo registrar la venta:') + ' ' + err.message, 'danger');
       // Si fue por un precio, una existencia o un saldo que cambió, ya queda el bueno para reintentar.
@@ -1039,7 +1039,7 @@ function POSModule({ pushToast }) {
       {showReceipt && (
         <SaleReceiptDialog
           saleId={showReceipt.saleId}
-          extras={showReceipt.extras}
+          cash={showReceipt.cash}
           pushToast={pushToast}
           onClose={() => setShowReceipt(null)}
         />

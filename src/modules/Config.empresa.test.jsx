@@ -74,8 +74,10 @@ describe('Configuración · datos de la empresa', () => {
     elegir('Vender al crédito en la caja', 'Sí');
     await waitFor(() => expect(lista('A quién')).toHaveValue('Solo a clientes con límite de crédito'));
     elegir('Si no alcanza la existencia', 'Pedir la autorización de un superior');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Monedas que se cuentan' }), { target: { value: '0.25, 1' } });
+    expect(screen.getByText('Separa los valores con comas. Al cerrar la caja sale: Q 1.00 · Q 0.25.')).toBeInTheDocument();
     fireEvent.click(guardar());
-    await waitFor(() => expect(guardado()).toMatchObject({ 'pos.credit_enabled': 'true', 'pos.credit_requires_limit': 'true', 'pos.stock_policy': 'autorizar' }));
+    await waitFor(() => expect(guardado()).toMatchObject({ 'pos.cash_bills': '200, 100, 50, 20, 10, 5, 1', 'pos.cash_coins': '0.25, 1', 'pos.credit_enabled': 'true', 'pos.credit_requires_limit': 'true', 'pos.stock_policy': 'autorizar' }));
   });
 
   it('si no se pudo leer lo guardado, lo dice y no deja guardar encima', async () => {

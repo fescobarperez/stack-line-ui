@@ -1123,6 +1123,14 @@ select.input option {
 /* Los filtros con lista (Autocomplete) tomaban el ancho por defecto del input
    (~166 px) y textos como «Todas las sucursales» se cortaban contra la flecha. */
 .filterbar .autocomplete { width: 200px; max-width: 100%; }
+/* Una fecha en los filtros lleva su nombre al lado: ya elegida, no se sabría de qué es. */
+.filterbar-date { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 500 12px/16px var(--font-sans); }
+.filterbar-date > .datepicker { width: 160px; }
+@media (max-width: 599px) {
+  .filterbar-date { width: 100%; }
+  .filterbar-date > span { flex: 0 0 64px; }
+  .filterbar-date > .datepicker { flex: 1; width: auto; }
+}
 
 /* ===== Gráficas de línea y de área (AreaChart, cobros contra gastos) ===== */
 .chart-area { display: block; width: 100%; height: 220px; }
@@ -1885,43 +1893,16 @@ label.switch.sm { --sw-w: 36px; --sw-h: 22px; gap: 8px; }
 }
 .ticket::before { top: -6px; }
 .ticket::after { bottom: -6px; transform: scaleY(-1); }
-.ticket .center { text-align: center; }
-.ticket .row { display: flex; justify-content: space-between; }
-.ticket .sep {
-  border-top: 1px dashed #999;
-  margin: 8px 0;
-}
-.ticket .biz-name { font-weight: 700; font-size: 14px; letter-spacing: 0.06em; }
-.ticket .biz-info { font-size: 10px; line-height: 1.5; }
-.ticket .item-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 8px;
-  margin-bottom: 4px;
-}
-.ticket .item-row .meta { font-size: 9.5px; color: #555; grid-column: 1 / -1; }
-.ticket .ticket-head { font-weight: 700; }
-.ticket .sep.ticket-sep-solid { border-top-style: solid; border-top-width: 0.5px; }
-.ticket .ticket-total { font-weight: 700; font-size: 13px; }
-.ticket .ticket-due { font-weight: 700; margin-top: 4px; }
-/* Arriba de la línea va el espacio para firmar. */
-.ticket .ticket-sign { border-top: 1px solid #111; margin: 48px 8px 8px; padding-top: 4px; font-size: 10px; text-align: center; }
-.ticket .ticket-pay { font-size: 9.5px; color: #555; padding-left: 8px; }
-.ticket .ticket-fel, .ticket .ticket-thanks { font-size: 9px; line-height: 1.5; }
+/* La factura es una página aparte, con sus propios márgenes: el papel solo la enmarca. */
+.ticket.ticket-doc { padding: 0; }
+.ticket-doc iframe { display: block; width: 100%; border: 0; border-radius: inherit; }
+/* Una factura en carta o media carta: la hoja entera, a la escala que quepa. */
+.ticket-sheet { width: 100%; min-width: 0; display: flex; justify-content: center; }
+.ticket-sheet-paper { flex: none; overflow: hidden; background: #fff; box-shadow: var(--elev-2); }
+.ticket-sheet-paper iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
 /* Mientras carga o si falla: el mismo papel, con el mensaje al centro. */
 .ticket.ticket-state { min-height: 220px; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; }
 .ticket.ticket-state .meta { font-size: 9.5px; color: #555; }
-.ticket .barcode {
-  height: 32px;
-  background: repeating-linear-gradient(
-    90deg,
-    #111 0 2px, transparent 2px 4px,
-    #111 4px 5px, transparent 5px 8px,
-    #111 8px 11px, transparent 11px 13px,
-    #111 13px 14px, transparent 14px 16px
-  );
-  margin: 8px 0 4px;
-}
 
 /* ===== Layout helpers ===== */
 .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -5441,6 +5422,51 @@ tr.account-suspended .account-badges > :first-child { opacity: .55; }
 .turno-esperado small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
 .turno-esperado strong { font-size: 22px; font-weight: 400; white-space: nowrap; }
 
+/* ── Cierre de caja ──────────────────────────────────────────────────────────
+   Con «Contar billetes y monedas» la ventana crece: en escritorio el conteo va
+   al lado del resumen, para ver la diferencia mientras se cuenta. */
+.modal.cierre { max-width: 460px; }
+.modal.cierre.corte { width: 100%; }
+.modal.cierre--conteo { width: 100%; max-width: 620px; }
+/* El formulario reparte el alto: se desplaza el contenido y los botones quedan siempre a la vista. */
+.modal.cierre > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.modal.cierre .modal-foot { flex-shrink: 0; }
+.cierre-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+.cierre-resumen { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.cierre-titulo { margin-bottom: 10px; color: var(--muted); font: 500 12px/18px var(--font-sans); }
+.cierre-linea { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-size: 14px; }
+.cierre-linea > .mono { font-weight: 500; }
+.cierre-linea > .accent { color: var(--accent); }
+.cierre-linea > .danger { color: var(--danger); }
+.cierre-linea.total { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-weight: 500; }
+.cierre-linea.total > .mono { font-size: 16px; }
+.cierre-linea.menor { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+.cierre-linea.menor > .mono { color: var(--text); font-weight: 400; }
+.cierre-diferencia, .cierre-contado { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font-weight: 500; font-size: 14px; }
+.cierre-diferencia > .mono, .cierre-contado > .mono { font-weight: 400; font-size: 22px; }
+.cierre-contado { margin-bottom: 12px; background: var(--surface); }
+.cierre-diferencia > .mono { color: var(--muted); }
+.cierre-diferencia.sobra { background: rgba(var(--success-rgb, 34, 197, 94), .08); }
+.cierre-diferencia.sobra > .mono { color: var(--success); }
+.cierre-diferencia.falta { background: rgba(var(--danger-rgb, 239, 68, 68), .08); }
+.cierre-diferencia.falta > .mono { color: var(--danger); }
+.cierre-nota { margin-top: 6px; color: var(--muted); font-size: 12px; text-align: right; }
+.cierre-aviso { padding: 12px 14px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font: 400 14px/20px var(--font-sans); }
+.conteo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; align-items: start; }
+.conteo-grupo { display: grid; gap: 4px; }
+.conteo-titulo { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font: 500 14px/20px var(--font-sans); }
+.conteo-fila { display: grid; grid-template-columns: 56px 68px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 40px; font: 400 14px/20px var(--font-sans); }
+.conteo-fila > :last-child, .conteo-fila .field-input { text-align: right; }
+@media (max-width: 599px) {
+  .conteo { grid-template-columns: minmax(0, 1fr); }
+  .conteo-fila { grid-template-columns: 72px 96px minmax(0, 1fr); min-height: 48px; }
+}
+@media (min-width: 1025px) {
+  .modal.cierre--conteo { max-width: 920px; }
+  .cierre--conteo .cierre-body { grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 24px; }
+  .cierre--conteo .cierre-conteo { grid-column: 2; grid-row: 1 / -1; }
+}
+
 /* ============================================================
    Asistente comercial de IA (diseño B · chat + panel)
    Tokens M3, salvo el símbolo y el lanzador de Tino (--agent-*).
@@ -6709,7 +6735,8 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
 /* El ticket mide lo que su contenido: estirado al alto del cajón quedaba un papel en blanco. */
 .billing-detail > .ticket { flex: none; }
 .billing-detail > :last-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-@media (max-width: 599px) { .billing-detail { flex-direction: column; align-items: center; } .billing-detail > :last-child { width: 100%; } }
+.billing-detail > .ticket-sheet { flex: 2; }
+@media (max-width: 599px) { .billing-detail > .ticket-sheet { flex: none; } .billing-detail { flex-direction: column; align-items: center; } .billing-detail > :last-child { width: 100%; } }
 /* Pares etiqueta / valor en dos columnas (no se colapsa en el teléfono). */
 .kv-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; overflow-wrap: anywhere; }
 
@@ -6841,15 +6868,15 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
   color: var(--md-sys-color-on-surface-variant);
 }
 
-/* ── Botón «Exportar» (Excel o PDF) ──
-   El menú va en un portal, fijo en la pantalla: muchas tarjetas recortan lo que
+/* ── Menú de acciones: «⋮» y «Exportar» ──
+   Va en un portal, fijo en la pantalla: muchas tarjetas recortan lo que
    se sale. Por encima de los diálogos, que también lo usan. */
-.export-menu { display: inline-flex; }
+.action-menu { display: inline-flex; }
 /* En teléfono, los botones de la tarjeta bajan: a la par aplastan el título. */
 @media (max-width: 599px) {
   .card-head:has(.export-menu) { flex-wrap: wrap; row-gap: 10px; }
 }
-.export-menu-panel {
+.action-menu-panel {
   position: fixed; z-index: 300;
   padding: 8px 0;
   background: var(--md-sys-color-surface-container-lowest);
@@ -6858,7 +6885,7 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
   box-shadow: var(--shadow-lg);
 }
 /* label-large, 44 px de alto para el dedo. */
-.export-menu-item {
+.action-menu-item {
   display: flex; align-items: center; gap: 12px;
   width: 100%; height: 44px; padding: 0 16px;
   border: 0; background: none; text-align: left;
@@ -6866,8 +6893,24 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
   color: var(--md-sys-color-on-surface);
   cursor: pointer;
 }
-.export-menu-item:hover, .export-menu-item:focus-visible { background: var(--md-sys-color-surface-container-high); outline: none; }
-.export-menu-item > .msi { color: var(--md-sys-color-on-surface-variant); }
+.action-menu-item:hover, .action-menu-item:focus-visible { background: var(--md-sys-color-surface-container-high); outline: none; }
+.action-menu-item > .msi { color: var(--md-sys-color-on-surface-variant); }
+.action-menu-item.danger, .action-menu-item.danger > .msi { color: var(--md-sys-color-error); }
+.action-menu-item:disabled { opacity: .38; cursor: not-allowed; }
+
+/* Pie con las acciones en orden de importancia: «⋮», las secundarias y, al
+   final, la principal. Son pocas y caben en una fila; en teléfono van en dos,
+   con la principal abajo a la derecha, donde llega el pulgar. */
+.drawer-foot--ranked { flex-wrap: wrap; align-items: center; }
+@media (max-width: 1024px) {
+  .drawer-foot--ranked > .drawer-foot-actions { order: 0; flex: 0 1 auto; margin-left: auto; }
+  .drawer-foot--ranked > .drawer-foot-actions > * { flex: 0 1 auto; }
+}
+@media (max-width: 599px) {
+  .drawer-foot--ranked > .drawer-foot-actions { display: contents; }
+  .drawer-foot--ranked > .drawer-foot-actions > .btn { flex: 1 1 calc(50% - 8px); min-width: 0; padding: 0 12px; }
+  .drawer-foot--ranked > .drawer-foot-actions > .action-menu { flex: 0 0 auto; }
+}
 
 /* ── Productos por revisar (los propone el asistente de WhatsApp) ── */
 .review-intro { margin: 0 0 12px; }
@@ -6958,6 +7001,41 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
 /* Configuración › Cotizaciones: una tarjeta por sección. */
 .cfg-cards { display: flex; flex-direction: column; gap: 16px; }
 .cfg-cards .cfg-section { margin-bottom: 0; }
+
+/* Configuración › Diseño de factura: las áreas y, al lado, la muestra de la que se está viendo. */
+.inv-set { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.inv-areas { display: flex; flex-direction: column; gap: 12px; }
+.inv-area {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--shape-md);
+}
+.inv-area.is-active { border-color: var(--md-sys-color-primary); }
+.inv-area-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.inv-area textarea { resize: vertical; }
+.inv-view { position: sticky; top: 16px; min-width: 0; scroll-margin-top: 80px; }
+.inv-view > .cfg-note { margin: 12px 0 0; }
+.inv-desk {
+  display: flex;
+  margin-top: 12px; padding: 16px;
+  max-height: calc(100dvh - 200px); overflow: auto;
+  border-radius: var(--shape-md);
+  background: var(--md-sys-color-surface-container);
+}
+.inv-desk > * { flex: none; margin-inline: auto; }
+.inv-desk > .ticket-sheet { flex: 1 1 auto; }
+@media (max-width: 1199px) {
+  .inv-set { grid-template-columns: minmax(0, 1fr); }
+  .inv-view { position: static; }
+  .inv-desk { max-height: none; }
+}
+/* En el teléfono no se encoge hasta no leerse: se recorre de lado. */
+@media (max-width: 599px) {
+  .inv-area { padding: 12px; }
+  .inv-desk { padding: 8px; }
+  .inv-desk > .ticket-sheet { flex: none; width: 480px; }
+}
 
 /* Configuración › Cotizaciones › Cargos por defecto */
 .dc-editor { display: flex; flex-direction: column; gap: 8px; }
@@ -8052,13 +8130,21 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
 .receipt-email-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .receipt-email-actions .btn { width: auto; }
 [data-theme="dark"] .receipt-actions { background: var(--md-sys-color-surface-container-high); box-shadow: var(--elev-3); }
+/* Una hoja ocupa lo que haya de ancho y, si es más alta que la pantalla, se recorre. */
+.receipt-modal.is-sheet { width: min(980px, 100%); max-height: calc(100dvh - 48px); }
+.receipt-modal.is-sheet > .ticket-sheet { flex: 1; max-height: calc(100dvh - 48px); overflow-y: auto; }
+.receipt-modal.is-sheet > .receipt-actions { flex: none; margin-top: 0; width: 240px; }
 @media (max-width: 599px) {
   .receipt-modal { flex-direction: column; align-items: center; gap: 12px; overflow-y: auto; }
+  .receipt-modal.is-sheet > .ticket-sheet { flex: none; max-height: none; overflow: visible; }
+  .receipt-modal.is-sheet > .receipt-actions { width: min(100%, 360px); }
   .receipt-actions { margin-top: 0; width: min(100%, 360px); }
 }
 
 /* ===== Facturación (ventas y FEL · SAT unificados) ===== */
 .drawer.billing-drawer { width: min(820px, 100vw); }
+/* Con una factura en hoja, el cajón se ensancha para poder leerla. */
+.drawer.billing-drawer.is-sheet { width: min(1120px, 100vw); }
 .billing-drawer-title { margin: 2px 0 6px; font: 500 18px/24px var(--font-sans); color: var(--accent); }
 .billing-drawer-flags { flex-wrap: wrap; }
 .billing-kv { font: 400 13px/18px var(--font-sans); }
@@ -8076,6 +8162,8 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
 .kpi-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .billing-doc { font-weight: 500; color: var(--accent); }
 .billing-held { margin-left: 6px; }
+/* Abajo del número de la SAT, el que usan las partidas y el inventario. */
+.billing-internal { display: block; }
 /* Una venta anulada no suma: su monto se tacha. */
 .billing-void-amount { color: var(--danger); text-decoration: line-through; }
 .billing-error, .billing-note { margin-bottom: 12px; }
@@ -8083,7 +8171,6 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
 .void-lead { margin: 0 0 6px; }
 .void-effects { margin: 0 0 14px; padding-left: 18px; color: var(--text-2); line-height: 1.6; }
 .void-dialog textarea.field-input { width: 100%; resize: vertical; }
-.ticket .ticket-void { font-weight: 700; font-size: 13px; letter-spacing: .1em; color: #b3261e; }
 
 /* Resumen de alertas por WhatsApp (Configuración → Inventario) */
 .inv-alert-chips { display: flex; flex-wrap: wrap; gap: 6px; }

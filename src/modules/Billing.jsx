@@ -34,12 +34,13 @@ import { TRAMO } from '../hooks/useHistorial.js';
 import { razonSocial } from '../lib/encabezado.js';
 import { nombreDelRegimen } from '../lib/regimen.js';
 import { screenEnabled } from '../lib/modules.js';
-import { nombreTipo } from '../lib/saleTicket.js';
+import { hojaDe, nombreTipo } from '../lib/saleTicket.js';
 import {
   certificadosEl, diaDte, fechaCorta, filtrarVentas, indicadores, bloqueLibro, libroDeVentas, mesesConDte, unirVentasYFel,
 } from '../lib/billing.js';
 import { estadoDe } from '../lib/estados.js';
 import { mesEscrito } from '../lib/encabezado.js';
+import { etiquetaMetodoPago } from '../lib/pagos.js';
 import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -199,7 +200,7 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
   return (
     <>
       <div className="drawer-overlay" onClick={onClose} />
-      <div className="drawer billing-drawer" role="dialog" aria-label={`${nombreTipo(row.docType)} ${row.id}`}>
+      <div className={`drawer billing-drawer${hojaDe(ticket.paper) ? ' is-sheet' : ''}`} role="dialog" aria-label={`${nombreTipo(row.docType)} ${row.id}`}>
         <div className="drawer-head">
           <div>
             <div className="code muted">{nombreTipo(row.docType)}</div>
@@ -210,7 +211,7 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
         </div>
         <div className="drawer-body billing-detail">
           {ticket.ticket
-            ? <SaleTicketPaper ticket={ticket.ticket} />
+            ? <SaleTicketPaper html={ticket.html} paper={ticket.paper} />
             : <TicketPlaceholder error={ticket.error} loading={ticket.loading} onRetry={ticket.reload} />}
           <div className="billing-side">
             <div className="card">
@@ -220,8 +221,13 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
                 <div className="muted">{t('common.client', 'Cliente')}</div><div>{row.client}</div>
                 <div className="muted">NIT</div><div className="code">{row.nit}</div>
                 <div className="muted">{t('billing.headers.branch', 'Sucursal')}</div><div>{row.branch}</div>
-                <div className="muted">{t('billing.headers.payment', 'Pago')}</div><div>{row.pay}</div>
+                <div className="muted">{t('billing.headers.payment', 'Pago')}</div><div>{etiquetaMetodoPago(row.pay, t)}</div>
                 <div className="muted">{t('common.total', 'Total')}</div><div className="nm">{Q(row.total)}</div>
+                {row.interno && (
+                  <>
+                    <div className="muted">{t('billing.internalNumber', 'Correlativo interno')}</div><div className="code">{row.interno}</div>
+                  </>
+                )}
                 {row.credit && !row.nota && (
                   <>
                     <div className="muted">{t('billing.delivery', 'Original')}</div>
@@ -243,7 +249,7 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
 
             {/* Las mismas acciones del ticket que al terminar la venta en el POS. */}
             <div data-tour="billing-ticket">
-              <SaleTicketActions saleId={row.saleId} ticket={ticket.ticket} pushToast={pushToast} variant="inline" />
+              <SaleTicketActions saleId={row.saleId} ticket={ticket.ticket} html={ticket.html} pushToast={pushToast} variant="inline" />
             </div>
             {row.credit && !row.nota && !row.deliveredAt && !row.cancelled && (
               <Button icon="check" onClick={entregar}>{t('billing.deliver', 'Registrar entrega del original')}</Button>
@@ -306,6 +312,7 @@ function BillingModule({ pushToast }) {
       render: (r) => (
         <>
           <span className="billing-doc">{r.id}</span>
+          {r.interno && <span className="sku billing-internal">{r.interno}</span>}
           {/* Solo importa en las de crédito: una de contado se entrega en el mostrador. */}
           {r.credit && !r.nota && !r.deliveredAt && !r.cancelled && (
             <span className="badge-m3 accent billing-held" title={t('billing.heldHint', 'El original no se ha entregado al cliente')}>
@@ -324,7 +331,7 @@ function BillingModule({ pushToast }) {
       ) },
     { key: 'branch', header: t('billing.headers.branch', 'Sucursal'), sortable: true, hideOnTablet: true, hideOnLaptop: true },
     { key: 'pay', header: t('billing.headers.payment', 'Pago'), sortable: true, hideOnTablet: true,
-      render: (r) => <span className="badge-m3">{r.pay}</span> },
+      render: (r) => <span className="badge-m3">{etiquetaMetodoPago(r.pay, t)}</span> },
     { key: 'total', header: t('billing.headers.total', 'Total'), align: 'right', sortable: true, card: 'amount',
       render: (r) => <span className={r.cancelled ? 'billing-void-amount' : r.nota ? 'nm nc-amount' : 'nm'}>{Q(r.total)}</span> },
     { key: 'status', header: t('billing.headers.status', 'Estado'), sortable: true, card: 'badge',
@@ -436,7 +443,7 @@ function BillingModule({ pushToast }) {
               </div>
             )}
             <div className="row gap-6" role="group" aria-label={t('billing.headers.payment', 'Pago')}>
-              {[['all', t('billing.filters.anyPay', 'Pago: todos')], ['efectivo', t('billing.efectivo', 'Efectivo')], ['tarjeta', t('billing.tarjeta', 'Tarjeta')], ['transferencia', t('billing.transferencia', 'Transferencia')], ['crédito', t('billing.status.credit', 'Crédito')]].map(([id, lbl]) => (
+              {[['all', t('billing.filters.anyPay', 'Pago: todos')], ['efectivo', t('billing.efectivo', 'Efectivo')], ['tarjeta', t('billing.tarjeta', 'Tarjeta')], ['transferencia', t('billing.transferencia', 'Transferencia')], ['credito', t('billing.status.credit', 'Crédito')]].map(([id, lbl]) => (
                 <button key={id} type="button" className={`chip ${filtros.pago === id ? 'active' : ''}`} onClick={() => set('pago', id)}>{lbl}</button>
               ))}
             </div>

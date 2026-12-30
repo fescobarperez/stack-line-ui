@@ -50,7 +50,7 @@ export function practicaCash({ session, t, logra }) {
     }
     if (method === 'PUT' && ruta === `/api/cash-registers/${TURNO}/close` && abierto()) {
       const uno = abierto();
-      const cerrado = { ...uno, status: 'closed', closedAt: new Date().toISOString(), closingAmount: body.closingAmount, difference: centavos(body.closingAmount - esperado(uno)) };
+      const cerrado = { ...uno, status: 'closed', closedAt: new Date().toISOString(), closingAmount: body.closingAmount, cashCount: body.cashCount ?? null, difference: centavos(body.closingAmount - esperado(uno)) };
       turnos = turnos.map((x) => (x === uno ? cerrado : x));
       logra('cerrado');
       return cerrado;

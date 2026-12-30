@@ -6,16 +6,24 @@ import SlideIndicator from '../components/SlideIndicator.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Icon from '../components/Icon.jsx';
 import DataTable from '../components/DataTable.jsx';
+import DatePicker from '../components/DatePicker.jsx';
 import Button from '../components/Button.jsx';
+import CashCount from '../components/CashCount.jsx';
 import StatCard from '../components/StatCard.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import Switch from '../components/Switch.jsx';
 import { useCashRegisters, useCashPoints, usePendingRegisters } from '../hooks/useOperations.js';
 import { useBranches } from '../hooks/useMasters.js';
 import { openCashRegister, closeCashRegister, getCashRegisterDetail } from '../api/pos.js';
+import { listSettings } from '../api/wave2.js';
 import { sessionUser } from '../api/auth.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
+import { esAnulada } from '../lib/billing.js';
+import { conteoGuardado, conteoParaGuardar, denominacionesDe, sumaDelConteo } from '../lib/conteo.js';
+import { filtrarCortes } from '../lib/cortes.js';
+import { estadoDe } from '../lib/estados.js';
 import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
 
@@ -54,6 +62,8 @@ function mapRegister(r, user) {
     salesCredit: Number(r.salesCredit || 0),
     refunds: Number(r.refunds || 0),
     diff: r.difference != null ? Number(r.difference) : null,
+    // Los billetes y monedas con que se cerró, si se contó así.
+    cashCount: r.cashCount?.length ? r.cashCount : null,
   };
 }
 
@@ -136,35 +146,90 @@ export function OpenModal({ cashPoints, onSave, onClose }) {
 // que pintaba «Sobrante» en un cierre cuadrado.
 const centavos = (n) => Math.round(n * 100) / 100 || 0;
 
-export function CloseModal({ register, onSave, onClose }) {
+/** Lo que debería haber en la gaveta. */
+const esperadoDe = (r) => centavos(r.openingAmount + r.salesCash - r.refunds);
+
+/** Lo que se vendió en el turno, por medio de pago, y el efectivo que debería haber. */
+function ResumenTurno({ register }) {
   const { t } = useTranslation();
-  const expectedCash = centavos(register.openingAmount + register.salesCash - register.refunds);
+  // Con su signo: una nota de crédito a tarjeta deja negativas las ventas con tarjeta.
+  const filas = [
+    [t('cash.opening', 'Fondo de apertura'), register.openingAmount],
+    [t('cash.salesCash', 'Efectivo en ventas'), register.salesCash],
+    [t('cash.salesCard', 'Tarjeta'), register.salesCard, 'accent'],
+    // Lo que entró por otro medio (transferencia, cheque, depósito) está en el total y en ninguno de los dos.
+    [t('cash.otherMethods', 'Transferencia y otros'), centavos(register.salesTotal - register.salesCash - register.salesCard), 'accent'],
+    [t('cash.refunds', 'Devoluciones en efectivo'), -register.refunds, 'danger'],
+  ];
+  return (
+    <div className="cierre-resumen">
+      <div className="cierre-titulo">{t('cash.shiftSummary', 'RESUMEN DEL TURNO')}</div>
+      {filas.map(([rotulo, monto, tono]) => (
+        <div key={rotulo} className="cierre-linea">
+          <span>{rotulo}</span>
+          <span className={`mono${tono ? ` ${tono}` : ''}`}>{fmt(monto || 0)}</span>
+        </div>
+      ))}
+      <div className="cierre-linea total">
+        <span>{t('cash.totalSales', 'Total ventas')}</span>
+        <span className="mono">{fmt(register.salesTotal)}</span>
+      </div>
+      <div className="cierre-linea menor">
+        <span>{t('cash.expectedCash', 'Efectivo esperado en caja')}</span>
+        <span className="mono">{fmt(esperadoDe(register))}</span>
+      </div>
+      {Boolean(register.salesCredit) && (
+        <div className="turno-credito">
+          <span>{t('cash.soldOnCredit', 'Vendido al crédito')}</span>
+          <span className="mono">{fmt(register.salesCredit)}</span>
+          <small>{t('cash.soldOnCreditHint', 'Aparte: no es dinero en la gaveta ni está en el total.')}</small>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Lo contado menos lo esperado: verde si sobró, rojo si faltó. */
+function Diferencia({ valor }) {
+  const { t } = useTranslation();
+  return (
+    <div className={`cierre-diferencia${valor > 0 ? ' sobra' : valor < 0 ? ' falta' : ''}`}>
+      <span>{t('cash.difference', 'Diferencia')}</span>
+      <span className="mono">{valor >= 0 ? '+' : ''}{fmt(valor)}</span>
+    </div>
+  );
+}
+
+export function CloseModal({ register, denominaciones = denominacionesDe(), onSave, onClose }) {
+  const { t } = useTranslation();
+  const expectedCash = esperadoDe(register);
   // Si salió más de lo que había, lo esperado es negativo; en la gaveta no puede haber menos de cero.
   const [counted, setCounted] = useState(Math.max(0, expectedCash).toFixed(2));
-  const countedNum = parseFloat(counted) || 0;
+  // Contar por billete y moneda: el efectivo contado sale de ahí en vez de escribirse.
+  const [porDenominacion, setPorDenominacion] = useState(false);
+  const [cantidades, setCantidades] = useState({});
+  const sinContar = porDenominacion && !Object.values(cantidades).some((c) => c !== '');
+  const countedNum = porDenominacion ? sumaDelConteo(denominaciones, cantidades) : parseFloat(counted) || 0;
   const diff = centavos(countedNum - expectedCash);
+
+  const cambiarModo = (activo) => {
+    // Al apagarlo queda lo que se contó, para corregirlo a mano sin empezar de nuevo.
+    if (!activo && !sinContar) setCounted(countedNum.toFixed(2));
+    setPorDenominacion(activo);
+  };
 
   const handleSubmit = (e) => {
     e?.preventDefault();
-    onSave({ closingAmount: countedNum, diff });
+    // Sin contar nada cerraría en cero, y todo el efectivo se iría a Contabilidad como faltante.
+    if (sinContar) return;
+    onSave({ closingAmount: countedNum, diff, cashCount: porDenominacion ? conteoParaGuardar(denominaciones, cantidades) : undefined });
   };
 
   useTourScreen({ cerrarCaja: handleSubmit });
 
-  // Con su signo: una nota de crédito a tarjeta deja negativas las ventas con tarjeta.
-  const METHOD_ROWS = [
-    { label: t('cash.opening', 'Fondo de apertura'),           val: register.openingAmount, color: '' },
-    { label: t('cash.salesCash', 'Efectivo en ventas'),        val: register.salesCash, color: '' },
-    { label: t('cash.salesCard', 'Tarjeta'),                   val: register.salesCard, color: 'var(--accent)' },
-    // Lo que entró por otro medio (transferencia, cheque, depósito) está en el total y en ninguno de los dos.
-    { label: t('cash.otherMethods', 'Transferencia y otros'),
-      val: centavos(register.salesTotal - register.salesCash - register.salesCard), color: 'var(--accent)' },
-    { label: t('cash.refunds', 'Devoluciones en efectivo'),                val: -register.refunds,  color: 'var(--danger)' },
-  ];
-
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
+      <div className={`modal cierre${porDenominacion ? ' cierre--conteo' : ''}`} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <div>
             <h3>{t('cash.close', 'Cerrar caja')}</h3>
@@ -173,62 +238,94 @@ export function CloseModal({ register, onSave, onClose }) {
           <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
         </div>
         <form onSubmit={handleSubmit}>
-          <div className="modal-body" data-tour="cash-count">
-            {/* Resumen del turno */}
-            <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, padding: 16, marginBottom: 16 }}>
-              <div style={{ fontWeight: 500, fontSize: 12, marginBottom: 10, color: 'var(--muted)' }}>{t('cash.shiftSummary', 'RESUMEN DEL TURNO')}</div>
-              {METHOD_ROWS.map(row => (
-                <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 14, color: 'var(--text)' }}>{row.label}</span>
-                  <span className="mono" style={{ fontWeight: 500, color: row.color || 'var(--text)' }}>{fmt(row.val || 0)}</span>
-                </div>
-              ))}
-              <div style={{ borderTop: '1px solid var(--border)', marginTop: 10, paddingTop: 10, display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ fontWeight: 500 }}>{t('cash.totalSales', 'Total ventas')}</span>
-                <span className="mono" style={{ fontWeight: 500, fontSize: 16 }}>{fmt(register.salesTotal)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-                <span className="muted" style={{ fontSize: 12 }}>{t('cash.expectedCash', 'Efectivo esperado en caja')}</span>
-                <span className="mono" style={{ fontSize: 12 }}>{fmt(expectedCash)}</span>
-              </div>
-              {Boolean(register.salesCredit) && (
-                <div className="turno-credito">
-                  <span>{t('cash.soldOnCredit', 'Vendido al crédito')}</span>
-                  <span className="mono">{fmt(register.salesCredit)}</span>
-                  <small>{t('cash.soldOnCreditHint', 'Aparte: no es dinero en la gaveta ni está en el total.')}</small>
-                </div>
-              )}
-            </div>
+          <div className="modal-body cierre-body" data-tour="cash-count">
+            <ResumenTurno register={register} />
 
-            {/* Efectivo contado */}
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label className="field-label">{t('cash.countedCash', 'Efectivo contado (Q)')} *</label>
-              <input className="field-input mono" type="number" min="0" step="0.01"
-                value={counted} onChange={e => setCounted(e.target.value)} required autoFocus
-                style={{ fontSize: 22, padding: '10px 12px' }} />
-            </div>
+            {/* Enter en el interruptor enviaría el formulario: cerraría la caja sin haber contado. */}
+            <Switch className="cierre-modo" checked={porDenominacion} onChange={cambiarModo}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}>
+              {t('cash.countSwitch', 'Contar billetes y monedas')}
+            </Switch>
 
-            {/* Diferencia */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', borderRadius: 8, background: diff === 0 ? 'var(--bg)' : diff > 0 ? 'rgba(var(--success-rgb,34,197,94),.08)' : 'rgba(var(--danger-rgb,239,68,68),.08)', border: '1px solid var(--border)' }}>
-              <span style={{ fontWeight: 500, fontSize: 14 }}>{t('cash.difference', 'Diferencia')}</span>
-              <span className="mono" style={{ fontWeight: 400, fontSize: 22, color: diff > 0 ? 'var(--success)' : diff < 0 ? 'var(--danger)' : 'var(--muted)' }}>
-                {diff >= 0 ? '+' : ''}{fmt(diff)}
-              </span>
-            </div>
-            {diff !== 0 && (
-              <div className="muted" style={{ fontSize: 11, marginTop: 6, textAlign: 'right' }}>
-                {diff > 0
-                  ? t('cash.surplus', 'Sobrante: revisa si faltó registrar una venta. Al cerrar entra a Caja en Contabilidad.')
-                  : t('cash.shortage', 'Faltante: al cerrar sale de Caja en Contabilidad.')}
+            {porDenominacion && (
+              <div className="cierre-conteo">
+                <CashCount denominaciones={denominaciones} cantidades={cantidades} onChange={setCantidades} />
               </div>
             )}
+
+            <div className="cierre-total">
+              {/* Efectivo contado */}
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label className="field-label" htmlFor="efectivo-contado">{t('cash.countedCash', 'Efectivo contado (Q)')} *</label>
+                <input id="efectivo-contado" className="field-input mono" type="number" min="0" step="0.01"
+                  value={porDenominacion ? countedNum.toFixed(2) : counted} readOnly={porDenominacion}
+                  onChange={e => setCounted(e.target.value)} required autoFocus
+                  style={{ fontSize: 22, padding: '10px 12px' }} />
+              </div>
+
+              {/* Diferencia */}
+              {sinContar ? (
+                <div className="cierre-aviso">{t('cash.countHint', 'Escribe cuántos hay de cada uno; aquí se suma solo.')}</div>
+              ) : (<>
+                <Diferencia valor={diff} />
+                {diff !== 0 && (
+                  <div className="cierre-nota">
+                    {diff > 0
+                      ? t('cash.surplus', 'Sobrante: revisa si faltó registrar una venta. Al cerrar entra a Caja en Contabilidad.')
+                      : t('cash.shortage', 'Faltante: al cerrar sale de Caja en Contabilidad.')}
+                  </div>
+                )}
+              </>)}
+            </div>
           </div>
           <div className="modal-foot">
             <Button type="button" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-            <Button icon="check" variant="accent" type="submit" data-tour="cash-confirm">{t('cash.close', 'Cerrar caja')}
+            <Button icon="check" variant="accent" type="submit" disabled={sinContar} data-tour="cash-confirm">{t('cash.close', 'Cerrar caja')}
             </Button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+/** Un corte ya hecho: lo vendido, lo contado, si sobró o faltó y, si se contó así, con qué billetes y monedas. */
+export function CorteModal({ register, onClose }) {
+  const { t } = useTranslation();
+  const conteo = register.cashCount && conteoGuardado(register.cashCount);
+  const titulo = t('cash.cutTitle', 'Corte de caja');
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className={`modal cierre corte${conteo ? ' cierre--conteo' : ''}`} role="dialog" aria-label={titulo} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div>
+            <h3>{titulo}</h3>
+            <div className="muted body-small">{register.branch} · {register.cashPoint} · {register.cashier}</div>
+            <div className="muted body-small">{t('cash.cutFromTo', 'Del {{desde}} al {{hasta}}', { desde: register.openedAt || '—', hasta: register.closedAt || '—' })}</div>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close', 'Cerrar')}><Icon name="x" /></button>
+        </div>
+        <div className="modal-body cierre-body">
+          <ResumenTurno register={register} />
+          {conteo && <div className="cierre-conteo"><CashCount denominaciones={conteo.denominaciones} cantidades={conteo.cantidades} /></div>}
+          <div className="cierre-total">
+            <div className="cierre-contado">
+              <span>{t('cash.countedCashShort', 'Efectivo contado')}</span>
+              <span className="mono">{register.closingAmount != null ? fmt(register.closingAmount) : '—'}</span>
+            </div>
+            {register.diff != null && (<>
+              <Diferencia valor={register.diff} />
+              <div className="cierre-nota">
+                {register.diff > 0 ? t('cash.wasOver', 'Sobró efectivo: se contó más de lo esperado.')
+                  : register.diff < 0 ? t('cash.wasShort', 'Faltó efectivo: se contó menos de lo esperado.')
+                    : t('cash.wasExact', 'Cuadró: no sobró ni faltó.')}
+              </div>
+            </>)}
+          </div>
+        </div>
+        <div className="modal-foot">
+          <Button type="button" onClick={onClose}>{t('common.close', 'Cerrar')}</Button>
+        </div>
       </div>
     </div>
   );
@@ -241,7 +338,7 @@ export function CloseModal({ register, onSave, onClose }) {
  * qué medio entró, cuánto debería haber en la gaveta si cerrara ahora y qué
  * ventas lo componen.
  */
-function TurnoDrawer({ register, onClose, onCerrar }) {
+export function TurnoDrawer({ register, onClose, onCerrar }) {
   const { t } = useTranslation();
   const [datos, setDatos] = useState(null);
   const [cargando, setCargando] = useState(true);
@@ -257,6 +354,9 @@ function TurnoDrawer({ register, onClose, onCerrar }) {
   }, [register.id]);
 
   const r = datos?.register;
+  const ventas = datos?.lastSales || [];
+  // Los tickets que se ven: ni las anuladas ni las notas de crédito (en negativo) cuentan en `ticketCount`.
+  const tickets = ventas.filter((v) => !esAnulada(v.status) && Number(v.total) >= 0).length;
   const cifra = (etiqueta, valor, tono) => (
     <div className="turno-cifra">
       <span>{etiqueta}</span>
@@ -335,24 +435,31 @@ function TurnoDrawer({ register, onClose, onCerrar }) {
                 <th className="r">{t('projects.amount', 'Monto')}</th>
               </tr></thead>
               <tbody>
-                {(datos.lastSales || []).length === 0 && (
+                {ventas.length === 0 && (
                   <tr><td colSpan={4}><div className="empty" style={{ padding: 16 }}>
                     {t('cash.noSales', 'Sin ventas en este turno')}
                   </div></td></tr>
                 )}
-                {(datos.lastSales || []).map((v) => (
+                {ventas.map((v) => (
                   <tr key={v.id}>
-                    <td className="stack-title"><span className="sku">{v.docNumber}</span></td>
+                    <td className="stack-title">
+                      <div className="row gap-6 billing-drawer-flags">
+                        <span className="sku">{v.docNumber}</span>
+                        {esAnulada(v.status) && <StatusBadge tone="danger">{estadoDe('venta', 'cancelled', t).label}</StatusBadge>}
+                      </div>
+                    </td>
                     <td className="muted" data-label={t('common.date', 'Fecha')}>{fmtDateTime(v.createdAt)}</td>
                     <td data-label={t('projects.method', 'Método')}><span className="badge-m3">{etiquetaMetodoPago(v.paymentMethod, t)}</span></td>
-                    <td className="r num" data-label={t('projects.amount', 'Monto')}>{fmt(v.total)}</td>
+                    <td className="r num" data-label={t('projects.amount', 'Monto')}>
+                      <span className={esAnulada(v.status) ? 'billing-void-amount' : undefined}>{fmt(v.total)}</span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {datos.ticketCount > (datos.lastSales || []).length && (
+            {datos.ticketCount > tickets && (
               <div className="muted body-small" style={{ marginTop: 8 }}>
-                {t('cash.showingLast', 'Mostrando las últimas')} {(datos.lastSales || []).length} {t('common.of', 'de')} {datos.ticketCount}.
+                {t('cash.showingLast', 'Mostrando las últimas')} {tickets} {t('common.of', 'de')} {datos.ticketCount}.
               </div>
             )}
           </>)}
@@ -444,6 +551,8 @@ function CajaCard({ register, onClose, onOpenDetail }) {
 }
 
 // ── Módulo principal ─────────────────────────────────────────────────────────
+const SIN_FILTROS = { texto: '', apertura: '', cierre: '' };
+
 export default function CashRegister({ pushToast }) {
   const { t } = useTranslation();
   const { items: registersRaw, reload } = useCashRegisters();
@@ -456,29 +565,29 @@ export default function CashRegister({ pushToast }) {
   const [showOpen, setShowOpen]   = useState(false);
   const [closing, setClosing]     = useState(null);
   const [detalle, setDetalle]     = useState(null);
-  const [histSearch, setSearch]   = useState('');
+  const [corte, setCorte]         = useState(null);
+  const [filtros, setFiltros]     = useState(SIN_FILTROS);
+  const filtrar = (campo, valor) => setFiltros((f) => ({ ...f, [campo]: valor }));
+  const filtrando = Object.values(filtros).some(Boolean);
+  // Qué billetes y monedas cuenta esta empresa (Configuración → Punto de venta).
+  const [denominaciones, setDenominaciones] = useState(() => denominacionesDe());
+  useEffect(() => { listSettings().then((filas) => setDenominaciones(denominacionesDe(filas))).catch(() => {}); }, []);
 
   const openRegisters  = useMemo(() => registers.filter(r => r.status === 'open'), [registers]);
-  const closedRegisters = useMemo(() => {
-    let c = registers.filter(r => r.status === 'closed');
-    if (histSearch) {
-      const q = histSearch.toLowerCase();
-      c = c.filter(r => r.branch.toLowerCase().includes(q) || r.cashier.toLowerCase().includes(q)
-        || (r.cashPoint || '').toLowerCase().includes(q));
-    }
-    return c.sort((a, b) => b.id - a.id);
-  }, [registers, histSearch]);
+  const closedRegisters = useMemo(() => registers.filter((r) => r.status === 'closed').sort((a, b) => b.id - a.id), [registers]);
+  // Lo que se ve en el historial. Las tarjetas de arriba siguen contando todos los cortes.
+  const cortes = useMemo(() => filtrarCortes(closedRegisters, filtros), [closedRegisters, filtros]);
 
   // Para el recorrido guiado (tours/cash.js); abrir y cerrar publican lo suyo desde su diálogo.
   useTourScreen({
-    busy: showOpen || closing != null || detalle != null,
+    busy: showOpen || closing != null || detalle != null || corte != null,
     abriendo: showOpen,
     cerrando: closing != null,
     pedirAbrir: () => setShowOpen(true),
     cancelarAbrir: () => setShowOpen(false),
     pedirCerrar: () => setClosing(openRegisters[0] ?? null),
     cancelarCerrar: () => setClosing(null),
-    verHistorial: () => { setSearch(''); setTab('historial'); },
+    verHistorial: () => { setFiltros(SIN_FILTROS); setTab('historial'); },
   });
 
   const handleOpen = async ({ cashPointId, openingAmount }) => {
@@ -495,9 +604,9 @@ export default function CashRegister({ pushToast }) {
     }
   };
 
-  const handleClose = async ({ closingAmount }) => {
+  const handleClose = async ({ closingAmount, cashCount }) => {
     try {
-      await closeCashRegister(closing.id, { closingAmount });
+      await closeCashRegister(closing.id, { closingAmount, cashCount });
       await reload();
       setClosing(null);
       pushToast?.(t('cash.closedSuccess', 'Caja cerrada correctamente'), 'success');
@@ -608,20 +717,34 @@ export default function CashRegister({ pushToast }) {
 
       {tab === 'historial' && (
         <>
-          <div className="toolbar">
-            <div className="search-wrap filterbar-grow">
-              <Icon name="search" className="icon" size={13} />
-              <input className="search-input" placeholder={t('cash.searchPlaceholder', 'Buscar por sucursal o cajero…')}
-                value={histSearch} onChange={e => setSearch(e.target.value)} />
+          <div className="filterbar">
+            <div className="filterbar-search">
+              <Icon name="search" size={12} />
+              <input className="input" placeholder={t('cash.searchPlaceholder', 'Sucursal, caja, cajero o fecha…')}
+                aria-label={t('cash.searchCuts', 'Buscar cortes')}
+                value={filtros.texto} onChange={(e) => filtrar('texto', e.target.value)} />
             </div>
-            <span className="muted" style={{ fontSize: 12 }}>{t('cash.cutCount', '{{count}} cortes', { count: closedRegisters.length })}</span>
+            {[['apertura', t('cash.openingShort', 'Apertura')], ['cierre', t('cash.closing', 'Cierre')]].map(([campo, rotulo]) => (
+              <div key={campo} className="filterbar-date">
+                <span>{rotulo}</span>
+                <DatePicker value={filtros[campo]} onChange={(v) => filtrar(campo, v || '')} max={hoyISO()} aria-label={rotulo} />
+              </div>
+            ))}
+            {filtrando && <Button icon="x" size="sm" onClick={() => setFiltros(SIN_FILTROS)}>{t('users.clearFilters', 'Limpiar')}</Button>}
+            <div className="grow" />
+            <span className="muted body-small">{t('cash.cutCount', '{{count}} cortes', { count: cortes.length })}</span>
           </div>
           <DataTable
             data-tour="cash-history"
+            cards="tablet"
             rowKey={(r) => r.id}
-            rows={closedRegisters}
-            empty={t('cash.noCuts', 'Sin cortes registrados')}
+            rows={cortes}
+            pageSize={12}
+            resetKey={filtros}
+            empty={filtrando ? t('common.noMatches', 'Sin coincidencias') : t('cash.noCuts', 'Sin cortes registrados')}
             emptyIcon="cash"
+            onRowClick={setCorte}
+            onView={setCorte}
             columns={[
               { key: 'branch', header: t('common.branch', 'Sucursal'), card: 'title', sortable: true,
                 render: (r) => <span style={{ fontWeight: 500 }}>{r.branch}</span> },
@@ -653,8 +776,10 @@ export default function CashRegister({ pushToast }) {
         <TurnoDrawer register={detalle} onClose={() => setDetalle(null)} onCerrar={setClosing} />
       )}
 
+      {corte && <CorteModal register={corte} onClose={() => setCorte(null)} />}
+
       {closing && (
-        <CloseModal register={closing} onSave={handleClose} onClose={() => setClosing(null)} />
+        <CloseModal register={closing} denominaciones={denominaciones} onSave={handleClose} onClose={() => setClosing(null)} />
       )}
     </div>
   );
