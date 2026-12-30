@@ -54,6 +54,11 @@ describe('Recorridos de CRM', () => {
       escribir('cli-terms', '15');
       await yaCumplio();
       siguiente();
+      await paso('¿Le vendes más barato?');
+      fireEvent.focus(screen.getByRole('combobox', { name: 'Lista de precios' }));
+      fireEvent.mouseDown(await screen.findByRole('option', { name: 'Mayorista' }));
+      await yaCumplio();
+      siguiente();
       await paso('Guárdalo');
       fireEvent.submit(marca('cli-save').closest('form'));
       await paso('Ábrelo');
@@ -61,6 +66,7 @@ describe('Recorridos de CRM', () => {
       await paso('Todo lo de ese cliente');
       expect(marca('cli-card')).toHaveTextContent('Q 1,500.00');
       expect(marca('cli-card')).toHaveTextContent('Plazo: 15 días');
+      expect(marca('cli-card')).toHaveTextContent('Lista de precios' + 'Mayorista');
       siguiente();
       await paso('Quién te debe');
       expect(marca('cli-owing')).toHaveTextContent('Ferretería La Llave');

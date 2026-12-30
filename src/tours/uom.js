@@ -6,7 +6,7 @@ const creando = { cuando: (p) => p.creando, paso: 'nueva' };
 
 export default {
   id: 'uom',
-  version: 1,
+  version: 2,
   practica: practicaUom,
   ocupado: ['tour.uom.busy', 'Termina o cierra lo que tienes abierto antes de ver el recorrido.'],
   bienvenida: {
@@ -23,7 +23,7 @@ export default {
     {
       id: 'lista', donde: 'uom-list', aire: 0, al: (p) => p.verCatalogo(),
       titulo: ['tour.uom.listTitle', 'Tus unidades'],
-      texto: ['tour.uom.listText', 'Cada una con su código, su símbolo y qué mide. La que ya no uses la desactivas, sin borrarla.'],
+      texto: ['tour.uom.listText', 'Cada una con su código, su símbolo y qué mide. Toca una para decir de cuánto en cuánto se vende; la que ya no uses la desactivas, sin borrarla.'],
     },
     {
       id: 'nueva', donde: 'uom-new', al: (p) => p.verCatalogo(),
@@ -35,9 +35,9 @@ export default {
     {
       id: 'datos', donde: 'uom-form', espera: true, sin: creando, volver: (p) => p.cancelarUnidad(),
       titulo: ['tour.uom.dataTitle', 'Ponle nombre'],
-      texto: ['tour.uom.dataText', 'El código no se puede repetir. El símbolo es como se escribe corto.'],
+      texto: ['tour.uom.dataText', 'El código no se puede repetir y el símbolo es como se escribe corto. En «Se vende de a» pon 0.25 si también vendes un cuarto.'],
       falta: ['tour.uom.dataAsk', 'Escribe el código, el nombre y el símbolo'],
-      hecho: (p) => p.conUnidad, ayuda: (p) => p.llenar({ code: 'QQ', name: i18n.t('tour.uom.sampleName', 'Quintal'), symbol: 'qq', type: 'weight' }),
+      hecho: (p) => p.conUnidad, ayuda: (p) => p.llenar({ code: 'QQ', name: i18n.t('tour.uom.sampleName', 'Quintal'), symbol: 'qq', type: 'weight', sellStep: '0.25' }),
     },
     {
       id: 'guardar', donde: 'uom-save', sin: creando,

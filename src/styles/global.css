@@ -1903,6 +1903,9 @@ label.switch.sm { --sw-w: 36px; --sw-h: 22px; gap: 8px; }
 .ticket .ticket-head { font-weight: 700; }
 .ticket .sep.ticket-sep-solid { border-top-style: solid; border-top-width: 0.5px; }
 .ticket .ticket-total { font-weight: 700; font-size: 13px; }
+.ticket .ticket-due { font-weight: 700; margin-top: 4px; }
+/* Arriba de la línea va el espacio para firmar. */
+.ticket .ticket-sign { border-top: 1px solid #111; margin: 48px 8px 8px; padding-top: 4px; font-size: 10px; text-align: center; }
 .ticket .ticket-pay { font-size: 9.5px; color: #555; padding-left: 8px; }
 .ticket .ticket-fel, .ticket .ticket-thanks { font-size: 9px; line-height: 1.5; }
 /* Mientras carga o si falla: el mismo papel, con el mensaje al centro. */
@@ -5431,6 +5434,9 @@ tr.account-suspended .account-badges > :first-child { opacity: .55; }
   border-radius: 10px;
   background: var(--accent-soft, rgba(0, 0, 0, .03));
 }
+/* Lo vendido al crédito, aparte del dinero del turno. */
+.turno-credito { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); font: 400 14px/20px var(--font-sans); }
+.turno-credito small { grid-column: 1 / -1; font: 400 12px/16px var(--font-sans); color: var(--muted); }
 .turno-esperado span { display: block; font-weight: 500; }
 .turno-esperado small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
 .turno-esperado strong { font-size: 22px; font-weight: 400; white-space: nowrap; }
@@ -6667,6 +6673,14 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
 /* Presupuestos · Detalle: departamentos y vista. */
 .ppto-filtros { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
 .pos-pay-ref { margin-top: 12px; }
+.pos-short-alert { margin-bottom: 16px; }
+.pos-short-alert .msi, .pos-credit + .alert .msi { flex: none; }
+/* El crédito del cliente: límite, lo que debe, lo que le queda y cuándo vence. */
+.pos-credit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-md); }
+.pos-credit dt { font: 400 12px/16px var(--font-sans); color: var(--muted); }
+.pos-credit dd { margin: 0; font: 500 16px/24px var(--font-mono); font-variant-numeric: tabular-nums; }
+.pos-credit dd .muted { font: 400 12px/16px var(--font-sans); white-space: nowrap; }
+.pos-credit + .alert { margin-top: 12px; }
 .pos-split-add { margin-top: 12px; }
 .modal-pay .caja-pays, .modal-sm .caja-pays { margin-bottom: 12px; }
 @media (max-width: 599px) {
@@ -6760,7 +6774,8 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
    dos por renglón y a lo ancho, sin cortar el texto. */
 @media (max-width: 599px) {
   .drawer-foot { flex-wrap: wrap; gap: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-  .drawer-foot > .btn, .modal-foot > .btn { flex: 1 1 calc(50% - 8px); min-width: 0; }
+  .drawer-foot > .btn, .modal-foot > .btn { flex: 1 1 calc(50% - 8px); min-width: 0; padding: 0 12px; }
+  .drawer-foot > .btn > .msi, .modal-foot > .btn > .msi { flex-shrink: 0; }
   .drawer-foot > .btn > span, .modal-foot > .btn > span { overflow: hidden; text-overflow: ellipsis; }
   /* Al cobrar, el botón lleva el monto; al contar, «Aplicar ajustes al inventario»: cada uno usa lo que necesita y, si no caben, van en dos filas. */
   .modal-foot.pay-foot > .btn, .count-foot > .btn { flex: 1 1 auto; }
@@ -7103,6 +7118,7 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .pos-v2 .pos-prod .pr { font: 600 15px/20px var(--font-mono); }
+.pos-v2 .pos-prod .pr s { font-weight: 400; color: var(--muted); }
 
 /* Carrito */
 .pos-v2 .pos-cart-head { padding: 14px 16px; }
@@ -7131,7 +7147,7 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
 .pos-client-av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); color: var(--muted); flex: none; }
 .pos-client-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pos-client-txt .nm { font: 500 14px/20px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pos-client-txt .sub { font: 400 12px/16px var(--font-sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-client-txt .sub { font: 400 12px/16px var(--font-sans); color: var(--muted); overflow-wrap: anywhere; }
 
 .pos-v2 .pos-cart-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--muted); padding: 24px; text-align: center; font: 500 14px/20px var(--font-sans); }
 .pos-v2 .pos-cart-empty .hint { font: 400 12px/16px var(--font-sans); }
@@ -7144,14 +7160,38 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
 .pos-line-name { grid-area: name; font: 500 14px/20px var(--font-sans); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pos-line-meta { grid-area: meta; font: 400 12px/16px var(--font-mono); color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .pos-line-meta .promo-price { color: var(--success); font-weight: 600; }
+/* Lo que se pide pasa de lo que hay. */
+.pos-line-meta .pos-short { color: var(--warning); font-weight: 600; }
+.pos-line-meta .pos-next-tier { padding: 0; font: 500 12px/16px var(--font-sans); text-align: left; }
 .pos-line .pos-stepper { grid-area: qty; justify-self: end; }
 .pos-line-total { grid-area: total; font: 600 14px/20px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
 .pos-stepper { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: var(--shape-full); overflow: hidden; }
 .pos-stepper button { width: 32px; height: 32px; border: 0; background: transparent; cursor: pointer; color: var(--md-sys-color-on-surface); font: 500 18px/1 var(--font-sans); display: grid; place-items: center; }
 .pos-stepper button:hover { background: var(--surface-2); }
-.pos-stepper .n { min-width: 28px; text-align: center; font: 600 14px/20px var(--font-mono); }
+.pos-stepper input.n {
+  min-width: 28px; height: 32px; padding: 0 2px; border: 0; background: transparent; text-align: center;
+  font: 600 14px/20px var(--font-mono); color: var(--md-sys-color-on-surface); outline: none; box-shadow: none; box-sizing: content-box;
+}
+.pos-stepper input.n:hover { background: var(--surface-2); }
+.pos-stepper:focus-within { border-color: var(--md-sys-color-primary); }
 .pos-touch-cart .pos-stepper button { width: 44px; height: 44px; }
+.pos-touch-cart .pos-stepper input.n { height: 44px; min-width: 36px; }
 .pos-touch-cart .pos-line { padding: 12px 16px; }
+
+/* La unidad del renglón, si el producto se vende en varias: un texto que se puede cambiar. */
+.pos-unit {
+  appearance: none; -webkit-appearance: none; max-width: 100%; height: 28px; padding: 0 22px 0 8px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--shape-full); color: var(--md-sys-color-on-surface); text-overflow: ellipsis;
+  font: 500 12px/16px var(--font-sans); background: transparent url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 6px center;
+}
+.pos-unit:hover { background-color: var(--surface-2); }
+.pos-unit:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 1px; }
+.pos-unit option { color: var(--text); background: var(--surface); }
+.pos-touch-cart .pos-unit { height: 44px; padding-left: 12px; font-size: 14px; }
+.pos-touch-cart .pos-next-tier { min-height: 44px; }
+.draft-price-note { white-space: normal; text-align: right; }
+.draft-tax-hint { margin-bottom: 8px; }
+.pos-prod .pr .pos-prod-unit { font: 400 12px/16px var(--font-sans); color: var(--muted); }
 
 /* Totales: el total manda; IVA y descuento discretos */
 .pos-v2 .pos-totals { padding: 12px 16px; }
@@ -7186,9 +7226,21 @@ table.tbl.authz-table thead th.num { font: 500 14px/20px var(--font-sans); lette
 .pos-v2 .pos-search-field input {
   width: 100%; height: 40px; border: none; background: transparent; border-radius: var(--shape-full);
   padding: 0 16px 0 44px; font: 400 14px/20px var(--font-sans); letter-spacing: .25px;
-  color: var(--md-sys-color-on-surface); outline: none; box-shadow: none;
+  color: var(--md-sys-color-on-surface); outline: none; box-shadow: none; text-overflow: ellipsis;
 }
 .pos-client-list { max-height: 240px; overflow-y: auto; }
+/* «100 ×»: la cantidad ya no es parte de lo que se busca. */
+.pos-times {
+  flex: none; margin-left: 44px; height: 28px; padding: 0 12px; border: 0; border-radius: var(--shape-full); cursor: pointer;
+  background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); font: 600 14px/20px var(--font-mono); white-space: nowrap;
+}
+.pos-v2 .pos-search-field.con-veces input { padding-left: 8px; min-width: 0; }
+/* Última fila de la cuadrícula: pide la página siguiente. */
+.pos-more {
+  grid-column: 1 / -1; justify-self: center; height: 40px; padding: 0 24px; border: 1px solid var(--border); border-radius: var(--shape-full);
+  background: transparent; color: var(--accent); font: 500 14px/20px var(--font-sans); cursor: pointer;
+}
+.pos-more:disabled { color: var(--muted); cursor: default; }
 .pos-client-hint { padding: 8px 4px; font: 400 13px/20px var(--font-sans); }
 .pos-client-type { margin-top: 12px; }
 .pos-client-new-open { margin: 4px 0 8px; }
@@ -7856,6 +7908,28 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
   background: transparent; color: inherit; cursor: pointer;
 }
 .promo-product-remove:hover { background: color-mix(in oklab, currentColor 12%, transparent); }
+/* Valoración del inventario: que el costo promedio suba del costo base es malo. */
+.inv-valuation .stat-grid { margin-bottom: 16px; }
+.inv-valuation .sube { color: var(--danger); }
+.inv-valuation .baja { color: var(--success); }
+/* Buscador que agrega productos a una lista (compras, traslados). */
+.product-adder { position: relative; margin-bottom: 12px; }
+.product-adder .search-wrap { width: 100%; }
+.product-adder-list {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 50;
+  max-height: 240px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--shape-sm); box-shadow: var(--shadow-md);
+}
+.product-adder-list > button {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; width: 100%; min-height: 40px; padding: 8px 12px;
+  border: 0; border-bottom: 1px solid var(--border); background: transparent; color: inherit; text-align: left; cursor: pointer;
+  font: 400 12px/16px var(--font-sans);
+}
+.product-adder-list > button:last-child { border-bottom: 0; }
+.product-adder-list > button:hover, .product-adder-list > button:focus-visible { background: var(--accent-soft); }
+.product-adder-list .nm { font: 500 14px/20px var(--font-sans); }
+.product-adder-list .end { margin-left: auto; }
+.product-adder-empty { padding: 12px; font: 400 14px/20px var(--font-sans); }
 .rep-segment { margin: 0 16px 8px; max-width: calc(100% - 32px); }
 
 .cj-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -7989,6 +8063,17 @@ button.inv-drawer-photo:hover .photo-expand, button.inv-drawer-photo:focus-visib
 .billing-drawer-flags { flex-wrap: wrap; }
 .billing-kv { font: 400 13px/18px var(--font-sans); }
 .billing-nodte { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.billing-nodte > .cfg-note, .billing-nodte > .fel-fix { width: 100%; margin-bottom: 0; }
+.fel-reason { align-items: flex-start; }
+.fel-reason > span { min-width: 0; overflow-wrap: anywhere; }
+.fel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.card-body.fel-actions { padding-top: 0; }
+.card-body.fel-actions .btn { flex: 1 1 auto; }
+.fel-fix { display: flex; flex-direction: column; gap: 12px; }
+.fel-fix .field-input { width: 100%; }
+.receipt-actions > .receipt-fel { margin: 0; overflow-wrap: anywhere; }
+/* La cifra al pie de un indicador que lleva a sus filas. */
+.kpi-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .billing-doc { font-weight: 500; color: var(--accent); }
 .billing-held { margin-left: 6px; }
 /* Una venta anulada no suma: su monto se tacha. */
@@ -8147,3 +8232,95 @@ body:has(.tour) [data-tour] { scroll-margin-block: 24px; }
   .pay-history-actions { flex-direction: column; align-items: flex-start; gap: 0; min-width: 128px; }
   .pay-history :is(th, td):first-child { display: none; }
 }
+
+/* ═════ Ficha del producto: «Cómo se vende» ════════════════════════════════
+   Una tarjeta por unidad de venta; la de la existencia va primero y no se edita ahí. */
+.sale-units { grid-column: 1 / -1; display: grid; gap: 10px; padding: 12px 0; border-block: 1px solid var(--border); }
+.sale-units-title { margin: 0; font: 500 14px/20px var(--font-sans); }
+.sale-units .cfg-hint { margin: 2px 0 0; }
+.sale-unit {
+  display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 10px 12px; align-items: start;
+  padding: 12px; border: 1px solid var(--border); border-radius: var(--shape-sm);
+}
+.sale-unit-base { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; background: var(--surface-2); }
+.sale-unit-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 500 14px/20px var(--font-sans); }
+.sale-unit-codes { grid-column: 1 / 3; }
+.sale-unit-foot { grid-column: 3 / -1; align-self: center; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.sale-unit-pick { display: inline-flex; align-items: center; gap: 6px; font: 400 13px/20px var(--font-sans); cursor: pointer; }
+.sale-unit-pick input { margin: 0; flex: none; accent-color: var(--accent); }
+.sale-unit-note.cfg-note { grid-column: 1 / -1; margin: 0; }
+.volume-prices { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.volume-price { display: inline-flex; align-items: center; gap: 8px; }
+.volume-price label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font: 400 13px/20px var(--font-sans); color: var(--muted); }
+.sale-units .volume-price input { width: 88px; }
+.sale-units-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.sale-units-view { grid-column: 1 / -1; }
+.sale-units-view-label { font: 400 11px/16px var(--font-sans); }
+@media (max-width: 599px) {
+  .sale-unit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sale-unit-base { grid-template-columns: minmax(0, 1fr) auto; }
+  .sale-unit-base .sale-unit-pick { grid-column: 1 / -1; min-height: 44px; }
+  .sale-unit-codes, .sale-unit-foot { grid-column: 1 / -1; }
+  .sale-unit-foot { flex-direction: row; justify-content: space-between; align-items: center; min-height: 44px; }
+}
+
+/* ═════ Inventario: cargar catálogo ═══════════════════════════════════════ */
+.cat-load-error { margin-bottom: 16px; background: var(--md-sys-color-error-container); border-color: transparent; color: var(--md-sys-color-on-error-container); }
+[data-theme="dark"] .cat-load-error { color: var(--md-sys-color-on-error-container); }
+.cat-load-error > span { overflow-wrap: anywhere; }
+.cat-load-steps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+.cat-load-step { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; }
+.cat-load-step h3 { margin: 0; font: 500 16px/24px var(--font-sans); }
+.cat-load-step p { margin: 0; }
+.cat-load-step > .field { width: 100%; }
+.cat-load-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; min-height: 148px; padding: 20px; text-align: center; cursor: pointer;
+  border: 2px dashed var(--md-sys-color-outline-variant); border-radius: var(--shape-md);
+  background: var(--surface); color: var(--md-sys-color-on-surface); font: 400 14px/20px var(--font-sans);
+}
+.cat-load-drop strong { font-weight: 500; }
+.cat-load-drop:hover:not(:disabled), .cat-load-drop.is-over { border-color: var(--md-sys-color-primary); background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent); }
+.cat-load-drop:disabled { cursor: progress; }
+.cat-load-history, .cat-load-rows { margin-top: 16px; }
+.cat-load-rows > .slide-seg { margin: 16px 16px 12px; }
+.cat-load-summary { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.cat-load-summary .stat-grid { margin-bottom: 0; }
+.cat-load-file { display: flex; align-items: flex-start; gap: 12px; }
+.cat-load-file > div { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.cat-load-file strong { font: 500 18px/24px var(--font-sans); }
+.cat-load-progress { display: flex; flex-direction: column; gap: 8px; font-variant-numeric: tabular-nums; }
+.cat-load-progress .prog { height: 8px; }
+.cat-load-branch { max-width: 360px; }
+.cat-load-notes { margin: 0; padding: 12px 16px 12px 32px; border-radius: var(--shape-sm); background: var(--surface-2); font: 400 14px/20px var(--font-sans); overflow-wrap: anywhere; }
+.cat-load-notes li + li { margin-top: 6px; }
+.cat-load-nothing { margin: 0; font: 500 14px/20px var(--font-sans); }
+.cat-load-actions, .cat-load-main { display: flex; flex-wrap: wrap; gap: 8px; }
+.cat-load-main { margin-left: auto; }
+.cat-load-detail { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1024px) { .cat-load-steps { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 599px) {
+  .cat-load-step, .cat-load-summary { padding: 16px; }
+  .cat-load-main { display: contents; }
+  .cat-load-actions .btn { flex: 1 1 100%; min-height: 48px; }
+}
+
+/* ═════ Listas de precios ═══════════════════════════════════════════════════ */
+.price-list-form { display: grid; gap: 16px; }
+.price-list-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.price-list-body { display: flex; flex-direction: column; gap: 12px; }
+.price-list-body > .cfg-note { margin: 0; }
+.price-own h4 { margin: 0; font: 500 14px/20px var(--font-sans); }
+.price-own > .cfg-hint { display: block; margin: 2px 0 8px; }
+.price-own-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.price-own-product { flex: 1 1 100%; min-width: 0; }
+.price-own-fixed { font: 500 14px/20px var(--font-sans); overflow-wrap: anywhere; }
+.price-own-form > .autocomplete { flex: 1 1 120px; }
+.price-own-price { display: inline-flex; align-items: center; gap: 6px; margin: 0; font: 400 13px/20px var(--font-sans); color: var(--muted); }
+.price-own-price input { width: 112px; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); }
+.price-own-price input:focus { outline: none; border-color: var(--accent); }
+.price-own-price input[aria-invalid="true"] { border-color: var(--danger); }
+.price-own-unit { font-weight: 400; }
+/* En el panel la tabla es angosta: el nombre baja de renglón y el paginador va sin el tamaño de página. */
+.price-list-body .datatable td .nm { white-space: normal; overflow-wrap: anywhere; }
+.price-list-body .tbl-pagination .rows { display: none; }

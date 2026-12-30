@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SaleReceiptDialog, { SaleTicketPaper } from './SaleTicket.jsx';
 import * as api from '../api/pos.js';
 
@@ -32,6 +32,7 @@ describe('SaleTicketPaper', () => {
     expect(screen.getByText('Documento sin certificación FEL')).toBeInTheDocument();
     expect(screen.queryByText(/Stackline · TIENDA/)).toBeNull();
     expect(screen.queryByText(/Carlos M\./)).toBeNull();
+    expect(screen.queryByText(/ventas@maderaviva\.gt/)).toBeNull();      // el correo no va impreso
   });
 
   it('al crédito dice CRÉDITO y con DTE muestra su autorización', () => {
@@ -39,6 +40,18 @@ describe('SaleTicketPaper', () => {
       fel: { dteType: 'FACT', series: 'A', number: '00123', authorization: 'ABC123', resolution: null } }} />);
     expect(screen.getByText(/CRÉDITO/)).toBeInTheDocument();
     expect(screen.getByText(/ABC123/)).toBeInTheDocument();
+  });
+
+  it('lo fiado dice cuándo vence y lleva dónde firmar, salvo que esté anulado', () => {
+    const fiado = { ...TICKET, credit: true, paymentMethod: 'credito', onCredit: { dueDate: '2027-01-28', signature: true } };
+    const { rerender } = render(<SaleTicketPaper ticket={fiado} />);
+    expect(screen.getByText('Al crédito, vence el 28/01/2027')).toBeInTheDocument();
+    expect(screen.getByText('Recibí conforme: Juan Pérez')).toHaveClass('ticket-sign');
+    rerender(<SaleTicketPaper ticket={{ ...fiado, status: 'cancelled' }} />);
+    expect(screen.queryByText(/Recibí conforme/)).toBeNull();
+    rerender(<SaleTicketPaper ticket={{ ...fiado, onCredit: { dueDate: '2027-01-28', signature: false } }} />);
+    expect(screen.getByText(/vence el 28/)).toBeInTheDocument();
+    expect(screen.queryByText(/Recibí conforme/)).toBeNull();
   });
 
   it('separa el descuento del canje de puntos y dice cuántos le quedan', () => {
@@ -57,6 +70,28 @@ describe('SaleTicketPaper', () => {
     expect(screen.getByText(/Llegó golpeada/)).toBeInTheDocument();
     expect(screen.getByText(/Devuelto en: SU CUENTA/)).toBeInTheDocument();
     expect(screen.queryByText(/GRACIAS/)).toBeNull();
+  });
+});
+
+const FEL = { dteType: 'FACT', status: 'autorizado', mode: 'pruebas', series: '1A2B3C4D', number: '123', authorization: '1a2b3c4d-uuid',
+  phrases: 'Sujeto a retención definitiva ISR', certifierName: 'DIGIFACT', certifierNit: '77454820', certifiedAt: '2026-12-29T18:00:00Z' };
+
+describe('SaleTicketPaper con factura de la SAT', () => {
+  it('lleva la autorización, las frases y quién la certificó, y dice si es de prueba', () => {
+    const { container } = render(<SaleTicketPaper ticket={{ ...TICKET, fel: FEL }} />);
+    ['1a2b3c4d-uuid', 'Sujeto a retención definitiva ISR', 'DIGIFACT · NIT 77454820', 'SIN VALIDEZ FISCAL']
+      .forEach((x) => expect(container.textContent).toContain(x));
+  });
+
+  it('sin autorizar le dice al cliente con qué número pedirla', () => {
+    for (const status of ['pendiente', 'rechazado']) {
+      const { container, unmount } = render(<SaleTicketPaper ticket={{ ...TICKET, fel: { dteType: 'FACT', status, mode: 'produccion', error: 'NIT inactivo' } }} />);
+      expect(container.textContent).toContain('Factura en proceso de certificación.');
+      expect(container.textContent).toContain('FAC-000123.');
+      expect(container.textContent, 'el motivo es asunto de la tienda').not.toContain('NIT inactivo');
+      expect(container.textContent).not.toContain('SIN VALIDEZ');
+      unmount();
+    }
   });
 });
 
@@ -82,6 +117,44 @@ describe('SaleReceiptDialog', () => {
     expect(await screen.findByText('Madera Viva')).toBeInTheDocument();
     expect(api.getSaleTicket).toHaveBeenCalledWith(7);
     expect(screen.getByRole('button', { name: 'Imprimir' })).toBeEnabled();
+  });
+
+  it('espera la autorización de la SAT para imprimir con ella', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getSaleTicket.mockResolvedValue({ ...TICKET, fel: { ...FEL, status: 'pendiente', authorization: null } });
+      montar();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByRole('button', { name: 'Certificando…' })).toBeDisabled();
+      api.getSaleTicket.mockResolvedValue({ ...TICKET, fel: FEL });
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.getByRole('button', { name: 'Imprimir' })).toBeEnabled();
+      expect(screen.getByText(/1a2b3c4d-uuid/)).toBeInTheDocument();
+      const llamadas = api.getSaleTicket.mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(api.getSaleTicket).toHaveBeenCalledTimes(llamadas);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('si la SAT no contesta deja de esperar, y la rechazada se le dice al cajero', async () => {
+    vi.useFakeTimers();
+    try {
+      const pendiente = { ...TICKET, fel: { ...FEL, status: 'pendiente', authorization: null } };
+      api.getSaleTicket.mockResolvedValue(pendiente);
+      const { unmount } = montar();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(9000));
+      expect(screen.getByRole('button', { name: 'Imprimir' })).toBeEnabled();
+      expect(screen.getByText(/La SAT no ha contestado/)).toBeInTheDocument();
+      expect(api.getSaleTicket.mock.calls.length).toBeLessThanOrEqual(10);
+      unmount();
+
+      api.getSaleTicket.mockResolvedValue({ ...TICKET, fel: { ...FEL, status: 'rechazado', error: 'El NIT está inactivo.' } });
+      montar();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByRole('alert')).toHaveTextContent('El NIT está inactivo. La venta quedó guardada; corrígela en Facturación.');
+      expect(screen.getByRole('button', { name: 'Imprimir' })).toBeEnabled();
+    } finally { vi.useRealTimers(); }
   });
 
   it('imprime en una ventana aparte solo el ticket', async () => {

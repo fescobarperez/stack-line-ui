@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import PriceLists from '../modules/PriceLists.jsx';
 import Projects from '../modules/Projects.jsx';
 import Promotions from '../modules/Promotions.jsx';
 import Quotes from '../modules/Quotes.jsx';
@@ -9,7 +10,7 @@ import {
 } from '../test/recorridos.jsx';
 
 /** Los recorridos de la sección Análisis, cada uno sobre su pantalla de verdad. */
-const PANTALLAS = { reports: Reports, quotes: Quotes, projects: Projects, promotions: Promotions };
+const PANTALLAS = { reports: Reports, quotes: Quotes, projects: Projects, promotions: Promotions, pricelists: PriceLists };
 const empezar = (id) => empezarEn(id, PANTALLAS[id]);
 const yaCumplio = () => waitFor(() => expect(document.querySelector('.tour-ask')).toBeNull());
 
@@ -187,6 +188,36 @@ describe('Recorridos de Análisis', () => {
       tocar('promo-create');
       await paso('Ábrela');
       expect((await screen.findByText('Dos por uno')).closest('tr')).toHaveTextContent('Activa');
+      expect(escrituras()).toEqual([]);
+    });
+  });
+
+  describe('Listas de precios', () => {
+    it('se crea una y se le pone precio propio a un producto, tocando la pantalla', async () => {
+      await empezar('pricelists');
+      await hasta('pricelists', 'nueva');
+      tocar('plist-new');
+      await paso('¿Cuánto les rebajas?');
+      const [nombre, rebaja] = document.querySelectorAll('[data-tour="plist-form"] input');
+      fireEvent.change(nombre, { target: { value: 'Constructoras' } });
+      expect(document.querySelector('.tour-ask')).not.toBeNull();
+      fireEvent.change(rebaja, { target: { value: '12.5' } });
+      await yaCumplio();
+      expect(screen.getByText(/Lo que cuesta Q 100.00 sale en Q 87.50/)).toBeInTheDocument();
+      siguiente();
+      await paso('Guárdala');
+      tocar('plist-save');
+      await paso('Ábrela');
+      fireEvent.click(await screen.findByText('Constructoras'));
+      await paso('¿Uno va a otro precio?');
+      siguiente();
+      await yaCumplio();
+      expect(document.querySelector('[data-tour="plist-own"]')).toHaveTextContent('Público Q 65.00 · con la rebaja de la lista Q 56.88');
+      siguiente();
+      await paso('Guarda el precio');
+      tocar('plist-own-save');
+      await paso('Siempre se cobra el más bajo');
+      expect((await screen.findByText('Q 52.00')).closest('tr')).toHaveTextContent('Café molido');
       expect(escrituras()).toEqual([]);
     });
   });

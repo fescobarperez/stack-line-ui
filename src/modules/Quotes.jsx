@@ -259,6 +259,8 @@ export default function Quotes({ pushToast }) {
   const [selected,     setSelected]     = useState(null);
   const [selectedPlanBalanced, setSelectedPlanBalanced] = useState(null);
   const [chargesVersion, setChargesVersion] = useState(0);
+  // Cambia cuando se editan las líneas desde un diálogo: los cargos y el resumen se vuelven a leer.
+  const [linesVersion, setLinesVersion] = useState(0);
   // El resumen completo del backend: es la cascada autoritativa —la misma que
   // se guarda en la cotización y sale en el PDF—. Antes solo se conservaba la
   // suma de cargos y el resto de la pantalla lo recalculaba por su cuenta.
@@ -922,6 +924,7 @@ export default function Quotes({ pushToast }) {
 
                     <QuoteChargesPanel
                       quoteId={selQuote.backendId}
+                      linesVersion={linesVersion}
                       canEdit={selQuote.status === 'borrador'}
                       onChargesChange={handleChargesChange}
                       onSummaryChange={handleChargeSummary}
@@ -932,7 +935,9 @@ export default function Quotes({ pushToast }) {
                       <div className="quote-subsection-heading">
                         <div>
                           <div className="quote-subsection-title">{t('quotes.summary', 'Resumen')}</div>
-                          <div className="quote-subsection-description">{t('quotes.summaryHint', 'Ganancia, IVA y total de la cotización')}</div>
+                          <div className="quote-subsection-description">{resumen?.pricesIncludeTax
+                            ? t('quotes.summaryTaxIncluded', 'Los precios, los cargos y la ganancia ya llevan el IVA')
+                            : t('quotes.summaryHint', 'Ganancia, IVA y total de la cotización')}</div>
                         </div>
                       </div>
                     <div className="quote-subsection-card quote-sum" data-tour="quo-total">
@@ -962,7 +967,8 @@ export default function Quotes({ pushToast }) {
                           ...(num(resumen.roundingAdjustment) !== 0 ? [
                             [t('quotes.calcRounding', 'Redondeo del total'), Q(resumen.roundingAdjustment)],
                           ] : []),
-                          [t('quotes.calcAdjustedBase', 'Base ajustada'), Q(resumen.adjustedBase)],
+                          [resumen.pricesIncludeTax ? t('quotes.calcNetSubtotal', 'Subtotal sin IVA')
+                            : t('quotes.calcAdjustedBase', 'Base ajustada'), Q(resumen.adjustedBase)],
                           [`${t('common.iva', 'IVA')} (${tasa}%)`, Q(resumen.tax)],
                         ].map(([l, v]) => (
                           <div key={l} className="quote-sum-row">
@@ -1111,6 +1117,7 @@ export default function Quotes({ pushToast }) {
             setTplDialog(null);
             setSelectedPlanBalanced(null);
             setChargesVersion((version) => version + 1);
+            setLinesVersion((version) => version + 1);
             reloadQuotes();
           }}
         />
@@ -1127,6 +1134,7 @@ export default function Quotes({ pushToast }) {
             setShowDraftEdit(false);
             setSelectedPlanBalanced(null);
             setChargesVersion((version) => version + 1);
+            setLinesVersion((version) => version + 1);
             reloadQuotes();
           }}
         />

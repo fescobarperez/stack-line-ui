@@ -3,6 +3,10 @@
 // state layers, selección, totales, paginación). Es opt-in: las tablas
 // existentes escritas a mano siguen funcionando igual.
 //
+// Con muchas filas, `remote` (de useProductPage): `rows` trae solo la página que se
+// ve, y ordenar o cambiar de página lo resuelve el ERP. `sortable` va entonces solo
+// en las columnas por las que el ERP sabe ordenar.
+//
 // Uso mínimo:
 //   <DataTable
 //     rowKey={(r) => r.sku}
@@ -75,15 +79,26 @@ export default function DataTable({
   toolbar,                   // nodos extra en la toolbar (derecha)
   onRowClick,
   className = '',
+  remote = null,             // { total, page, pageSize, sort, onChange({ page, pageSize, sort }) }
   cards = true,              // true: tarjetas en el teléfono · 'tablet': también en tablet · false: nunca
   'data-tour': recorrido,    // con qué nombre la busca el recorrido guiado
 }) {
   const { t } = useTranslation();
   const layout = useLayout();
   const comoTarjetas = cards === 'tablet' ? layout !== 'desktop' : Boolean(cards) && layout === 'phone';
-  const [sort, setSort] = useState(defaultSort);
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(pageSize || 0);
+  const [sortInternal, setSortInternal] = useState(defaultSort);
+  const [pageInternal, setPageInternal] = useState(0);
+  const [rowsPerPageInternal, setRowsPerPageInternal] = useState(pageSize || 0);
+  const sort = remote ? remote.sort : sortInternal;
+  const page = remote ? remote.page : pageInternal;
+  const rowsPerPage = remote ? remote.pageSize : rowsPerPageInternal;
+  const irA = (n) => (remote ? remote.onChange({ page: n }) : setPageInternal(n));
+  /** Otro orden empieza por la primera página. */
+  const ordenar = (nuevo) => {
+    if (remote) { remote.onChange({ sort: nuevo, page: 0 }); return; }
+    setSortInternal(nuevo);
+    setPageInternal(0);
+  };
   const [selInternal, setSelInternal] = useState(() => new Set());
 
   const keyOf = rowKey || ((_, i) => i);
@@ -100,7 +115,7 @@ export default function DataTable({
 
   // Orden
   const sorted = useMemo(() => {
-    if (!sort || !sort.key) return rows;
+    if (remote || !sort || !sort.key) return rows;
     const col = columns.find((c) => c.key === sort.key);
     const get = (col && col.sortValue) || ((r) => r[sort.key]);
     const dir = sort.dir === 'desc' ? -1 : 1;
@@ -112,31 +127,30 @@ export default function DataTable({
       if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
       return String(va).localeCompare(String(vb), 'es', { numeric: true }) * dir;
     });
-  }, [rows, sort, columns]);
+  }, [rows, sort, columns, remote]);
 
   // Paginación
   const paginated = rowsPerPage > 0;
-  const totalPages = paginated ? Math.max(1, Math.ceil(sorted.length / rowsPerPage)) : 1;
+  const total = remote ? remote.total : sorted.length;
+  const totalPages = paginated ? Math.max(1, Math.ceil(total / rowsPerPage)) : 1;
   const curPage = Math.min(page, totalPages - 1);
-  const pageRows = paginated
+  const pageRows = paginated && !remote
     ? sorted.slice(curPage * rowsPerPage, curPage * rowsPerPage + rowsPerPage)
     : sorted;
 
   const changeRowsPerPage = (n) => {
     // Mantiene visible la primera fila actual al cambiar el tamaño de página.
     const firstRow = curPage * rowsPerPage;
-    setRowsPerPage(n);
-    setPage(Math.floor(firstRow / n));
+    const cual = Math.floor(firstRow / n);
+    if (remote) { remote.onChange({ pageSize: n, page: cual }); return; }
+    setRowsPerPageInternal(n);
+    setPageInternal(cual);
   };
 
   const toggleSort = (col) => {
     if (!sortable || !col.sortable) return;
-    setSort((prev) => {
-      if (!prev || prev.key !== col.key) return { key: col.key, dir: 'asc' };
-      if (prev.dir === 'asc') return { key: col.key, dir: 'desc' };
-      return null; // 3er click: limpia el orden
-    });
-    setPage(0);
+    if (!sort || sort.key !== col.key) ordenar({ key: col.key, dir: 'asc' });
+    else ordenar(sort.dir === 'asc' ? { key: col.key, dir: 'desc' } : null); // 3er click: limpia el orden
   };
 
   // Selección
@@ -180,7 +194,7 @@ export default function DataTable({
   const showToolbar = title || toolbar;
   // El pie existe si hay algo que poner en él: paginación, el refrescar, o
   // ambos. Con onRefresh y sin paginar, el botón se queda solo a la izquierda.
-  const showFooter = onRefresh || (paginated && !loading && sorted.length > 0);
+  const showFooter = onRefresh || (paginated && !loading && total > 0);
 
   const cls = ['tbl', density, stickyFirst && 'sticky-1', zebra && 'zebra', className]
     .filter(Boolean)
@@ -199,8 +213,7 @@ export default function DataTable({
             value={sort ? `${sort.key}:${sort.dir}` : ''}
             onChange={(e) => {
               const [key, dir] = e.target.value.split(':');
-              setSort(key ? { key, dir } : null);
-              setPage(0);
+              ordenar(key ? { key, dir } : null);
             }}
             aria-label={t('table.ordenar', 'Ordenar')}
           >
@@ -404,7 +417,7 @@ export default function DataTable({
                 onClick={onRefresh}><Icon name="refresh" size={20} /></button>
             )}
           </div>
-          {paginated && !loading && sorted.length > 0 && (
+          {paginated && !loading && total > 0 && (
           <div className="tbl-pagination">
           <label className="rows">
             {t('table.filasPorPagina', 'Filas por página:')}{' '}
@@ -418,12 +431,12 @@ export default function DataTable({
             </select>
           </label>
           <span className="tbl-range">
-            {curPage * rowsPerPage + 1}–{Math.min((curPage + 1) * rowsPerPage, sorted.length)} {t('common.of', 'de')} {sorted.length}
+            {curPage * rowsPerPage + 1}–{Math.min((curPage + 1) * rowsPerPage, total)} {t('common.of', 'de')} {total}
           </span>
           <button
             className="icon-btn"
             disabled={curPage === 0}
-            onClick={() => setPage(0)}
+            onClick={() => irA(0)}
             aria-label={t('table.primeraPagina', 'Primera página')}
           >
             <Icon name="first_page" size={20} />
@@ -431,7 +444,7 @@ export default function DataTable({
           <button
             className="icon-btn"
             disabled={curPage === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            onClick={() => irA(Math.max(0, curPage - 1))}
             aria-label={t('table.paginaAnterior', 'Página anterior')}
           >
             <Icon name="chevronLeft" size={20} />
@@ -440,7 +453,7 @@ export default function DataTable({
           <button
             className="icon-btn"
             disabled={curPage >= totalPages - 1}
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            onClick={() => irA(Math.min(totalPages - 1, curPage + 1))}
             aria-label={t('table.paginaSiguiente', 'Página siguiente')}
           >
             <Icon name="chevronRight" size={20} />
@@ -448,7 +461,7 @@ export default function DataTable({
           <button
             className="icon-btn"
             disabled={curPage >= totalPages - 1}
-            onClick={() => setPage(totalPages - 1)}
+            onClick={() => irA(totalPages - 1)}
             aria-label={t('table.ultimaPagina', 'Última página')}
           >
             <Icon name="last_page" size={20} />

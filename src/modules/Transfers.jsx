@@ -7,7 +7,10 @@ import StatCard from '../components/StatCard.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useTransfers } from '../hooks/useOperations.js';
 import { useBranches } from '../hooks/useMasters.js';
-import { useProducts } from '../hooks/useCatalog.js';
+import { useProductSearch } from '../hooks/useProductSearch.js';
+import ProductPicker, { ProductAdder } from '../components/ProductPicker.jsx';
+import { agregarLinea } from '../lib/lineas.js';
+import { mostrarCantidad } from '../lib/cantidades.js';
 import { createTransfer, dispatchTransfer, receiveTransfer } from '../api/transfers.js';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
@@ -36,45 +39,43 @@ const FLOW = ['draft', 'in_transit', 'completed'];
 function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 
 // ── Modal: Nueva transferencia ────────────────────────────────────────────────
-function NewTransferModal({ branches, products, onSave, onClose }) {
+const LINEA = { sku: '', name: '', qty: 1 };
+
+function NewTransferModal({ branches, onSave, onClose }) {
   const { t } = useTranslation();
   const [fromBranch, setFrom]   = useState('');
   const [toBranch, setTo]       = useState('');
   const [transporter, setTrans] = useState('');
-  const [items, setItems]       = useState([{ sku: '', name: '', qty: 1 }]);
-  const [search, setSearch]     = useState('');
+  const [items, setItems]       = useState([LINEA]);
+  // Los que se ofrecen antes de escribir; el resto se busca en el ERP.
+  const { candidates: sugeridos } = useProductSearch([], { sugerir: true });
 
-  const addItem = () => setItems(prev => [...prev, { sku: '', name: '', qty: 1 }]);
+  const addItem = () => setItems(prev => [...prev, LINEA]);
   const removeItem = (idx) => setItems(prev => prev.filter((_, i) => i !== idx));
   const setItem = (idx, k, v) => setItems(prev => prev.map((it, i) => i === idx ? { ...it, [k]: v } : it));
 
-  const matched = search.length > 1
-    ? products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || p.sku.includes(search)).slice(0, 8)
-    : [];
+  const conProducto = (it, p) => ({ ...it, productId: p.id, sku: p.sku, name: p.name });
+  const selectProduct = (idx, p) => setItems(prev => prev.map((it, i) => (i === idx ? conProducto(it, p) : it)));
+  const agregar = (p) => setItems(prev => agregarLinea(prev, p, 'qty', (it) => conProducto(it ?? LINEA, p)));
 
-  const selectProduct = (idx, p) => {
-    setItems(prev => prev.map((it, i) => i === idx ? { ...it, sku: p.sku, name: p.name } : it));
-    setSearch('');
-  };
-
-  const valid = fromBranch && toBranch && fromBranch !== toBranch && items.some(i => i.sku && parseInt(i.qty) > 0);
+  const valid = fromBranch && toBranch && fromBranch !== toBranch && items.some(i => i.productId && Number(i.qty) > 0);
 
   const handleSubmit = (e) => {
     e?.preventDefault();
     if (!valid) return;
-    onSave({ fromBranch, toBranch, transporter, items: items.filter(i => i.sku) });
+    onSave({ fromBranch, toBranch, transporter, items: items.filter(i => i.productId) });
   };
 
   useTourScreen({
     conSucursales: Boolean(fromBranch && toBranch && fromBranch !== toBranch),
-    conProductos: items.some((i) => i.sku && parseInt(i.qty) > 0),
+    conProductos: items.some((i) => i.productId && Number(i.qty) > 0),
     ponerSucursales: () => {
       const [una, otra] = branches.filter((b) => b.status === 'active');
       if (otra) { setFrom(una.name); setTo(otra.name); }
     },
     ponerProducto: () => {
-      if (!products[0]) return;
-      selectProduct(items.length - 1, products[0]);
+      if (!sugeridos[0]) return;
+      selectProduct(items.length - 1, sugeridos[0]);
       setItem(items.length - 1, 'qty', 6);
     },
     crearTraslado: handleSubmit,
@@ -118,23 +119,9 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
 
             <div style={{ fontWeight: 500, fontSize: 12, marginBottom: 8 }}>{t('transfers.productosATransferir', 'Productos a transferir')}</div>
 
-            <div style={{ position: 'relative', marginBottom: 12 }} data-tour="tra-search">
-              <div className="search-wrap">
-                <Icon name="search" className="icon" size={13} />
-                <input className="search-input" placeholder={t('transfers.searchProduct', 'Buscar producto para agregar…')} value={search} onChange={e => setSearch(e.target.value)} />
-              </div>
-              {matched.length > 0 && (
-                <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--shape-sm)', boxShadow: 'var(--shadow-md)', zIndex: 50, maxHeight: 200, overflowY: 'auto' }}>
-                  {matched.map(p => (
-                    <div key={p.sku} style={{ padding: '8px 12px', cursor: 'pointer', borderBottom: '1px solid var(--border)', fontSize: 14 }}
-                      onClick={() => selectProduct(items.length - 1, p)}>
-                      <span style={{ fontWeight: 500 }}>{p.name}</span>
-                      <span className="mono muted" style={{ fontSize: 11, marginLeft: 8 }}>{p.sku}</span>
-                      <span className="mono" style={{ float: 'right', color: 'var(--muted)', fontSize: 11 }}>{t('transfers.stock', 'Stock:')} {p.stock}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+            <div data-tour="tra-search">
+              <ProductAdder onPick={agregar} placeholder={t('transfers.searchProduct', 'Buscar producto para agregar…')}
+                detalle={(p) => `${t('transfers.stock', 'Stock:')} ${mostrarCantidad(p.stock)}`} />
             </div>
 
             <table className="data-table tbl-stack" style={{ marginBottom: 8 }} data-tour="tra-items">
@@ -155,12 +142,11 @@ function NewTransferModal({ branches, products, onSave, onClose }) {
                           <div className="mono muted" style={{ fontSize: 11 }}>{item.sku}</div>
                         </div>
                       ) : (
-                        <input className="field-input" style={{ fontSize: 12 }} placeholder={t('transfers.skuOSeleccionarArriba', 'SKU o seleccionar arriba...')}
-                          value={item.sku} onChange={e => setItem(idx, 'sku', e.target.value)} />
+                        <ProductPicker loaded={sugeridos} onPick={(p) => p && selectProduct(idx, p)} />
                       )}
                     </td>
                     <td>
-                      <input type="number" min="1" className="field-input mono" style={{ width: 90, textAlign: 'right', padding: '4px 8px' }}
+                      <input type="number" min="0" step="any" className="field-input mono" style={{ width: 90, textAlign: 'right', padding: '4px 8px' }}
                         value={item.qty} onChange={e => setItem(idx, 'qty', e.target.value)} />
                     </td>
                     <td>
@@ -290,7 +276,6 @@ export default function Transfers({ pushToast }) {
   const { t } = useTranslation();
   const { items: transfersRaw, reload } = useTransfers();
   const { items: BRANCHES } = useBranches();
-  const { items: PRODUCTS } = useProducts();
   const transfers = useMemo(() => transfersRaw.map(mapTransfer), [transfersRaw]);
   const [selected, setSelected]     = useState(null);
   const [showNew, setShowNew]       = useState(false);
@@ -316,7 +301,7 @@ export default function Transfers({ pushToast }) {
     const fromBranchId = BRANCHES.find(b => b.name === fromBranch)?.id;
     const toBranchId = BRANCHES.find(b => b.name === toBranch)?.id;
     const lines = items
-      .map(i => ({ productId: PRODUCTS.find(p => p.sku === i.sku)?.id, quantity: Number(i.qty) }))
+      .map(i => ({ productId: i.productId, quantity: Number(i.qty) }))
       .filter(l => l.productId && l.quantity > 0);
     if (!fromBranchId || !toBranchId || lines.length === 0) {
       pushToast?.(t('transfers.datosIncompletosParaElTraslado', 'Datos incompletos para el traslado'), 'danger');
@@ -494,7 +479,7 @@ export default function Transfers({ pushToast }) {
 
       {/* Modal nueva transferencia */}
       {showNew && (
-        <NewTransferModal branches={BRANCHES} products={PRODUCTS} onSave={handleNew} onClose={() => setShowNew(false)} />
+        <NewTransferModal branches={BRANCHES} onSave={handleNew} onClose={() => setShowNew(false)} />
       )}
     </div>
   );

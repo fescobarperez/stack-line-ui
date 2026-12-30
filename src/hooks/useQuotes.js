@@ -73,6 +73,8 @@ export function mapQuote(q) {
     clientReasonCode: q.clientReasonCode || null,
     clientReasonNote: q.clientReasonNote || null,
     taxRate: q.taxRate == null ? null : Number(q.taxRate),
+    // Los precios llevan el IVA dentro: las líneas suman el total.
+    pricesIncludeTax: q.pricesIncludeTax === true,
     profitCalcType: q.profitCalcType || 'fixed',
     profitValue: Number(q.profitValue || 0),
     profitAmount: Number(q.profitAmount || 0),

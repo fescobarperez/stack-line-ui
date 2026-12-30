@@ -14,6 +14,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useClients } from '../hooks/useMasters.js';
+import { usePriceLists } from '../hooks/usePriceLists.js';
 import { createClient, updateClient } from '../api/partners.js';
 import { setLeadStatus } from '../api/leads.js';
 import { useLeads, usePayments } from '../hooks/useOperations.js';
@@ -38,6 +39,12 @@ function fmt(n) { return `Q ${Number(n).toLocaleString('es-GT', { minimumFractio
 export function ClientForm({ initial = {}, onSave, onCancel }) {
   const { t } = useTranslation();
   const [form, setForm] = useState(() => fichaDeCliente(initial));
+  // Su lista de precios: las activas, y la que ya tiene aunque se haya desactivado.
+  const { items: listas } = usePriceLists(moduleEnabled('commercial'));
+  const suya = initial.priceList;
+  const opcionesLista = listas.filter((l) => l.active || l.id === suya?.id);
+  if (suya && !opcionesLista.some((l) => l.id === suya.id)) opcionesLista.unshift(suya);
+  const cambiaLista = hasPerm(sessionUser()?.perms || ['*'], 'pricelists', 'editar');
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -67,6 +74,8 @@ export function ClientForm({ initial = {}, onSave, onCancel }) {
     conCredito: Number(form.creditLimit) > 0 && Number(form.paymentTerms) > 0,
     ponerDatos: () => setForm((f) => ({ ...f, name: t('tour.clients.sampleNew', 'Abarrotería La Bendición'), clientType: 'minorista' })),
     ponerCredito: () => setForm((f) => ({ ...f, creditLimit: '3000', paymentTerms: '30' })),
+    conLista: form.priceListId !== '',
+    ponerLista: () => { if (opcionesLista[0]) set('priceListId', String(opcionesLista[0].id)); },
     guardarCliente: handleSubmit,
   });
 
@@ -106,13 +115,24 @@ export function ClientForm({ initial = {}, onSave, onCancel }) {
           <input className="field-input" type="email" value={form.email} onChange={e => set('email', e.target.value)} />
         </div>
         <div className="field" data-tour="cli-credit">
-          <label className="field-label">{t('clients.form.creditLimit', 'Límite de crédito (Q, 0 = sin límite)')}</label>
+          <label className="field-label">{t('clients.form.creditLimit', 'Límite de crédito (Q, 0 = sin definir)')}</label>
           <input className="field-input mono" type="number" min="0" step="0.01" value={form.creditLimit} onChange={e => set('creditLimit', e.target.value)} />
         </div>
         <div className="field" data-tour="cli-terms">
           <label className="field-label">{t('clients.form.paymentTerms', 'Plazo de pago (días)')}</label>
           <input className="field-input mono" type="number" min="0" value={form.paymentTerms} onChange={e => set('paymentTerms', e.target.value)} />
         </div>
+        {opcionesLista.length > 0 && (
+          <div className="field" data-tour="cli-price-list">
+            <label className="field-label">{t('priceLists.one', 'Lista de precios')}</label>
+            <Autocomplete value={form.priceListId} onChange={(id) => set('priceListId', id == null ? '' : String(id))}
+              options={opcionesLista} disabled={!cambiaLista} placeholder={t('priceLists.publicPrice', 'Precio público')}
+              emptyText={t('common.noMatches', 'Sin coincidencias')} aria-label={t('priceLists.one', 'Lista de precios')} />
+            {!cambiaLista ? <span className="muted body-small">{t('priceLists.noPermission', 'Para cambiarla hace falta permiso en Listas de precios.')}</span>
+              : suya && !suya.applies && form.priceListId === String(suya.id)
+                && <span className="muted body-small">{t('priceLists.notApplied', 'Esta lista no se está aplicando: paga el precio público.')}</span>}
+          </div>
+        )}
         <div className="field">
           <label className="field-label">{t('common.status', 'Estado')}</label>
           <Autocomplete value={form.status}
@@ -222,6 +242,12 @@ function ClientDetail({ client, payments, onClose, onEdit, onPayment, patientLin
               <span className="detail-label">{t('clients.drawer.labels.type', 'Tipo')}</span>
               <span>{TYPE_LABEL[client.clientType]}</span>
             </div>
+            {client.priceList && (
+              <div className="detail-row">
+                <span className="detail-label">{t('priceLists.one', 'Lista de precios')}</span>
+                <span>{client.priceList.name}{!client.priceList.applies && <span className="muted"> · {t('priceLists.notApplying', 'no se aplica')}</span>}</span>
+              </div>
+            )}
             <div className="detail-row">
               <span className="detail-label">{t('clients.drawer.labels.pendingBalance', 'Saldo pendiente')}</span>
               <span className="mono" style={{ color: client.balance > 0 ? 'var(--danger)' : 'var(--success)', fontWeight: 500 }}>
@@ -404,6 +430,8 @@ export default function Clients({ pushToast }) {
     creando: Boolean(nuevo && !nuevo.lead),
     convirtiendo: Boolean(nuevo?.lead),
     viendoCliente: Boolean(selected) && !editing,
+    // La práctica trae una lista de ejemplo: el paso sale si aquí la podría elegir.
+    conListas: moduleEnabled('commercial') && hasPerm(sessionUser()?.perms || ['*'], 'pricelists', 'editar'),
     verPestana: setTab,
     nuevoCliente: () => abrirNuevo(),
     cerrarNuevo: () => setNuevo(null),

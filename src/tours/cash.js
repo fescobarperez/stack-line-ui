@@ -62,7 +62,7 @@ export default {
     {
       id: 'contar', donde: 'cash-count', sin: { cuando: (p) => p.cerrando || p.cerrado, paso: 'cerrar' }, volver: (p) => p.cancelarCerrar(),
       titulo: ['tour.cash.countTitle', 'Cuenta el efectivo'],
-      texto: ['tour.cash.countText', 'Arriba está lo que debería haber. Escribe lo que contaste y te dice si sobra o falta.'],
+      texto: ['tour.cash.countText', 'Arriba está lo que debería haber. Escribe lo que contaste y te dice si sobra o falta. Lo que vendiste al crédito sale aparte: no es dinero en la gaveta.'],
     },
     {
       id: 'corte', donde: 'cash-confirm', sin: cerrando,

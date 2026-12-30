@@ -17,7 +17,7 @@ import { ALERT_TYPES, fechaCorta, filterAlerts, placeLabel, suggestedRefill } fr
 const qty = (v) => Number(v || 0).toLocaleString('es-GT', { maximumFractionDigits: 3 });
 
 export default function InventoryAlertsCenter({
-  report, loading, error, onReload, branches = [], locations = [], products = [], pushToast,
+  report, loading, error, onReload, branches = [], locations = [], pushToast,
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -188,7 +188,7 @@ export default function InventoryAlertsCenter({
               <button className="icon-btn" onClick={() => setRefill(null)} aria-label={t('common.close', 'Cerrar')}><Icon name="x" /></button>
             </div>
             <div className="modal-body">
-              <StockRelocationForm bare products={products} branches={branches} locations={locations} pushToast={pushToast}
+              <StockRelocationForm bare branches={branches} locations={locations} pushToast={pushToast}
                 initial={{
                   productId: refill.productId,
                   product: { id: refill.productId, name: refill.productName, sku: refill.sku, unit: refill.unit, tracksStock: true },

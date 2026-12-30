@@ -69,10 +69,10 @@ describe('qué contestan las prácticas', () => {
     it('anular saca la venta de lo facturado y anula su DTE', () => {
       const b = practica('billing');
       const antes = cifras(b);
-      expect(antes).toMatchObject({ vigentes: 4, conFel: 3, sinFel: 1, anuladas: 0 });
+      expect(antes).toMatchObject({ vigentes: 4, conFel: 2, sinFel: 1, rechazadas: 1, anuladas: 0 });
       b('POST', '/api/sales/-3/void', { reason: 'Error de precio' });
       expect(logra).toHaveBeenCalledWith('anulada');
-      expect(cifras(b)).toMatchObject({ vigentes: 3, conFel: 2, anuladas: 1, montoAnulado: 66, facturado: antes.facturado - 66 });
+      expect(cifras(b)).toMatchObject({ vigentes: 3, conFel: 1, anuladas: 1, montoAnulado: 66, facturado: antes.facturado - 66 });
       expect(b('GET', '/api/sales/-3/ticket')).toMatchObject({ status: 'cancelled', voidReason: 'Error de precio' });
     });
 
@@ -89,7 +89,20 @@ describe('qué contestan las prácticas', () => {
     it('la que no tiene DTE se puede certificar', () => {
       const b = practica('billing');
       b('POST', '/api/fel/certify', { saleId: -1 });
-      expect(cifras(b)).toMatchObject({ conFel: 4, sinFel: 0 });
+      expect(cifras(b)).toMatchObject({ conFel: 3, sinFel: 0 });
+    });
+
+    it('la rechazada se corrige y se reenvía, y al anularla no queda factura', () => {
+      const b = practica('billing');
+      const rechazada = b('GET', '/api/fel/documents').content.find((d) => d.status === 'rechazado');
+      expect(rechazada.lastError).toBe('El NIT del receptor está inactivo.');
+      expect(b('POST', `/api/fel/documents/${rechazada.id}/retry`, { receptorNit: 'CF' })).toMatchObject({ status: 'autorizado', receptorNit: 'CF' });
+      expect(cifras(b)).toMatchObject({ conFel: 3, rechazadas: 0 });
+      expect(b('POST', '/api/fel/documents/7/retry', {})).toBeUndefined();
+
+      const otra = practica('billing');
+      otra('POST', '/api/sales/-2/void', { reason: 'Error de precio' });
+      expect(otra('GET', '/api/fel/documents').content.find((d) => d.saleId === -2).status).toBe('descartado');
     });
   });
 
@@ -243,6 +256,7 @@ describe('qué contestan las prácticas', () => {
       const rutas = {
         reports: ['/api/purchase-orders?page=0', '/api/suppliers?page=0'], quotes: ['/api/projects', '/api/quotes?partyType=client'],
         projects: ['/api/projects', '/api/clients', '/api/products?itemType=raw_material', '/api/suppliers'], promotions: ['/api/promotions', '/api/branches', '/api/categories'],
+        pricelists: ['/api/price-lists', '/api/price-lists/-1/prices?page=0', '/api/products?size=1'],
       };
       for (const [id, suyas] of Object.entries(rutas)) {
         const b = practica(id, true);
@@ -253,6 +267,8 @@ describe('qué contestan las prácticas', () => {
         expect(b('PUT', '/api/quotes/7/status', { status: 'enviada' })).toBeUndefined();
         expect(b('POST', '/api/projects/7/quotes', { lines: [] })).toBeUndefined();
         expect(b('PUT', '/api/promotions/7', { status: 'paused' })).toBeUndefined();
+        expect(b('PUT', '/api/price-lists/7', { name: 'x' })).toBeUndefined();
+        expect(b('PUT', '/api/price-lists/7/prices', { productId: -1, price: 1 })).toBeUndefined();
       }
       expect(logra).not.toHaveBeenCalled();
     });
@@ -340,6 +356,7 @@ describe('qué contestan las prácticas', () => {
       ['projects', '/api/projects', { name: 'Oficina', clientId: -1 }, '/api/projects'],
       ['projects', '/api/projects/-3/materials', { productId: -5, quantityPlanned: 1 }, '/api/projects/-3/materials'],
       ['promotions', '/api/promotions', { name: 'Aniversario', promoType: 'pct_desc', value: 15 }, '/api/promotions'],
+      ['pricelists', '/api/price-lists', { name: 'Contratista', percentOff: 8 }, '/api/price-lists'],
     ])('%s: dos toques seguidos no crean dos (%s)', (id, ruta, datos, lista) => {
       const b = practica(id);
       const cuantos = () => { const r = b('GET', lista); return r.materialCount ?? filas(r).length; };

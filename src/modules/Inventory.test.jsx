@@ -14,19 +14,27 @@ const PRODUCTOS = [
 ];
 const SUCURSALES = [{ id: 1, name: 'Central', status: 'active' }, { id: 2, name: 'Norte', status: 'active' }];
 
+const UNIDADES = [{ id: 1, code: 'MT', name: 'Metro', symbol: 'm', uomType: 'length', active: true, sellStep: 0.5 }];
+
+/** Contesta como el ERP: la página y los totales salen de los mismos filtros. */
 function abrir({ sucursales = SUCURSALES, ajuste = () => ({ id: 1 }) } = {}) {
-  const escrito = red((ruta, method, body) => {
+  const pedidos = [];
+  const escrito = red((ruta, method, body, q) => {
+    if (method === 'GET' && ruta.startsWith('/api/products')) pedidos.push(`${ruta}?${q}`);
+    if (method === 'PUT') return { ...body, id: 7 };
     if (method === 'POST' && ruta === '/api/products') return { ...body, id: 50 };
     if (method === 'POST' && ruta === '/api/stock/adjustments') return ajuste(body);
+    const lista = PRODUCTOS.filter((p) => !q.get('categoryId') || String(p.categoryId) === q.get('categoryId'));
     return {
-      '/api/products': { content: PRODUCTOS, totalSize: 2 }, '/api/branches': sucursales, '/api/products/review-count': { pending: 0 },
+      '/api/products': { content: lista, totalSize: lista.length }, '/api/uom/units': UNIDADES,
+      '/api/products/summary': { products: 15000, stock: 8, valueCost: 1000, valueAvg: 1100, valueSale: 1500, withAvgCost: 9, otherPurchaseUnit: 0 }, '/api/branches': sucursales, '/api/products/review-count': { pending: 0 },
       '/api/categories': [{ id: 12, name: 'Puertas' }, { id: 13, name: 'Ventanas' }],
       '/api/stock/movements': { content: [{ id: 1, productId: 7, sku: 'PTA-7', productName: 'Puerta', movementType: 'sale', quantity: -2, branchId: 1, createdAt: '2026-12-20T10:00:00Z' }] },
     }[ruta];
   });
   const pushToast = vi.fn();
   render(<MemoryRouter><ConfirmProvider><Inventory pushToast={pushToast} /></ConfirmProvider></MemoryRouter>);
-  return { escrito, pushToast };
+  return { escrito, pushToast, pedidos };
 }
 const escribir = (el, value) => fireEvent.change(el, { target: { value } });
 const elegir = async (combo, opcion) => {
@@ -37,7 +45,7 @@ async function nuevo({ stock } = {}) {
   await screen.findByText('Puerta');
   fireEvent.click(document.querySelector('[data-tour="inv-new"]'));
   escribir(screen.getByPlaceholderText('Ej. Coca-Cola 600ml'), 'Silla');
-  escribir(screen.getByPlaceholderText('7501...'), 'SIL-1');
+  escribir(screen.getByPlaceholderText('Ej. CAB-12'), 'SIL-1');
   if (stock != null) escribir(screen.getByLabelText('Stock inicial'), stock);
 }
 const guardar = () => fireEvent.click(document.querySelector('[data-tour="inv-save"]'));
@@ -105,6 +113,62 @@ describe('Productos y stock', () => {
     expect(screen.getByText('Ventana')).toBeInTheDocument();
     await elegir('Categoría', 'Todas las categorías');
     expect(await screen.findByText('Puerta')).toBeInTheDocument();
+  });
+
+  it('las cifras salen ya sumadas del ERP, y ordenar o buscar no descarga el catálogo', async () => {
+    const { pedidos } = abrir();
+    expect(await screen.findByText('Q 500.00')).toBeInTheDocument();
+    expect(within(document.querySelector('[data-tour="inv-figures"]')).getAllByText((15000).toLocaleString('es-GT'))).toHaveLength(1);
+    await screen.findByText('Puerta');
+    expect(pedidos.sort()).toEqual(['/api/products/review-count?', '/api/products/summary?', '/api/products?page=0&size=12']);
+    fireEvent.click(screen.getByRole('columnheader', { name: /Precio/ }));
+    await waitFor(() => expect(pedidos.at(-1)).toBe('/api/products?page=0&size=12&sort=price'));
+    fireEvent.click(screen.getByRole('button', { name: 'Agotados' }));
+    await waitFor(() => expect(pedidos).toContain('/api/products?page=0&size=12&stock=out&sort=price'));
+    escribir(screen.getByPlaceholderText('Buscar por nombre, código, marca…'), '7401');
+    await waitFor(() => expect(pedidos).toContain('/api/products?page=0&size=12&search=7401&stock=out&sort=price'));
+    expect(pedidos).toContain('/api/products/summary?search=7401&stock=out');
+  });
+
+  it('la ficha guarda la marca, los códigos escaneados y de cuánto en cuánto se vende', async () => {
+    const { escrito, pushToast } = abrir();
+    await nuevo();
+    escribir(screen.getByLabelText('Marca'), ' Durman ');
+    const codigos = screen.getByLabelText('Códigos de barras');
+    for (const c of ['7401234567890', '7401234567890', '7409999999999']) {
+      escribir(codigos, c);
+      fireEvent.keyDown(codigos, { key: 'Enter' });
+      expect(codigos).toHaveValue('');
+    }
+    escribir(codigos, 'SIN-ENTER');
+    fireEvent.blur(codigos);
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar el código 7409999999999' }));
+
+    // El de la unidad, mientras nadie lo toque.
+    const paso = screen.getByLabelText('Se vende de a');
+    expect(paso).toHaveValue('1');
+    await elegir('Unidad de medida', 'Metro');
+    expect(paso).toHaveValue('0.5');
+    expect(screen.getByText('Se puede vender 0.5, 1, 1.5…')).toBeInTheDocument();
+    escribir(paso, '0');
+    guardar();
+    expect(pushToast).toHaveBeenCalledWith(expect.stringContaining('Se vende de a'), 'danger');
+    expect(escrito).toEqual([]);
+    escribir(paso, '0,25');
+    guardar();
+    await waitFor(() => expect(escrito).toHaveLength(1));
+    expect(escrito[0].body).toMatchObject({ brand: 'Durman', barcodes: ['7401234567890', 'SIN-ENTER'], unit: 'Metro', sellStep: 0.25 });
+  });
+
+  it('sin tocar «Se vende de a», el producto nuevo toma el de su unidad en el ERP; una materia prima ni lo pregunta', async () => {
+    const { escrito } = abrir();
+    await nuevo();
+    await elegir('Tipo de artículo', 'Materia prima');
+    expect(screen.queryByLabelText('Se vende de a')).toBeNull();
+    await elegir('Tipo de artículo', 'Vendible (POS)');
+    guardar();
+    await waitFor(() => expect(escrito).toHaveLength(1));
+    expect(escrito[0].body).toMatchObject({ brand: '', barcodes: [], sellStep: null });
   });
 
   it('el kárdex enseña el código del producto y se busca por él', async () => {

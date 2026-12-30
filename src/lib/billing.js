@@ -25,13 +25,38 @@ export const diaDte = (d) => {
 export const certificadosEl = (felDocs = [], dia = hoyISO()) =>
   felDocs.filter((d) => d.certifiedAt && fechaISO(d.certifiedAt) === dia).length;
 
-/** Estado FEL de una venta: none (sin DTE), certified, annulled u other. */
+const ESTADO_FEL = {
+  autorizado: 'certified', certified: 'certified', certificada: 'certified',
+  anulado: 'annulled', cancelled: 'annulled',
+  pendiente: 'pending', rechazado: 'rejected', descartado: 'discarded',
+};
+
+/**
+ * Estado FEL de una venta: none (sin DTE), certified, annulled, pending (la SAT
+ * aún no contesta), rejected (hay que corregirla), discarded (la venta se anuló
+ * antes de certificarla) u other.
+ */
 export function estadoFel(fel) {
   if (!fel) return 'none';
-  const s = String(fel.status || '').toLowerCase();
-  if (s === 'autorizado' || s === 'certified' || s === 'certificada') return 'certified';
-  if (s === 'anulado' || s === 'cancelled') return 'annulled';
-  return 'other';
+  return ESTADO_FEL[String(fel.status || '').toLowerCase()] || 'other';
+}
+
+/** Tiene factura, pero la SAT todavía no la ha autorizado. */
+export const porCertificar = (felState) => felState === 'pending' || felState === 'rejected';
+
+/**
+ * Qué decir después de enviar un DTE. Enviarlo no es certificarlo: el ERP
+ * responde cómo quedó, y puede volver rechazado o seguir sin respuesta.
+ */
+export function avisoFel(dte, t) {
+  const estado = dte?.status ? estadoFel(dte) : 'certified';   // un ERP anterior certificaba siempre
+  if (estado === 'rejected') {
+    return { listo: false, tono: 'danger', texto: `${t('billing.fel.rejectedTitle', 'La SAT no la aceptó:')} ${dte.lastError || ''}`.trim() };
+  }
+  if (estado === 'pending') {
+    return { listo: true, tono: '', texto: t('billing.fel.stillPending', 'La SAT todavía no contesta. Se seguirá enviando sola.') };
+  }
+  return { listo: true, tono: 'success', texto: t('billing.fel.certifiedDone', 'DTE certificado') };
 }
 
 /**
@@ -56,7 +81,7 @@ export const esNota = (docType) => ['NCRE', 'NABN'].includes(String(docType || '
  * crédito va con sus montos en negativo, para que toda suma la reste. Un DTE que no
  * existe no se inventa: sin documento, el flag dice «Sin FEL».
  */
-export function mapVenta(s, fel = null) {
+export function mapVenta(s, fel = null, modo = null) {
   const nota = esNota(s.docType);
   const signo = nota ? -1 : 1;
   return {
@@ -83,18 +108,23 @@ export function mapVenta(s, fel = null) {
     voidReason: s.voidReason || null,
     fel,
     felState: estadoFel(fel),
+    // Se certificó antes de activar la certificación: la SAT no la conoce.
+    simulada: Boolean(modo) && modo !== 'simulado' && fel?.mode === 'simulado',
   };
 }
 
-/** Une ventas y DTE por saleId; si una venta tiene varios, gana el más reciente. */
-export function unirVentasYFel(sales = [], felDocs = []) {
+/**
+ * Une ventas y DTE por saleId; si una venta tiene varios, gana el más reciente.
+ * `modo`: cómo certifica hoy la empresa, para distinguir lo que fue simulado.
+ */
+export function unirVentasYFel(sales = [], felDocs = [], modo = null) {
   const porVenta = new Map();
   for (const d of felDocs) {
     if (d.saleId == null) continue;
     const prev = porVenta.get(d.saleId);
     if (!prev || (d.id ?? 0) > (prev.id ?? 0)) porVenta.set(d.saleId, d);
   }
-  return sales.map((s) => mapVenta(s, porVenta.get(s.id) || null));
+  return sales.map((s) => mapVenta(s, porVenta.get(s.id) || null, modo));
 }
 
 /** Filtros de la lista de ventas. */
@@ -104,8 +134,9 @@ export function filtrarVentas(rows, { search = '', estado = 'all', fel = 'all', 
     if (q && ![r.id, r.client, r.nit, r.fel?.uuid, r.fel?.number].some((v) => String(v || '').toLowerCase().includes(q))) return false;
     if (estado === 'vigentes' && r.cancelled) return false;
     if (estado === 'anuladas' && !r.cancelled) return false;
-    if (fel === 'con' && r.felState === 'none') return false;
+    if (fel === 'con' && (['none', 'discarded'].includes(r.felState) || porCertificar(r.felState))) return false;
     if (fel === 'sin' && r.felState !== 'none') return false;
+    if (fel === 'por' && !porCertificar(r.felState)) return false;
     if (pago !== 'all' && String(r.pay).toLowerCase() !== pago) return false;
     if (sucursal && r.branch !== sucursal) return false;
     return true;
@@ -129,6 +160,8 @@ export function indicadores(rows) {
     total: rows.length,
     conFel: vigentes.filter((r) => r.felState === 'certified').length,
     sinFel: vigentes.filter((r) => r.felState === 'none').length,
+    porCertificar: vigentes.filter((r) => porCertificar(r.felState)).length,
+    rechazadas: vigentes.filter((r) => r.felState === 'rejected').length,
     anuladas: anuladas.length,
     montoAnulado: anuladas.reduce((a, r) => a + Math.abs(r.total), 0),
   };
@@ -159,8 +192,12 @@ export const mesesConDte = (felDocs = []) =>
 
 /** El estado FEL de una venta en texto, como lo dice su flag (FelFlag.jsx). */
 export function textoFel(row, t) {
+  if (row.simulada && ['certified', 'annulled'].includes(row.felState)) return t('shell.felSimulated', 'FEL simulado');
   if (row.felState === 'certified') return 'FEL';
   if (row.felState === 'annulled') return t('billing.fel.annulled', 'FEL anulado');
+  if (row.felState === 'pending') return t('billing.fel.pending', 'FEL en proceso');
+  if (row.felState === 'rejected') return t('billing.fel.rejected', 'FEL rechazada');
+  if (row.felState === 'discarded') return t('billing.fel.discarded', 'No se emitió');
   if (row.felState === 'other') return estadoDe('dte', row.fel?.status, t).label;
   return t('billing.fel.none', 'Sin FEL');
 }

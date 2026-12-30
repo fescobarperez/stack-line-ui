@@ -10,11 +10,11 @@ import i18n from 'i18next';
 const { PRODUCTOS, CAJAS } = vi.hoisted(() => ({
   PRODUCTOS: [{ id: 1, sku: 'P-1', name: 'Café', price: 25, stock: 50 }], CAJAS: [],
 }));
-vi.mock('../hooks/useCatalog.js', () => ({ useProducts: () => ({ items: PRODUCTOS, reload: async () => {} }), useCategories: () => [] }));
+vi.mock('../hooks/useCatalog.js', () => ({ useCategories: () => [] }));
 vi.mock('../hooks/useOperations.js', () => ({ useCashRegisters: () => ({ items: CAJAS }), usePendingAuthorizations: { refresh: vi.fn() } }));
 vi.mock('../api/auth.js', () => ({ sessionUser: () => ({ id: 5 }) }));
 vi.mock('../api/marketing.js', () => ({ applyPromotions: vi.fn(async () => ({ promotions: [], lines: [], totalDiscount: 0 })) }));
-vi.mock('../api/pos.js', () => ({ createSale: vi.fn() }));
+vi.mock('../api/pos.js', () => ({ getPosOptions: async () => ({}), getPosCredit: vi.fn(), createSale: vi.fn(), listPosProducts: async () => ({ content: PRODUCTOS, totalSize: PRODUCTOS.length }) }));
 vi.mock('../api/partners.js', () => ({ listClients: vi.fn(), createClient: vi.fn(), listSuppliers: vi.fn() }));
 vi.mock('../api/wave3.js', () => ({ getLoyaltyProgram: vi.fn(), listLoyaltyAccounts: vi.fn(), createLoyaltyAccount: vi.fn() }));
 vi.mock('../components/SaleTicket.jsx', () => ({ default: () => null }));

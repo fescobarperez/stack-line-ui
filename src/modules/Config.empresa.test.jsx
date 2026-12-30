@@ -8,6 +8,8 @@ import i18n from 'i18next';
 // puso la empresa no puede quedar guardado como suyo.
 const api = vi.hoisted(() => ({ listSettings: vi.fn(), putSetting: vi.fn(), getMailSettings: vi.fn(), saveMailSettings: vi.fn(), getCompany: vi.fn() }));
 vi.mock('../api/wave2.js', () => ({ ...api, uploadCompanyLogo: vi.fn(), testMailSettings: vi.fn() }));
+vi.mock('../components/DefaultChargesEditor.jsx', () => ({ default: () => null }));
+vi.mock('../components/QuoteConditionsEditor.jsx', () => ({ default: () => null }));
 vi.mock('../api/org.js', () => ({ getCompany: api.getCompany }));
 vi.mock('../api/inventory.js', () => ({ testInventoryWhatsapp: vi.fn() }));
 vi.mock('../components/StockLocationsManager.jsx', () => ({ default: () => null }));
@@ -60,6 +62,22 @@ describe('Configuración · datos de la empresa', () => {
     await waitFor(() => expect(guardado()).toMatchObject({ 'company.legal_name': 'Maderas del Norte, S.A.', 'company.trade_name': 'Madera Viva GT', 'seq.oc_prefix': 'com' }));
   });
 
+  it('Punto de venta: arranca como siempre, y se guarda lo que se elige', async () => {
+    render(<Config pushToast={vi.fn()} />);
+    await waitFor(() => expect(guardar()).toBeEnabled());
+    seccion('Punto de venta');
+    const lista = (rotulo) => document.querySelector(`input[aria-label="${rotulo}"]`);
+    expect(lista('Vender al crédito en la caja')).toHaveValue('No');
+    expect(lista('Si no alcanza la existencia')).toHaveValue('Avisar y dejar vender');
+    expect(lista('A quién')).toBeNull();
+    const elegir = (rotulo, opcion) => { fireEvent.focus(lista(rotulo)); fireEvent.mouseDown(screen.getByText(opcion)); fireEvent.click(screen.queryByText(opcion) ?? document.body); };
+    elegir('Vender al crédito en la caja', 'Sí');
+    await waitFor(() => expect(lista('A quién')).toHaveValue('Solo a clientes con límite de crédito'));
+    elegir('Si no alcanza la existencia', 'Pedir la autorización de un superior');
+    fireEvent.click(guardar());
+    await waitFor(() => expect(guardado()).toMatchObject({ 'pos.credit_enabled': 'true', 'pos.credit_requires_limit': 'true', 'pos.stock_policy': 'autorizar' }));
+  });
+
   it('si no se pudo leer lo guardado, lo dice y no deja guardar encima', async () => {
     api.listSettings.mockRejectedValueOnce(new Error('sin red'));
     render(<Config pushToast={vi.fn()} />);
@@ -72,6 +90,21 @@ describe('Configuración · datos de la empresa', () => {
     await waitFor(() => expect(guardar()).toBeEnabled());
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByDisplayValue('77-7')).toBeInTheDocument();
+  });
+
+  it('cotizar con el IVA dentro del precio es decisión de la empresa: sin tocarla queda apagada', async () => {
+    render(<Config pushToast={vi.fn()} />);
+    await waitFor(() => expect(guardar()).toBeEnabled());
+    seccion('Cotizaciones');
+    const opcion = screen.getByLabelText('Precios del catálogo al cotizar');
+    expect(opcion.value).toBe('No incluyen IVA: se suma al cotizar');
+    fireEvent.click(guardar());
+    await waitFor(() => expect(guardado()['quotes.prices_include_tax']).toBe('false'));
+    fireEvent.focus(opcion);
+    fireEvent.mouseDown(await screen.findByText('Ya incluyen IVA, como en la caja'));
+    fireEvent.click(screen.queryByText('Ya incluyen IVA, como en la caja') || opcion);
+    fireEvent.click(guardar());
+    await waitFor(() => expect(guardado()['quotes.prices_include_tax']).toBe('true'));
   });
 
   it('el correo se guarda solo cuando se cambia', async () => {

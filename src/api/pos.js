@@ -42,3 +42,21 @@ export const sendSaleTicket = (id, to) => api.post(`/api/sales/${id}/send-email`
 /** Registra que el impreso original salió hacia el cliente. */
 export const deliverSale = (id, deliveredTo) =>
   api.post(`/api/sales/${id}/deliver`, { deliveredTo: deliveredTo || null });
+
+/** Cómo vende la caja (Configuración → Punto de venta): si fía y qué hace sin existencia. */
+export const getPosOptions = () => api.get('/api/pos/options', { silent: true });
+/** El límite, el saldo y el vencimiento de un cliente, y si se le puede vender al crédito en la caja. */
+export const getPosCredit = (clientId) => api.get(`/api/pos/credit?clientId=${encodeURIComponent(clientId)}`, { silent: true });
+
+// El buscador de la caja: por código de barras, SKU, nombre, marca, categoría…
+// Sin `q` salen primero los más vendidos de la sucursal. Con `ids`, justo esos.
+// Con `clientId`, cada uno trae en `tiers` los precios de ese cliente.
+export function listPosProducts({ q = '', categoryId, branchId, clientId, ids = [], page = 0, size = 40 } = {}) {
+  const p = new URLSearchParams({ page: String(page), size: String(size) });
+  if (q) p.set('q', q);
+  if (categoryId != null) p.set('categoryId', String(categoryId));
+  if (branchId != null) p.set('branchId', String(branchId));
+  if (clientId != null) p.set('clientId', String(clientId));
+  ids.forEach((id) => p.append('ids', String(id)));
+  return api.get(`/api/pos/products?${p.toString()}`);
+}

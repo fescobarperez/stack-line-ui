@@ -53,6 +53,12 @@ tabla, `Button` para todo botón, `StatCard` para las tarjetas de indicador.
 Existen precisamente para que no haya cinco estilos de lo mismo; una tabla
 escrita a mano se nota de inmediato.
 
+**El catálogo no se descarga entero**: una ferretería tiene 15,000 productos. Una
+tabla usa `useProductPage` + `<DataTable remote>` (página, orden y filtros los
+resuelve el ERP) y sus totales `useProductSummary`; para elegir uno,
+`ProductPicker`; para ir agregando con el teclado o el lector, `ProductAdder`; la
+caja, `usePosProducts`.
+
 **Botones**: `variant` gobierna la apariencia (`accent`, `tonal`, `ghost`,
 `danger`, `icon`…). `className` es solo para posicionamiento puntual, nunca para
 variantes. `variant="icon"` da el botón redondo sin borde de las filas de tabla;

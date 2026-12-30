@@ -102,12 +102,16 @@ export function frenosDelPos(pagos = [], total = 0, recibido = '') {
   return out;
 }
 
+/** Vender al crédito. No es una forma de pago: no entra dinero, así que no se divide ni lleva cambio. */
+export const CREDITO = 'credito';
+
 /**
  * La forma de pago de la venta para POST /api/sales: una sola sin referencia
  * va como siempre en `paymentMethod`; dividida o con autorización, en
  * `payments` (se guarda cada forma con su referencia y el ticket la detalla).
  */
 export function pagoDeVenta(pagos = [], total = 0) {
+  if (pagos[0]?.method === CREDITO) return { credit: true, paymentMethod: CREDITO, payments: null };
   if (pagos.length <= 1 && !pagos[0]?.reference?.trim()) {
     const m = pagos[0]?.method ?? 'efectivo';
     return { paymentMethod: COMO_ANTES[m] || m, payments: null };

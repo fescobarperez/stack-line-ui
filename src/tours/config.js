@@ -36,7 +36,7 @@ export default {
     {
       id: 'opcion', donde: 'cfg-menu',
       titulo: ['tour.config.menuTitle', 'Cada tema tiene su sección'],
-      texto: ['tour.config.menuText', 'Facturas, cotizaciones, inventario, avisos y correo. Impuestos es la de la etiqueta.'],
+      texto: ['tour.config.menuText', 'Facturas, caja, cotizaciones, inventario, avisos y correo. Impuestos es la de la etiqueta.'],
       falta: ['tour.config.menuAsk', 'Toca «Impuestos»'],
       hecho: (p) => p.seccionConfig === 'impuestos', ayuda: (p) => p.verSeccionConfig('impuestos'),
     },

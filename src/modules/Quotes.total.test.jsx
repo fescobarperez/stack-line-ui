@@ -73,6 +73,30 @@ describe('total en la lista de cotizaciones', () => {
   });
 });
 
+describe('con el IVA dentro de los precios', () => {
+  it('el resumen lo dice y separa el IVA del total', async () => {
+    guardadas = [{ ...cot(5, 'enviada', 622, 622), pricesIncludeTax: true, taxRate: 12 }, cot(2, 'aprobada', 120, 134.4)];
+    const normal = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url) => (url === '/api/quotes/5/charges'
+      ? { subtotal: 622, manualAdjustment: 0, taxRate: 12, charges: [], adjustedBase: 555.36, tax: 66.64, total: 622, pricesIncludeTax: true }
+      : normal(url)));
+    pinta();
+    fireEvent.click(await screen.findByText('COT-5'));
+    expect(await screen.findByText('Los precios, los cargos y la ganancia ya llevan el IVA')).toBeTruthy();
+    const renglon = (rotulo) => screen.getByText(rotulo).closest('.quote-sum-row').textContent;
+    expect(renglon('Subtotal sin IVA')).toContain('555.36');
+    expect(renglon('IVA (12%)')).toContain('66.64');
+    expect(screen.queryByText('Base ajustada')).toBeNull();
+  });
+
+  it('las demás siguen igual', async () => {
+    pinta();
+    fireEvent.click(await screen.findByText('COT-5'));
+    expect(await screen.findByText('Base ajustada')).toBeTruthy();
+    expect(screen.queryByText('Subtotal sin IVA')).toBeNull();
+  });
+});
+
 describe('si el total cambia dentro del detalle', () => {
   it('por un ajuste, la lista y la tarjeta lo siguen', async () => {
     pinta();
@@ -91,5 +115,21 @@ describe('si el total cambia dentro del detalle', () => {
     fireEvent.click(await screen.findByText('COT-7'));
     await waitFor(() => expect(within(fila('COT-7')).getByText('Q 22,000.00')).toBeTruthy());
     expect(vecesPedida()).toBe(2);
+  });
+
+  it('por editar las líneas de un borrador, el resumen también', async () => {
+    const normal = api.put.getMockImplementation();
+    api.put.mockImplementation(async (url, body) => {
+      if (url !== '/api/quotes/7') return normal(url, body);
+      Object.assign(guardadas.find((q) => q.id === 7), { total: 23000 });
+      return { ...guardadas.find((q) => q.id === 7) };
+    });
+    pinta();
+    fireEvent.click(await screen.findByText('COT-7'));
+    const total = () => document.querySelector('.quote-sum-total')?.textContent || '';
+    await waitFor(() => expect(total()).toContain('21,000.00'));
+    fireEvent.click(screen.getByText('Editar borrador'));
+    fireEvent.click(await screen.findByText('Guardar cambios'));
+    await waitFor(() => expect(total()).toContain('23,000.00'));
   });
 });

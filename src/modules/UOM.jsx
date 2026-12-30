@@ -9,10 +9,13 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.jsx';
 import Button from '../components/Button.jsx';
 import DataTable from '../components/DataTable.jsx';
+import { SellStepField } from '../components/ProductSaleFields.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useUomUnits } from '../hooks/useOperations.js';
-import { useProducts } from '../hooks/useCatalog.js';
+import { useProductPage, useProductSummary } from '../hooks/useProductPage.js';
 import { createUnit, updatePurchaseUnit, updateUnit } from '../api/wave2.js';
+import { mostrarCantidad } from '../lib/cantidades.js';
+import { leerPaso } from '../lib/fichaVenta.js';
 import { nombreDeUnidad, unidadesDeCompra } from '../lib/unidades.js';
 import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
@@ -47,45 +50,55 @@ const TYPE_BADGE = {
 
 // ── (catálogo y productos vienen del backend)
 
-// ── Modal: nueva UOM ──────────────────────────────────────────────────────
+// ── Modal: unidad nueva, o de cuánto en cuánto se vende una que ya existe ──
 
-function NewUomModal({ uoms, onSave, onClose }) {
+function UomModal({ unit = null, uoms, onSave, onClose }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState({ code: '', name: '', symbol: '', type: 'count' });
+  const [form, setForm] = useState(unit
+    ? { code: unit.code, name: unit.name, symbol: unit.symbol ?? '', type: unit.type, sellStep: String(unit.sellStep) }
+    : { code: '', name: '', symbol: '', type: 'count', sellStep: '1' });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const valid = form.code.trim() && form.name.trim() && form.symbol.trim()
-    && !uoms.find(u => u.code.toUpperCase() === form.code.toUpperCase().trim());
-  const guardar = () => onSave({ ...form, code: form.code.trim(), base: false, active: true });
+  const paso = leerPaso(form.sellStep);
+  const valid = paso != null && (unit || (form.code.trim() && form.name.trim() && form.symbol.trim()
+    && !uoms.find(u => u.code.toUpperCase() === form.code.toUpperCase().trim())));
+  const guardar = () => onSave(unit ? { ...unit, sellStep: paso } : { ...form, code: form.code.trim(), sellStep: paso });
 
-  useTourScreen({ conUnidad: Boolean(valid), llenar: setForm, guardarUnidad: guardar });
+  useTourScreen({ conUnidad: Boolean(valid), llenar: (datos) => setForm((f) => ({ ...f, ...datos })), guardarUnidad: guardar });
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" style={{ width: 380 }} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>{t('uom.newUomTitle', 'Nueva unidad de medida')}</h3>
+          <h3>{unit ? nombreDeUnidad(unit.name, t) : t('uom.newUomTitle', 'Nueva unidad de medida')}</h3>
           <button className="icon-btn" onClick={onClose}><Icon name="close" /></button>
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-tour="uom-form">
-          <div className="field-group">
-            <label className="field-label">{t('common.code', 'Código')}</label>
-            <input className="field-input" placeholder={t('uom.ejTnd', 'ej. TND')} maxLength={6}
-              value={form.code} onChange={e => set('code', e.target.value.toUpperCase())} />
-          </div>
-          <div className="field-group">
-            <label className="field-label">{t('common.name', 'Nombre')}</label>
-            <input className="field-input" placeholder={t('uom.ejTonelada', 'ej. Tonelada')} value={form.name} onChange={e => set('name', e.target.value)} />
-          </div>
-          <div className="field-group">
-            <label className="field-label">{t('uom.symbol', 'Símbolo')}</label>
-            <input className="field-input" placeholder={t('uom.ejT', 'ej. t')} maxLength={6} value={form.symbol} onChange={e => set('symbol', e.target.value)} />
-          </div>
-          <div className="field-group">
-            <label className="field-label">{t('common.type', 'Tipo')}</label>
-            <Autocomplete value={form.type} onChange={(id) => set('type', id == null ? '' : String(id))}
-              options={Object.entries(TYPE_LABEL).map(([k, v]) => ({ id: k, name: v }))}
-              allowClear={false} emptyText={t('uom.sinTipos', 'Sin tipos')} aria-label={t('uom.tipoDeUnidad', 'Tipo de unidad')} />
-          </div>
+          {/* Los productos guardan el nombre de su unidad: por eso, en una que ya existe, no se cambia. */}
+          {!unit && (
+            <>
+              <div className="field-group">
+                <label className="field-label">{t('common.code', 'Código')}</label>
+                <input className="field-input" placeholder={t('uom.ejTnd', 'ej. TND')} maxLength={6}
+                  value={form.code} onChange={e => set('code', e.target.value.toUpperCase())} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">{t('common.name', 'Nombre')}</label>
+                <input className="field-input" placeholder={t('uom.ejTonelada', 'ej. Tonelada')} value={form.name} onChange={e => set('name', e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">{t('uom.symbol', 'Símbolo')}</label>
+                <input className="field-input" placeholder={t('uom.ejT', 'ej. t')} maxLength={6} value={form.symbol} onChange={e => set('symbol', e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">{t('common.type', 'Tipo')}</label>
+                <Autocomplete value={form.type} onChange={(id) => set('type', id == null ? '' : String(id))}
+                  options={Object.entries(TYPE_LABEL).map(([k, v]) => ({ id: k, name: v }))}
+                  allowClear={false} emptyText={t('uom.sinTipos', 'Sin tipos')} aria-label={t('uom.tipoDeUnidad', 'Tipo de unidad')} />
+              </div>
+            </>
+          )}
+          <SellStepField value={form.sellStep} onChange={(v) => set('sellStep', v)}
+            hint={t('uom.sellStepHint', 'Lo toman los productos nuevos que se midan así; los que ya tienes se cambian en su ficha.')} />
         </div>
         <div className="modal-foot">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
@@ -110,6 +123,7 @@ function mapUnit(u) {
     symbol: u.symbol,
     type: u.uomType,
     base: !!u.isBase,
+    sellStep: Number(u.sellStep) || 1,
     active: u.active !== false,
   };
 }
@@ -198,21 +212,18 @@ export default function UOM({ pushToast }) {
   const { t } = useTranslation();
   const [tab, setTab]         = useState('catalog');
   const { items: unitsRaw, reload: reloadUnits } = useUomUnits();
-  const { items: productsRaw, reload: reloadProducts } = useProducts();
   const uoms = useMemo(() => unitsRaw.map(mapUnit), [unitsRaw]);
-  const products = useMemo(() => productsRaw.map(mapProdConv), [productsRaw]);
   const [search, setSearch]   = useState('');       // filtro tab Conversiones (productos)
+  const { items: productsRaw, reload: reloadProducts, remote } = useProductPage({ search });
+  const products = useMemo(() => productsRaw.map(mapProdConv), [productsRaw]);
+  const resumen = useProductSummary();
   const [unitSearch, setUnitSearch] = useState(''); // filtro tab Catálogo (unidades)
   const [selected, setSelected] = useState(null);
   const [showUomModal, setShowUomModal] = useState(false);
+  const [editing, setEditing] = useState(null);   // la unidad a la que se le cambia «Se vende de a»
   const [saving, setSaving] = useState(false);
 
-  const multiCount  = products.filter(p => p.otra).length;
   const totalUoms   = uoms.filter(u => u.active).length;
-
-  const filtered = products.filter(p =>
-    !search || p.name.toLowerCase().includes(search.toLowerCase()) || p.sku.toLowerCase().includes(search.toLowerCase())
-  );
 
   const q = unitSearch.toLowerCase();
   const filteredUoms = uoms.filter(u =>
@@ -224,7 +235,7 @@ export default function UOM({ pushToast }) {
 
   const toggleUomActive = async (u) => {
     try {
-      await updateUnit(u.id, { code: u.code, name: u.name, symbol: u.symbol, uomType: u.type, isBase: u.base, active: !u.active });
+      await updateUnit(u.id, { code: u.code, name: u.name, symbol: u.symbol, uomType: u.type, isBase: u.base, active: !u.active, sellStep: u.sellStep });
       await reloadUnits();
     } catch (err) {
       pushToast(t('uom.noSePudoActualizarLaUom', 'No se pudo actualizar la UOM:') + ' ' + err.message, 'danger');
@@ -233,7 +244,7 @@ export default function UOM({ pushToast }) {
 
   const addUom = async (uom) => {
     try {
-      await createUnit({ code: uom.code, name: uom.name, symbol: uom.symbol, uomType: uom.type, isBase: false, active: true });
+      await createUnit({ code: uom.code, name: uom.name, symbol: uom.symbol, uomType: uom.type, isBase: false, active: true, sellStep: uom.sellStep });
       await reloadUnits();
       setShowUomModal(false);
       pushToast(t('uom.uomCreada', 'UOM "{{name}}" creada', { name: uom.name }), 'success');
@@ -242,11 +253,22 @@ export default function UOM({ pushToast }) {
     }
   };
 
+  const saveSellStep = async (u) => {
+    try {
+      await updateUnit(u.id, { code: u.code, name: u.name, symbol: u.symbol, uomType: u.type, isBase: u.base, active: u.active, sellStep: u.sellStep });
+      await reloadUnits();
+      setEditing(null);
+      pushToast(t('uom.sellStepSaved', '"{{name}}" se vende de a {{n}}', { name: u.name, n: mostrarCantidad(u.sellStep) }), 'success');
+    } catch (err) {
+      pushToast(t('uom.noSePudoActualizarLaUom', 'No se pudo actualizar la UOM:') + ' ' + err.message, 'danger');
+    }
+  };
+
   const savePurchaseUnit = async (datos) => {
     setSaving(true);
     try {
       await updatePurchaseUnit(selected.id, datos);
-      await reloadProducts();
+      await Promise.all([reloadProducts(), resumen.reload()]);
       pushToast(t('uom.purchaseSaved', '"{{name}}": unidad de compra guardada', { name: selected.name }), 'success');
       setSelected(null);
     } catch (err) {
@@ -260,9 +282,10 @@ export default function UOM({ pushToast }) {
   const uomColumns = [
     { key: 'code', header: t('common.code', 'Código'), sortable: true, card: 'subtitle', render: (u) => <strong className="num">{u.code}</strong> },
     { key: 'name', header: t('common.name', 'Nombre'), sortable: true, mono: false, card: 'title', render: (u) => <span className="nm">{u.name}</span> },
-    { key: 'symbol', header: t('uom.symbol', 'Símbolo'), render: (u) => <span className="sku">{u.symbol}</span> },
+    { key: 'symbol', hideOnTablet: true, header: t('uom.symbol', 'Símbolo'), render: (u) => <span className="sku">{u.symbol}</span> },
     { key: 'type', header: t('common.type', 'Tipo'), sortable: true, render: (u) => <span className={`badge-m3 ${TYPE_BADGE[u.type] || ''}`}>{TYPE_LABEL[u.type] || u.type || '—'}</span> },
-    { key: 'base', header: t('uom.base', 'Base'), align: 'center', render: (u) => u.base ? <span className="badge-m3 success">{t('uom.baseLabel', 'Base')}</span> : <span className="sku">—</span> },
+    { key: 'sellStep', header: t('productSale.sellStep', 'Se vende de a'), align: 'right', sortable: true, render: (u) => <span className="num">{mostrarCantidad(u.sellStep)}</span> },
+    { key: 'base', hideOnTablet: true, header: t('uom.base', 'Base'), align: 'center', render: (u) => u.base ? <span className="badge-m3 success">{t('uom.baseLabel', 'Base')}</span> : <span className="sku">—</span> },
     { key: 'active', header: t('common.status', 'Estado'), align: 'center', sortable: true, card: 'badge', render: (u) => <StatusBadge tone={u.active ? 'success' : undefined}>{u.active ? t('uom.active', 'Activa') : t('uom.inactive', 'Inactiva')}</StatusBadge> },
   ];
   const prodColumns = [
@@ -277,7 +300,7 @@ export default function UOM({ pushToast }) {
 
   // Para el recorrido guiado (tours/uom.js); la unidad nueva publica lo suyo desde su diálogo.
   useTourScreen({
-    busy: showUomModal || Boolean(selected),
+    busy: showUomModal || Boolean(selected) || Boolean(editing),
     creando: showUomModal,
     verCatalogo: () => { setUnitSearch(''); setTab('catalog'); },
     verProductos: () => { setSearch(''); setTab('products'); },
@@ -309,17 +332,17 @@ export default function UOM({ pushToast }) {
         />
         <StatCard icon="transfer"
           label={t('uom.otherUnit', 'Se compran en otra unidad')}
-          value={multiCount}
+          value={resumen.ver(resumen.otherPurchaseUnit.toLocaleString('es-GT'))}
           foot={t('uom.otherUnitFoot', 'Por caja, paquete u otra')}
         />
         <StatCard icon="box"
           label={t('uom.sameUnitCount', 'Se compran como se guardan')}
-          value={products.length - multiCount}
+          value={resumen.ver((resumen.products - resumen.otherPurchaseUnit).toLocaleString('es-GT'))}
           foot={t('uom.sameUnitFoot', 'Sin conversión')}
         />
         <StatCard icon="box"
           label={t('uom.totalProducts', 'Total productos')}
-          value={products.length}
+          value={resumen.ver(resumen.products.toLocaleString('es-GT'))}
           foot={t('uom.totalFoot', 'En tu catálogo')}
         />
       </div>
@@ -354,11 +377,18 @@ export default function UOM({ pushToast }) {
             density="compact"
             pageSize={12}
             empty={t('uom.noUnits', 'Sin unidades')}
-            actions={(u) => !u.base ? (
-              <Button variant="ghost" size="sm" onClick={() => toggleUomActive(u)}>
-                {u.active ? t('uom.deactivate', 'Desactivar') : t('uom.activate', 'Activar')}
-              </Button>
-            ) : null}
+            onRowClick={setEditing}
+            actions={(u) => (
+              <>
+                {!u.base && (
+                  <Button variant="ghost" size="sm" onClick={() => toggleUomActive(u)}>
+                    {u.active ? t('uom.deactivate', 'Desactivar') : t('uom.activate', 'Activar')}
+                  </Button>
+                )}
+                <button className="icon-btn" title={t('common.edit', 'Editar')} aria-label={t('common.edit', 'Editar')}
+                  onClick={() => setEditing(u)}><Icon name="edit" size={18} /></button>
+              </>
+            )}
           />
         </>
       )}
@@ -370,7 +400,7 @@ export default function UOM({ pushToast }) {
             <div className="filterbar-search">
               <Icon name="search" size={12} />
               <input className="input"
-                placeholder={t('uom.searchPlaceholder', 'Buscar producto o SKU…')}
+                placeholder={t('uom.searchPlaceholder', 'Buscar por nombre, código, marca…')}
                 value={search} onChange={e => setSearch(e.target.value)} />
             </div>
           </div>
@@ -378,9 +408,9 @@ export default function UOM({ pushToast }) {
             data-tour="uom-products"
             rowKey={(p) => p.sku}
             columns={prodColumns}
-            rows={filtered}
+            rows={products}
+            remote={remote}
             density="compact"
-            pageSize={12}
             onRowClick={setSelected}
             onEdit={setSelected}
             empty={t('uom.noProducts', 'Sin productos')}
@@ -394,7 +424,8 @@ export default function UOM({ pushToast }) {
       )}
 
       {/* Modales */}
-      {showUomModal  && <NewUomModal  uoms={uoms}     onSave={addUom}  onClose={() => setShowUomModal(false)} />}
+      {showUomModal && <UomModal uoms={uoms} onSave={addUom} onClose={() => setShowUomModal(false)} />}
+      {editing && <UomModal unit={editing} uoms={uoms} onSave={saveSellStep} onClose={() => setEditing(null)} />}
     </div>
   );
 }

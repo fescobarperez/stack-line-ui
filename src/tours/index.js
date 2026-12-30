@@ -24,6 +24,7 @@ import payroll from './payroll.js';
 import pos from './pos.js';
 import postingtemplates from './postingtemplates.js';
 import presupuestos from './presupuestos.js';
+import pricelists from './pricelists.js';
 import projects from './projects.js';
 import promotions from './promotions.js';
 import purchases from './purchases.js';
@@ -43,7 +44,7 @@ import variants from './variants.js';
 export const TOURS = {
   dashboard, pos, billing, returns, cash,
   inventory, rawmaterials, variants, stockcount, uom, purchases, transfers,
-  reports, quotes, projects, promotions,
+  reports, quotes, projects, promotions, pricelists,
   clients, loyalty, cxc, cxp,
   patients, agenda, salud_billing: saludBilling, salud_followup: saludFollowup, salud_reports: saludReports,
   accounting, postingtemplates, costcenters, presupuestos, ledger, financials, banks, bankrec,

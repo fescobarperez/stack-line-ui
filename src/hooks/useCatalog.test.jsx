@@ -4,7 +4,6 @@ import { renderHook, waitFor } from '@testing-library/react';
 vi.mock('../api/catalog.js', () => ({
   listProducts: vi.fn(), listCategories: vi.fn(), createProduct: vi.fn(), updateProduct: vi.fn(), deleteProduct: vi.fn(),
 }));
-vi.mock('../api/inventory.js', () => ({ listStock: vi.fn(async () => [{ productId: 130, quantity: 4 }, { productId: 130, quantity: 3 }]) }));
 
 import { listProducts } from '../api/catalog.js';
 import { useProducts } from './useCatalog.js';
@@ -12,13 +11,13 @@ import { useProducts } from './useCatalog.js';
 beforeEach(() => {
   listProducts.mockReset();
   listProducts.mockImplementation(async ({ page, size }) => ({
-    content: Array.from({ length: Math.max(0, Math.min(size, 130 - page * size)) }, (_, i) => ({ id: page * size + i + 1, name: 'P' })),
+    content: Array.from({ length: Math.max(0, Math.min(size, 130 - page * size)) }, (_, i) => ({ id: page * size + i + 1, name: 'P', stock: 7 })),
     totalSize: 130,
   }));
 });
 
 describe('useProducts', () => {
-  it('sin tamaño trae el catálogo completo: de él vende el POS y sale el valor del inventario', async () => {
+  it('sin tamaño trae todos los que cumplen, con su existencia', async () => {
     const { result } = renderHook(() => useProducts({ itemType: 'sellable' }));
     await waitFor(() => expect(result.current.items).toHaveLength(130));
     expect(result.current).toMatchObject({ total: 130, hasMore: false });

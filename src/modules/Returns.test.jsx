@@ -54,6 +54,21 @@ describe('Devoluciones', () => {
     expect(screen.getByText('Anulada')).toBeInTheDocument();
   });
 
+  it('al reenviar una rechazada dice cómo quedó, no que ya está autorizada', async () => {
+    api.listCreditNotes.mockResolvedValue({ content: [{ ...NOTAS[0], felStatus: 'rechazada', felError: 'NIT inactivo.' }] });
+    api.retryCreditNoteFel.mockResolvedValueOnce({ felStatus: 'rechazada', felError: 'NIT inactivo.' })
+      .mockResolvedValueOnce({ felStatus: 'pendiente' }).mockResolvedValueOnce({ felStatus: 'autorizada' });
+    const toast = vi.fn();
+    render(<Returns pushToast={toast} />);
+    const reenviar = async () => fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+    await reenviar();
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('La SAT no la aceptó: NIT inactivo.', 'danger'));
+    await reenviar();
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('todavía no contesta')));
+    await reenviar();
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('autorizada'), 'success'));
+  });
+
   it('devuelve unidades de la venta, al precio vendido y del turno propio', async () => {
     const { dialogo, emitir, pushToast } = await abrir();
     expect(emitir).toBeDisabled();
@@ -67,6 +82,24 @@ describe('Devoluciones', () => {
       items: [{ saleItemId: 7, quantity: 1 }], amount: null,
     }));
     expect(pushToast).toHaveBeenCalledWith(expect.stringContaining('NCR-9'), 'success');
+  });
+
+  it('el mismo producto en dos unidades son dos renglones, y dice qué regresa', async () => {
+    const { dialogo, emitir } = await abrir({
+      ...VENTA, total: 687.5, remaining: 687.5, moneyLimit: 687.5,
+      lines: [
+        { saleItemId: 7, productId: 96, name: 'Clavo', unit: 'Quintal', quantity: 1, returned: 0, available: 1, net: 590 },
+        { saleItemId: 8, productId: 96, name: 'Clavo', unit: 'Libra', quantity: 15, returned: 0, available: 15, net: 97.5 },
+      ],
+    });
+    fireEvent.change(within(dialogo).getByLabelText('Devolver Clavo Quintal'), { target: { value: '1' } });
+    fireEvent.change(within(dialogo).getByLabelText('Devolver Clavo Libra'), { target: { value: '5' } });
+    motivo(dialogo);
+    expect(within(dialogo).getByRole('status').textContent).toContain('Regresa a bodega: 1 Quintal, 5 Libra');
+    fireEvent.click(emitir);
+    await waitFor(() => expect(api.createCreditNote).toHaveBeenCalledWith(expect.objectContaining({
+      items: [{ saleItemId: 7, quantity: 1 }, { saleItemId: 8, quantity: 5 }],
+    })));
   });
 
   it('no deja devolver más de lo que queda', async () => {

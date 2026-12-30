@@ -8,7 +8,7 @@ const AGUA = -4;
 export function practicaVariants({ t, logra }) {
   const bodega = bodegaDePractica(t);
   const variante = (id, productId, attributeType, attributeValue, price, cost, stock, minStock) => ({
-    id, productId, productName: bodega.producto(productId).name, attributeType, attributeValue,
+    id, productId, productName: bodega.producto(productId).name, categoryName: bodega.producto(productId).categoryName, attributeType, attributeValue,
     sku: `EJ-${-productId}-${-id}`, price, cost, stock, minStock, active: true,
   });
   let variantes = [
@@ -22,7 +22,7 @@ export function practicaVariants({ t, logra }) {
     if (method === 'POST' && ruta === '/api/product-variants' && bodega.producto(body.productId)) {
       const ya = variantes.find((v) => v.sku === body.sku);   // dos toques no la repiten
       if (ya) return ya;
-      const nueva = { ...body, id: -1 - variantes.length, productName: bodega.producto(body.productId).name };
+      const nueva = { ...body, id: -1 - variantes.length, productName: bodega.producto(body.productId).name, categoryName: bodega.producto(body.productId).categoryName };
       variantes = [nueva, ...variantes];
       logra('agregada');
       return nueva;

@@ -83,8 +83,10 @@ function zip(entradas) {
 
 // ── XML de la hoja ───────────────────────────────────────────────────────────
 
+/** Un carácter de control pegado de otro programa no se ve, y basta uno para que Excel no abra el libro. */
 function esc(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // eslint-disable-next-line no-control-regex
+  return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 /** 0 → A, 25 → Z, 26 → AA. */
@@ -94,7 +96,7 @@ function columna(i) {
   return s;
 }
 
-const NORMAL = 0, NEGRITA = 1, MONEDA = 2, MONEDA_NEGRITA = 3, EMPRESA = 4, TITULO = 5, GRIS = 6;
+const NORMAL = 0, NEGRITA = 1, MONEDA = 2, MONEDA_NEGRITA = 3, EMPRESA = 4, TITULO = 5, GRIS = 6, TEXTO = 7;
 
 /** Ancho de cada columna según lo que lleva, entre 10 y 50 letras. Con las primeras 500 filas basta. */
 function anchosDe(bloque) {
@@ -145,12 +147,15 @@ function encabezadoXml(e, bloque) {
 
 /**
  * Una hoja a partir de un bloque.
- * @param {{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array, fuertes?:number[]}} bloque
- *   `totales` es la última fila, en negrita; `fuertes`, las filas de datos que también van así
+ * @param {{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array, fuertes?:number[], textos?:number[], paraLlenar?:boolean}} bloque
+ *   `totales` es la última fila, en negrita; `fuertes`, las filas de datos que también van así.
+ *   `textos` son columnas que Excel no debe convertir (un código 00123 o 7501234567890) y
+ *   `paraLlenar` deja fija la cabecera y los números sin formato: es una hoja en la que se escribe
  */
 function hojaXml(bloque, encabezado) {
   const moneda = new Set(bloque.moneda || []);
   const fuertes = new Set(bloque.fuertes || []);
+  const textos = new Set(bloque.textos || []);
   const filas = encabezado ? encabezadoXml(encabezado, bloque) : [];
 
   if (bloque.cabeceras) {
@@ -161,6 +166,8 @@ function hojaXml(bloque, encabezado) {
     const n = filas.length + 1;
     const deImporte = esFilaDeImporte(fila);
     filas.push(`<row r="${n}">${fila.map((v, i) => {
+      if (textos.has(i)) return celdaXml(v == null ? '' : String(v), n, i, TEXTO);
+      if (bloque.paraLlenar) return celdaXml(v, n, i, normal);
       // Formato de moneda en las columnas declaradas y, ademas, en cualquier
       // numero con decimales: en un bloque de "indicador / valor" conviven un
       // importe y un conteo, y solo el importe debe llevar los dos decimales.
@@ -172,11 +179,14 @@ function hojaXml(bloque, encabezado) {
   if (bloque.totales) agregar(bloque.totales, NEGRITA, MONEDA_NEGRITA);
 
   const anchos = anchosDe(bloque)
-    .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+    .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"${textos.has(i) ? ` style="${TEXTO}"` : ''}/>`).join('');
+  const fija = bloque.paraLlenar
+    ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
 
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
     + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    + fija
     + (anchos ? `<cols>${anchos}</cols>` : '')
     + `<sheetData>${filas.join('')}</sheetData>${encabezado ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
 }
@@ -207,7 +217,7 @@ const ESTILOS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<fill><patternFill patternType="gray125"/></fill></fills>'
   + '<borders count="1"><border/></borders>'
   + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-  + '<cellXfs count="7">'
+  + '<cellXfs count="8">'
   + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
   + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
   + '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
@@ -215,6 +225,7 @@ const ESTILOS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
   + '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
   + '<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+  + '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
   + '</cellXfs>'
   // Sin <cellStyles> Excel considera el libro incompleto y ofrece repararlo.
   + '<cellStyles count=\'1\'><cellStyle name=\'Normal\' xfId=\'0\' builtinId=\'0\'/></cellStyles>'
@@ -237,7 +248,7 @@ function nombreHoja(titulo, usados) {
  * Arma y descarga un .xlsx con una pestaña por bloque.
  *
  * @param {string} nombre  nombre del archivo, sin extensión
- * @param {Array<{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array, fuertes?:number[]}>} bloques
+ * @param {Array<{titulo?:string, cabeceras?:string[], filas:Array<Array>, moneda?:number[], totales?:Array, fuertes?:number[], textos?:number[], paraLlenar?:boolean}>} bloques
  * @param {object} [encabezado]  lo que devuelve `encabezadoDe` (lib/encabezado.js); va arriba en cada pestaña
  * @returns {number} cuántas filas de datos se escribieron
  */
@@ -270,7 +281,7 @@ export function descargaXlsx(nombre, bloques, encabezado = null) {
 
   const libro = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
-    + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+    + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>'
     + hojas.map((h, i) => `<sheet name="${esc(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')
     + '</sheets></workbook>';
 

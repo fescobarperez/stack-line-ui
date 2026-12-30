@@ -58,6 +58,7 @@ import CostCenters from './modules/CostCenters.jsx';
 import Quotes from './modules/Quotes.jsx';
 import Payroll from './modules/Payroll.jsx';
 import FixedAssets from './modules/FixedAssets.jsx';
+import PriceLists from './modules/PriceLists.jsx';
 import Promotions from './modules/Promotions.jsx';
 import Presupuestos from './modules/Presupuestos.jsx';
 import Loyalty from './modules/Loyalty.jsx';
@@ -98,6 +99,7 @@ const NAV = [
       { id: 'quotes',      label: 'Cotizaciones', icon: 'receipt' },
       { id: 'projects',    label: 'Proyectos',    icon: 'box'              },
       { id: 'promotions',  label: 'Promociones',  icon: 'tag'              },
+      { id: 'pricelists',  label: 'Listas de precios', icon: 'price_change' },
     ],
   },
   {
@@ -180,6 +182,7 @@ const MODULE_MAP = {
   payroll:      Payroll,
   fixedassets:  FixedAssets,
   promotions:   Promotions,
+  pricelists:   PriceLists,
   presupuestos: Presupuestos,
   loyalty:      Loyalty,
   // FEL · SAT quedó dentro de Facturación: la dirección vieja abre la vista unificada.

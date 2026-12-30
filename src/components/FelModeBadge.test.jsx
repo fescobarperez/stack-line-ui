@@ -13,8 +13,13 @@ describe('FelModeBadge', () => {
     expect(screen.getByText('FEL simulado')).toHaveAttribute('title', expect.stringContaining('no se envían a la SAT'));
   });
 
-  it('sin dato del ERP no supone nada', () => {
-    const { container } = render(<><FelModeBadge /><FelModeBadge mode={null} /></>);
+  it('en el ambiente de pruebas avisa que no tienen validez', () => {
+    render(<FelModeBadge mode="pruebas" />);
+    expect(screen.getByText('FEL de pruebas')).toHaveAttribute('title', expect.stringContaining('no tienen validez fiscal'));
+  });
+
+  it('sin dato del ERP no supone nada, y en producción no hay qué avisar', () => {
+    const { container } = render(<><FelModeBadge /><FelModeBadge mode={null} /><FelModeBadge mode="produccion" /></>);
     expect(container).toBeEmptyDOMElement();
   });
 });

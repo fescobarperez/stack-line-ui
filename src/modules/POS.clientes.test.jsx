@@ -36,7 +36,7 @@ describe('POS · cliente de la venta', () => {
     const onSelect = montar();
     buscar('91169313');
     fireEvent.click(await screen.findByText('Ana López'));
-    expect(onSelect).toHaveBeenCalledWith({ id: 7, name: 'Ana López', nit: '9116931-3', type: 'Consumidor final' });
+    expect(onSelect).toHaveBeenCalledWith({ id: 7, name: 'Ana López', nit: '9116931-3', type: 'Consumidor final', priceList: null });
     expect(listClients).toHaveBeenCalledWith({ search: '91169313', size: 8 });
     expect(screen.queryByText('Cliente nuevo')).toBeNull();
   });
@@ -98,7 +98,7 @@ describe('POS · cliente de la venta', () => {
     fireEvent.change(screen.getByLabelText('NIT o CUI'), { target: { value: '91169313' } });
     fireEvent.click(screen.getByRole('button', { name: 'Usar en la venta' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Usar ese cliente' }));
-    expect(onSelect).toHaveBeenCalledWith({ id: 9, name: 'Pedro G.', nit: '9116931-3', type: 'Consumidor final' });
+    expect(onSelect).toHaveBeenCalledWith({ id: 9, name: 'Pedro G.', nit: '9116931-3', type: 'Consumidor final', priceList: null });
   });
 
   it('al reabrir con un cliente nuevo pendiente, vuelve con sus datos', async () => {

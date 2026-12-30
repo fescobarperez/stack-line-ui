@@ -70,6 +70,16 @@ const CUERPOS = {
     ]),
   }),
 
+  pos_no_stock: (p, r, t) => ({
+    montoLabel: t('authz.noStock', 'Valor de lo que no hay'),
+    campos: campos([
+      [t('common.client', 'Cliente'), p.cliente],
+      ...(Array.isArray(p.faltan) ? p.faltan : []).map((f) => [
+        f.producto, t('authz.noStockLine', 'Hay {{hay}} y se piden {{pedido}}', { hay: f.hay, pedido: f.pedido }),
+      ]),
+    ]),
+  }),
+
   project_overrun: (p, r, t) => ({
     montoLabel: t('authz.charge', 'Cargo al proyecto'),
     campos: campos([
@@ -137,6 +147,7 @@ export function porQueRequiere(r, t) {
   switch (r.type) {
     case 'tino_operation': return t('authz.whyTino', 'Usaría {{pct}} del tope de TINO', { pct });
     case 'pos_discount': return t('authz.whyDiscount', 'Descuento de {{pct}} sobre la venta', { pct });
+    case 'pos_no_stock': return t('authz.whyNoStock', 'No hay existencia para {{pct}} de esos productos', { pct });
     case 'credit_limit': return t('authz.whyCredit', 'Usaría {{pct}} de su límite de crédito', { pct });
     case 'project_overbill': return t('authz.whyOverbill', 'Llevaría lo facturado a {{pct}} de lo contratado', { pct });
     case 'project_overrun': return t('authz.whyProject', 'Llevaría el proyecto a {{pct}} de lo contratado', { pct });

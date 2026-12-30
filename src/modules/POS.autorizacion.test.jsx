@@ -7,21 +7,18 @@ import i18n from 'i18next';
 
 // POS → descuento autorizado: si la venta falla, reintentarla no vuelve a
 // pedir la contraseña; la venta siguiente sí.
-const { recargar, PRODUCTOS, CAJAS } = vi.hoisted(() => ({
-  recargar: async () => {},
+const { PRODUCTOS, CAJAS } = vi.hoisted(() => ({
   PRODUCTOS: [{ id: 1, sku: 'P-1', name: 'Puerta', price: 1000, stock: 50 }],
   CAJAS: [],
 }));
-vi.mock('../hooks/useCatalog.js', () => ({
-  useProducts: () => ({ items: PRODUCTOS, reload: recargar }), useCategories: () => [],
-}));
+vi.mock('../hooks/useCatalog.js', () => ({ useCategories: () => [] }));
 vi.mock('../hooks/useOperations.js', () => ({
   useCashRegisters: () => ({ items: CAJAS }), usePendingAuthorizations: { refresh: vi.fn() },
 }));
 vi.mock('../api/auth.js', () => ({ sessionUser: () => ({ id: 5 }) }));
 vi.mock('../api/marketing.js', () => ({ applyPromotions: vi.fn(async () => ({ promotions: [], lines: [], totalDiscount: 0 })) }));
 vi.mock('../api/authorizations.js', () => ({ evaluateAuthorization: vi.fn(), createAuthorization: vi.fn() }));
-vi.mock('../api/pos.js', () => ({ createSale: vi.fn() }));
+vi.mock('../api/pos.js', () => ({ getPosOptions: async () => ({}), getPosCredit: vi.fn(), createSale: vi.fn(), listPosProducts: async () => ({ content: PRODUCTOS, totalSize: PRODUCTOS.length }) }));
 vi.mock('../components/SaleTicket.jsx', () => ({ default: () => null }));
 vi.mock('../components/ConfirmDialog.jsx', () => ({ useConfirm: () => async () => true }));
 

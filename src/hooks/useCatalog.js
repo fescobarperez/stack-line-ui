@@ -2,7 +2,6 @@
 // si el backend no responde → lista vacía + error.
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { listProducts, listCategories, createProduct, updateProduct, deleteProduct } from '../api/catalog.js';
-import { listStock } from '../api/inventory.js';
 import { todasLasPaginas } from '../api/pages.js';
 
 /** Tope de la descripción del producto (ProductRequest.MAX_DESCRIPTION en el backend). */
@@ -28,7 +27,7 @@ export function dimensionsPayload(src) {
   };
 }
 
-function mapProduct(p) {
+export function mapProduct(p) {
   return {
     id: p.id,
     sku: p.sku,
@@ -38,9 +37,17 @@ function mapProduct(p) {
     price: p.price,
     cost: p.cost,
     avgCost: p.avgCost,
-    stock: p.stock ?? 0,
+    // Lo que hay en todas las sucursales.
+    stock: Number(p.stock ?? 0),
     min: p.minStock ?? 0,
     unit: p.unit,
+    brand: p.brand ?? '',
+    barcodes: p.barcodes ?? [],
+    // «Se vende de a»: 1 = solo enteros (ver lib/cantidades.js).
+    sellStep: Number(p.sellStep) || 1,
+    // En qué otras unidades se vende (ver lib/fichaVenta.js).
+    saleUnits: p.saleUnits ?? [],
+    volumePrices: p.volumePrices ?? [],
     purchaseUnit: p.purchaseUnit,
     purchaseFactor: p.purchaseFactor,
     // Medida estándar (opcional): base para cotizar muebles a medida.
@@ -71,10 +78,11 @@ function mapProduct(p) {
   };
 }
 
-// Sin `size` trae el catálogo completo: el POS vende de esta lista e Inventario suma
-// su valor, así que a medias dan un resultado equivocado. Con `size` va por páginas
-// (el backend las limita a 100): `loadMore` agrega la siguiente y `reload` vuelve a
-// pedir las ya cargadas para no perder el scroll tras una mutación.
+// Sin `size` trae todos los que cumplen: solo para listas cortas, como la materia
+// prima. Una tabla de productos usa useProductPage; un selector, useProductSearch.
+// Con `size` va por páginas (el backend las limita a 100): `loadMore` agrega la
+// siguiente y `reload` vuelve a pedir las ya cargadas para no perder el scroll tras
+// una mutación.
 export const PRODUCTS_PAGE_SIZE = 100;
 
 export function useProducts({ search = '', itemType = '', size = null } = {}) {
@@ -82,29 +90,17 @@ export function useProducts({ search = '', itemType = '', size = null } = {}) {
   const pageSize = Math.min(size ?? PRODUCTS_PAGE_SIZE, PRODUCTS_PAGE_SIZE);
   const [state, setState] = useState({ items: [], loading: true, loadingMore: false, error: null, total: 0, hasMore: false });
   const pagesLoaded = useRef(1);
-  const stockRef = useRef({});
   const requestId = useRef(0);
   const nextPage = useRef(1);
-
-  const toItems = (rows) => rows.map((p) => ({ ...mapProduct(p), stock: stockRef.current[p.id] ?? 0 }));
 
   const reload = useCallback(async () => {
     const id = ++requestId.current;
     setState((s) => ({ ...s, loading: true }));
     try {
-      // Existencias reales: suma de product_stock por producto (todas las sucursales/lotes).
-      const stockByProduct = {};
-      try {
-        const stock = await listStock();
-        for (const s of stock) {
-          stockByProduct[s.productId] = (stockByProduct[s.productId] ?? 0) + Number(s.quantity ?? 0);
-        }
-      } catch { /* sin stock → queda en 0 */ }
-      stockRef.current = stockByProduct;
       if (completo) {
         const rows = await todasLasPaginas(listProducts, { search, itemType });
         if (id !== requestId.current) return;
-        setState({ items: toItems(rows), loading: false, loadingMore: false, error: null, total: rows.length, hasMore: false });
+        setState({ items: rows.map(mapProduct), loading: false, loadingMore: false, error: null, total: rows.length, hasMore: false });
         return;
       }
       const rows = [];
@@ -119,7 +115,7 @@ export function useProducts({ search = '', itemType = '', size = null } = {}) {
       }
       if (id !== requestId.current) return;
       nextPage.current = page;
-      setState({ items: toItems(rows), loading: false, loadingMore: false, error: null, total, hasMore: rows.length < total });
+      setState({ items: rows.map(mapProduct), loading: false, loadingMore: false, error: null, total, hasMore: rows.length < total });
     } catch (err) {
       if (id !== requestId.current) return;
       setState({ items: [], loading: false, loadingMore: false, error: err, total: 0, hasMore: false });
@@ -137,7 +133,7 @@ export function useProducts({ search = '', itemType = '', size = null } = {}) {
       nextPage.current += 1;
       pagesLoaded.current = nextPage.current;
       setState((s) => {
-        const items = [...s.items, ...toItems(content)];
+        const items = [...s.items, ...content.map(mapProduct)];
         const total = Array.isArray(result) ? items.length : (result.totalSize ?? items.length);
         return { ...s, items, total, loadingMore: false, hasMore: content.length > 0 && items.length < total };
       });

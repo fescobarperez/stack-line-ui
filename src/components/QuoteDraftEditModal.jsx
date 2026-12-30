@@ -48,6 +48,18 @@ export function changedConditions(conds) {
   return cambiadas.length ? cambiadas.map((c) => ({ conditionId: c.conditionId, value: c.value.trim() })) : null;
 }
 
+/**
+ * El precio que se guarda de una línea; nulo = que lo ponga el ERP. Al cambiar la
+ * cantidad puede tocarle otro (por volumen o por la lista del cliente), así que
+ * solo se manda el escrito si la persona lo cambió. Un precio que ya se había
+ * puesto a mano, el ERP lo conserva.
+ */
+export function linePrice(item) {
+  const cambioCantidad = Number(item.quantity) !== Number(item.saved?.quantity);
+  const mismoPrecio = item.unitPrice === item.saved?.unitPrice;
+  return item.productId != null && cambioCantidad && mismoPrecio ? null : Number(item.unitPrice) || 0;
+}
+
 export default function QuoteDraftEditModal({ quote, onClose, onSaved, pushToast }) {
   const { t } = useTranslation();
   const [validUntil, setValidUntil] = useState(quote.validUntil || '');
@@ -59,6 +71,8 @@ export default function QuoteDraftEditModal({ quote, onClose, onSaved, pushToast
   const global = priceDisplay === 'global';
   const [items, setItems] = useState(() => (quote.items || []).map((item) => ({
     id: item.id,
+    productId: item.productId ?? null,
+    saved: { quantity: String(item.qty ?? 1), unitPrice: String(item.unitPrice ?? 0) },
     description: item.name || '',
     quantity: String(item.qty ?? 1),
     unitPrice: String(item.unitPrice ?? 0),
@@ -106,7 +120,7 @@ export default function QuoteDraftEditModal({ quote, onClose, onSaved, pushToast
           id: item.id,
           description: item.description.trim() || null,
           quantity: Number(item.quantity),
-          unitPrice: Number(item.unitPrice) || 0,
+          unitPrice: linePrice(item),
           discount: Number(item.discount) || 0,
           // Vacías = se conservan las que tenga la línea.
           dimensions: lineDimensions(item),
@@ -172,6 +186,9 @@ export default function QuoteDraftEditModal({ quote, onClose, onSaved, pushToast
           <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)', marginBottom: 8 }}>
             {t('quotes.lines', 'LÍNEAS DE LA COTIZACIÓN')}
           </div>
+          {quote.pricesIncludeTax && (
+            <div className="cfg-hint draft-tax-hint">{t('quotes.pricesWithTaxHint', 'Los precios y la ganancia de esta cotización llevan el IVA incluido.')}</div>
+          )}
           <div className="table-wrap" style={{ marginBottom: 16 }}>
             <table className="tbl tbl-stack">
               <thead>
@@ -190,7 +207,9 @@ export default function QuoteDraftEditModal({ quote, onClose, onSaved, pushToast
                   <tr key={item.id}>
                     <td className="stack-title"><input className="field-input" value={item.description} onChange={(e) => setItem(item.id, 'description', e.target.value)} /></td>
                     <td data-label={t('quotes.qty', 'Cant.')}><input className="field-input mono" type="number" min="0.001" step="0.001" style={{ textAlign: 'right' }} value={item.quantity} onChange={(e) => setItem(item.id, 'quantity', e.target.value)} /></td>
-                    <td data-label={t('quotes.unitPriceShort', 'P. Unit.')}><input className="field-input mono" type="number" min="0" step="0.01" style={{ textAlign: 'right' }} value={item.unitPrice} onChange={(e) => setItem(item.id, 'unitPrice', e.target.value)} /></td>
+                    <td data-label={t('quotes.unitPriceShort', 'P. Unit.')}><input className="field-input mono" type="number" min="0" step="0.01" style={{ textAlign: 'right' }} value={item.unitPrice} onChange={(e) => setItem(item.id, 'unitPrice', e.target.value)} />
+                      {linePrice(item) == null && <div className="body-small muted draft-price-note">{t('quotes.priceOnSave', 'Se calcula al guardar')}</div>}
+                    </td>
                     <td data-label={t('common.discount', 'Desc. %')}><input className="field-input mono" type="number" min="0" max="100" step="0.01" style={{ textAlign: 'right' }} value={item.discount} onChange={(e) => setItem(item.id, 'discount', e.target.value)} /></td>
                     <td data-label={t('quotes.dimensionsShort', 'Medidas')} className="stack-wrap">
                       <div className="dims-inputs">

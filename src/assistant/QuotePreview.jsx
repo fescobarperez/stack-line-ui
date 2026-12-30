@@ -42,7 +42,7 @@ export default function QuotePreview({ cotizacion, enviada, pdfUrl, pendiente, c
         </ul>
 
         <dl className="assistant-totals">
-          <dt>{t('assistant.subtotal', 'Subtotal')}</dt>
+          <dt>{cotizacion.tax_included ? t('quotes.calcNetSubtotal', 'Subtotal sin IVA') : t('assistant.subtotal', 'Subtotal')}</dt>
           <dd className="assistant-amount">{cotizacion.subtotal}</dd>
           {cotizacion.tax_label && (
             <>

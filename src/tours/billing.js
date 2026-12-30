@@ -46,7 +46,7 @@ export default {
     {
       id: 'fel', donde: 'billing-fel', si: (p) => p.conFel, sin: conDetalle,
       titulo: ['tour.billing.felTitle', 'Su factura ante la SAT'],
-      texto: ['tour.billing.felText', 'El número con que la SAT la reconoce. Si una venta no lo tiene, aquí mismo la certificas.'],
+      texto: ['tour.billing.felText', 'El número con que la SAT la reconoce. Si la SAT no la acepta, aquí ves por qué, la corriges y la reenvías.'],
     },
     {
       id: 'anular', donde: 'billing-void', sin: conDetalle,

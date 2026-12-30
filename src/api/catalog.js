@@ -33,12 +33,19 @@ export const deleteCategory = (id) => api.del(`/api/categories/${id}`);
 // El POS pide solo 'sellable': la materia prima se consume y no se vende.
 // `review`: 'pending' trae solo los que propuso el asistente y esperan revisión
 // (sin él, el catálogo normal: esos no aparecen ni en el POS ni en búsquedas).
-export function listProducts({ search = '', itemType = '', review = '', page = 0, size = 50 } = {}) {
+// `stock`: 'ok' | 'low' (bajo su mínimo) | 'out'. `sort`: 'price' o 'price,desc';
+// por qué se puede ordenar lo dice ProductController en el ERP.
+export function listProducts({ search = '', itemType = '', review = '', categoryId = null, stock = '', sort = '', page = 0, size = 50 } = {}) {
   const q = new URLSearchParams({ page: String(page), size: String(size) });
-  if (search) q.set('search', search);
-  if (itemType) q.set('itemType', itemType);
-  if (review) q.set('review', review);
+  Object.entries({ search, itemType, review, categoryId, stock, sort }).forEach(([k, v]) => { if (v) q.set(k, String(v)); });
   return api.get(`/api/products?${q.toString()}`);
+}
+/** Cuántos son y cuánto valen: { products, stock, valueCost, valueAvg, valueSale, withAvgCost, otherPurchaseUnit }. */
+export function productSummary({ search = '', itemType = '', categoryId = null, stock = '' } = {}) {
+  const q = new URLSearchParams();
+  Object.entries({ search, itemType, categoryId, stock }).forEach(([k, v]) => { if (v) q.set(k, String(v)); });
+  const qs = q.toString();
+  return api.get(`/api/products/summary${qs ? `?${qs}` : ''}`);
 }
 export const productReviewCount = () => api.get('/api/products/review-count');
 // data: { action: 'approve', price, categoryId, sku } | { action: 'discard' }

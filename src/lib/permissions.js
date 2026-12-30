@@ -49,6 +49,7 @@ export const PERM_SECTIONS = [
     { id: 'quotes',     label: 'Cotizaciones' },
     { id: 'projects',   label: 'Proyectos' },
     { id: 'promotions', label: 'Promociones' },
+    { id: 'pricelists', label: 'Listas de precios' },
   ]},
   { section: 'CRM', items: [
     { id: 'clients', label: 'Clientes' },

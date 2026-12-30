@@ -13,6 +13,9 @@ export const nombreDeUnidad = (u, t) => ({
   Caja: t('uom.box', 'Caja'), Docena: t('uom.dozen', 'Docena'), Saco: t('uom.sack', 'Saco'), Rollo: t('uom.roll', 'Rollo'),
 }[u] ?? u);
 
+/** Lo que se cuenta por pieza no necesita decir su unidad: «3» y no «3 Unidad». */
+export const esPieza = (unidad) => !unidad || unidad.trim().toLowerCase() === 'unidad';
+
 function opciones(deSiempre, catalogo, actual, largo, t) {
   const vistas = new Map();
   const agregar = (id, name) => { if (id && !vistas.has(id.toLowerCase())) vistas.set(id.toLowerCase(), { id, name }); };

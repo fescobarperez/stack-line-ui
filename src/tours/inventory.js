@@ -6,7 +6,7 @@ const creando = { cuando: (p) => p.creando, paso: 'nuevo' };
 
 export default {
   id: 'inventory',
-  version: 1,
+  version: 2,
   practica: practicaInventory,
   ocupada: (p) => p.ajustando || p.reubicando,
   ocupado: ['tour.inventory.busy', 'Termina o cierra lo que tienes abierto antes de ver el recorrido.'],
@@ -29,7 +29,7 @@ export default {
     {
       id: 'buscar', donde: 'inv-search',
       titulo: ['tour.inventory.searchTitle', 'Encuentra un producto'],
-      texto: ['tour.inventory.searchText', 'Por nombre o código, por categoría, o solo los que tienen stock bajo o están agotados.'],
+      texto: ['tour.inventory.searchText', 'Por nombre, código de barras o marca; por categoría, o solo los que tienen stock bajo o están agotados.'],
     },
     {
       id: 'nuevo', donde: 'inv-new',
@@ -39,16 +39,16 @@ export default {
       hecho: (p) => p.creando || p.creado, ayuda: (p) => p.nuevoProducto(),
     },
     {
-      id: 'datos', donde: 'inv-name', hasta: 'inv-category', espera: true, sin: creando, volver: (p) => p.cerrarNuevo(),
+      id: 'datos', donde: 'inv-name', hasta: 'product-brand', espera: true, sin: creando, volver: (p) => p.cerrarNuevo(),
       titulo: ['tour.inventory.basicsTitle', 'Nombre y código'],
-      texto: ['tour.inventory.basicsText', 'El código puede ser el de barras: con él lo encuentras al vender.'],
+      texto: ['tour.inventory.basicsText', 'El código es el que tú le pones. Los de barras van aparte: escanéalos y con cualquiera lo encuentras al vender.'],
       falta: ['tour.inventory.basicsAsk', 'Escribe el nombre y el código'],
       hecho: (p) => p.conDatos, ayuda: (p) => p.llenar({ name: i18n.t('tour.inventory.sampleName', 'Galletas de avena'), sku: 'EJ-20' }),
     },
     {
       id: 'precios', donde: 'inv-cost', hasta: 'inv-price', espera: true, sin: creando,
       titulo: ['tour.inventory.priceTitle', 'Costo y precio'],
-      texto: ['tour.inventory.priceText', 'Con los dos, la lista te dice cuánto le ganas. Más abajo pones cuánto tienes hoy y un mínimo, para que avise cuando se esté acabando.'],
+      texto: ['tour.inventory.priceText', 'Con los dos, la lista te dice cuánto le ganas. Si también lo vendes por caja o quintal, o más barato desde cierta cantidad, dilo en «Cómo se vende». Más abajo pones cuánto tienes hoy y un mínimo, para que avise cuando se esté acabando.'],
       falta: ['tour.inventory.priceAsk', 'Escribe el costo y el precio'],
       hecho: (p) => p.conPrecio, ayuda: (p) => p.llenar({ cost: '12.50', price: '20', stock: '24', min: '10' }),
     },
@@ -60,7 +60,12 @@ export default {
       hecho: (p) => p.creado, ayuda: (p) => p.guardarNuevo(),
     },
     {
-      id: 'abrir', donde: 'inv-list', aire: 0, sinAnterior: true, al: (p) => { p.verTab('productos'); p.quitarFiltros(); },
+      id: 'cargar', donde: 'inv-load', soloVer: true, sinAnterior: true, al: (p) => p.verTab('productos'),
+      titulo: ['tour.inventory.loadTitle', '¿Tienes muchos?'],
+      texto: ['tour.inventory.loadText', 'Aquí los subes todos de una vez desde un Excel o CSV: productos nuevos, precios y existencia inicial. Antes de guardar ves qué cambia y qué hay que corregir.'],
+    },
+    {
+      id: 'abrir', donde: 'inv-list', aire: 0, al: (p) => { p.verTab('productos'); p.quitarFiltros(); },
       titulo: ['tour.inventory.openTitle', 'Abre un producto'],
       texto: ['tour.inventory.openText', 'Ahí están sus datos y lo que tienes de él.'],
       falta: ['tour.inventory.openAsk', 'Toca cualquier producto'],

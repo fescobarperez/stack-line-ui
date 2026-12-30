@@ -31,6 +31,19 @@ describe('Cierre de caja', () => {
     expect(screen.getByRole('spinbutton')).toHaveValue(580);
   });
 
+  it('lo vendido al crédito sale aparte: ni en el total ni en lo que se cuenta', () => {
+    abrir({ salesCash: 80, salesTotal: 80, salesCredit: 700 });
+    expect(screen.getByText('Vendido al crédito').nextSibling).toHaveTextContent('700.00');
+    expect(screen.getByText('Total ventas').nextSibling).toHaveTextContent('80.00');
+    expect(screen.getByText('Transferencia y otros').nextSibling).toHaveTextContent('0.00');
+    expect(screen.getByRole('spinbutton')).toHaveValue(580);
+  });
+
+  it('sin ventas al crédito no se menciona', () => {
+    abrir({ salesCash: 80, salesTotal: 80, salesCredit: 0 });
+    expect(screen.queryByText('Vendido al crédito')).toBeNull();
+  });
+
   it('un cierre cuadrado no dice que sobra por un residuo de decimales', () => {
     const onSave = abrir({ openingAmount: 0.1, salesCash: 0.2 });
     expect(screen.queryByText(/Sobrante|Faltante/)).toBeNull();

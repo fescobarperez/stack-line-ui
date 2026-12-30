@@ -10,6 +10,7 @@ import CreditNoteDialog, { etiquetaDevolucion } from '../components/CreditNoteDi
 import StatusBadge from '../components/StatusBadge.jsx';
 import { cuentan, useCreditNotes } from '../hooks/useReturns.js';
 import { mesActual } from '../lib/fechas.js';
+import { esPieza, nombreDeUnidad } from '../lib/unidades.js';
 import { retryCreditNoteFel } from '../api/wave2.js';
 import { useTourScreen } from '../tours/TourContext.js';
 import i18n from 'i18next';
@@ -61,8 +62,10 @@ export default function Returns({ pushToast }) {
 
   async function retryFel(note) {
     try {
-      await retryCreditNoteFel(note.backendId, { felStatus: 'autorizada' });
-      pushToast(t('returns.retrySent', 'NC re-enviada — autorizada por SAT'), 'success');
+      const r = await retryCreditNoteFel(note.backendId, { felStatus: 'autorizada' });
+      if (r?.felStatus === 'rechazada') pushToast(`${t('billing.fel.rejectedTitle', 'La SAT no la aceptó:')} ${r.felError || ''}`.trim(), 'danger');
+      else if (r?.felStatus === 'pendiente') pushToast(t('billing.fel.stillPending', 'La SAT todavía no contesta. Se seguirá enviando sola.'));
+      else pushToast(t('returns.retrySent', 'NC re-enviada — autorizada por SAT'), 'success');
       reloadNotes();
     } catch (err) {
       pushToast(t('returns.noSePudoReintentarElEnvio', 'No se pudo reintentar el envío FEL:') + ' ' + err.message, 'danger');
@@ -173,7 +176,7 @@ export default function Returns({ pushToast }) {
               <div className="cell-stack"><span>{n.cashier || '—'}</span><span className="sku">{n.branch}</span></div>
             ) },
         ]}
-        actions={(n) => (n.felStatus === 'rechazada' && !n.cancelled ? (
+        actions={(n) => (seReenvia(n) ? (
           <Button size="sm" style={{ color: 'var(--warning)', borderColor: 'var(--warning)' }} onClick={() => retryFel(n)}>
             {t('returns.retry', 'Reintentar')}
           </Button>
@@ -247,7 +250,7 @@ export default function Returns({ pushToast }) {
                       {selected.items.map((item, i) => (
                         <tr key={i}>
                           <td className="stack-title">{item.name}</td>
-                          <td data-label={t('returns.qty', 'Cant.')} style={{ textAlign: 'right' }}>{item.qty}</td>
+                          <td data-label={t('returns.qty', 'Cant.')} style={{ textAlign: 'right' }}>{item.qty}{!esPieza(item.unit) && ` ${nombreDeUnidad(item.unit, t)}`}</td>
                           <td data-label={t('returns.unitPrice', 'P. Unit.')} style={{ textAlign: 'right' }}>{Q(item.unitPrice)}</td>
                           <td data-label={t('common.total', 'Total')} style={{ textAlign: 'right', fontWeight: 500 }}>{Q(item.total)}</td>
                         </tr>
@@ -261,7 +264,10 @@ export default function Returns({ pushToast }) {
                 <div className="cfg-hint nc-uuid">{t('returns.howToVoid', 'Para anular esta nota, ábrela en Facturación.')}</div>
               )}
 
-              {selected.felStatus === 'rechazada' && !selected.cancelled && (
+              {selected.felStatus === 'rechazada' && selected.documentId != null && !selected.cancelled && (
+                <div className="cfg-hint nc-uuid">{t('returns.fixInBilling', 'Si hay que corregir el NIT o el nombre, ábrela en Facturación.')}</div>
+              )}
+              {seReenvia(selected) && (
                 <div style={{ marginTop: 16 }}>
                   <Button icon="return" style={{ width: '100%', justifyContent: 'center', color: 'var(--warning)', borderColor: 'var(--warning)' }} onClick={() => { retryFel(selected); setSelected(null); }}>{t('returns.retryFel', 'Reintentar envío FEL')}
                   </Button>
@@ -283,6 +289,9 @@ export default function Returns({ pushToast }) {
     </div>
   );
 }
+
+/** Le falta la autorización de la SAT y todavía cuenta. Un registro anterior no tiene documento que enviar. */
+const seReenvia = (n) => !n.cancelled && (n.felStatus === 'rechazada' || (n.felStatus === 'pendiente' && n.documentId != null));
 
 /** El estado que importa: anulada, o cómo va ante la SAT. */
 function EstadoNota({ note }) {

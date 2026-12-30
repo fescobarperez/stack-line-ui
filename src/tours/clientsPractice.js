@@ -5,6 +5,7 @@ import { hace, pagina } from './practice.js';
 
 export function practicaClients({ t, logra }) {
   const cartera = carteraDePractica({ t, logra });
+  const lista = { id: -1, name: t('tour.pricelists.sampleWholesale', 'Mayorista'), percentOff: 10, active: true, clients: 1, ownPrices: 0 };
   const prospectos = [
     {
       id: -1, source: 'tino_whatsapp', name: 'Ana Morales', companyName: t('tour.clients.sampleRestaurant', 'Restaurante El Patio'), phone: '5555-0142', email: null,
@@ -23,8 +24,9 @@ export function practicaClients({ t, logra }) {
     const ruta = path.split('?')[0];
     if (method === 'GET' && ruta === '/api/leads') return pagina(prospectos.map((p) => ({ ...p })));
     if (method === 'GET' && ruta === '/api/salud/patients/lookup') return [];
+    if (method === 'GET' && ruta === '/api/price-lists') return [lista];
     if (method === 'POST' && ruta === '/api/clients') {
-      const nuevo = cartera.agregar(body);
+      const nuevo = cartera.agregar({ ...body, priceList: body.priceListId ? { id: lista.id, name: lista.name, applies: true } : null });
       logra('registrado');
       return nuevo;
     }

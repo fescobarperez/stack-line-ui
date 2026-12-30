@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 const Q = (n) => `Q ${Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export default function QuoteChargesPanel({ quoteId, canEdit = true, pushToast, onChargesChange, onSummaryChange }) {
+export default function QuoteChargesPanel({ quoteId, linesVersion = 0, canEdit = true, pushToast, onChargesChange, onSummaryChange }) {
   const { t } = useTranslation();
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -49,7 +49,7 @@ export default function QuoteChargesPanel({ quoteId, canEdit = true, pushToast, 
     finally { setLoading(false); }
   }, [onSummaryChange, quoteId, pushToast, t]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, linesVersion]);
 
   const add = async () => {
     const value = parseFloat(form.value);

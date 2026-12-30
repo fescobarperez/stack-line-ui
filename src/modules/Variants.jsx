@@ -8,7 +8,8 @@ import StatCard from '../components/StatCard.jsx';
 import DataTable from '../components/DataTable.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useVariants } from '../hooks/useVariants.js';
-import { useProducts } from '../hooks/useCatalog.js';
+import { useProductSearch } from '../hooks/useProductSearch.js';
+import ProductPicker from '../components/ProductPicker.jsx';
 import { createVariant, updateVariant } from '../api/wave2.js';
 import { pctTexto } from '../lib/margen.js';
 import { atributoMasUsado, coberturaVariantes } from '../lib/variantes.js';
@@ -29,7 +30,6 @@ function groupStatus(g) {
 export default function Variants({ pushToast }) {
   const { t } = useTranslation();
   const { groups, categories, reload } = useVariants();
-  const { items: products } = useProducts();
   const [search, setSearch]         = useState('');
   const [filterCat, setFilterCat]   = useState('all');
   const [filterAttr, setFilterAttr] = useState('all');
@@ -301,7 +301,7 @@ export default function Variants({ pushToast }) {
 
       {/* Modal nuevo grupo */}
       {groupModal && (
-        <GroupModal products={products} onClose={() => setGroupModal(false)} onSave={handleAddGroup} />
+        <GroupModal onClose={() => setGroupModal(false)} onSave={handleAddGroup} />
       )}
 
       {/* Modal nueva variante */}
@@ -317,22 +317,16 @@ export default function Variants({ pushToast }) {
 }
 
 // ── Modal: elegir producto + atributo para agregarle variantes ────────────────
-function GroupModal({ products = [], onClose, onSave }) {
+function GroupModal({ onClose, onSave }) {
   const { t } = useTranslation();
-  const [productId, setProductId] = useState('');
-  const [attrType,  setAttrType]  = useState('tamaño');
-  const [search,    setSearch]    = useState('');
-
-  const filtered = products.filter(p => !search || (p.name || '').toLowerCase().includes(search.toLowerCase()));
-  const valid = productId;
-  const seguir = () => {
-    const p = products.find((x) => String(x.id) === String(productId));
-    onSave({ productId: Number(productId), name: p?.name || '', attrType });
-  };
+  const { candidates: sugeridos } = useProductSearch([], { sugerir: true });
+  const [producto, setProducto] = useState(null);
+  const [attrType, setAttrType] = useState('tamaño');
+  const seguir = () => onSave({ productId: producto.id, name: producto.name, attrType });
 
   useTourScreen({
-    conProducto: Boolean(productId),
-    elegirProducto: () => { if (products[0]) { setProductId(String(products[0].id)); setAttrType('peso'); } },
+    conProducto: Boolean(producto),
+    elegirProducto: () => { if (sugeridos[0]) { setProducto(sugeridos[0]); setAttrType('peso'); } },
     seguir,
   });
 
@@ -345,16 +339,8 @@ function GroupModal({ products = [], onClose, onSave }) {
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-tour="var-product">
           <div className="field">
-            <label className="field-label">{t('variants.searchProduct', 'Buscar producto')}</label>
-            <input className="field-input" placeholder={t('variants.productNamePlaceholder', 'Ej. Coca-Cola')} value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
-          <div className="field">
             <label className="field-label">{t('variants.catalogProduct', 'Producto del catálogo')}</label>
-            <Autocomplete value={productId} onChange={(id) => setProductId(id == null ? '' : String(id))}
-              options={filtered.map((p2) => ({ id: p2.id, name: p2.name }))}
-              placeholder={t('common.selectDots', 'Seleccionar…')}
-              emptyText={t('inventory.empty', 'Sin productos')}
-              aria-label={t('common.product', 'Producto')} />
+            <ProductPicker value={producto?.id ?? ''} selected={producto} loaded={sugeridos} onPick={setProducto} />
           </div>
           <div className="field">
             <label className="field-label">{t('variants.attributeType', 'Tipo de atributo')}</label>
@@ -368,7 +354,7 @@ function GroupModal({ products = [], onClose, onSave }) {
         </div>
         <div className="modal-foot">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancelar')}</Button>
-          <Button icon="check" variant="accent" disabled={!valid} onClick={seguir} data-tour="var-continue">{t('variants.addVariant', 'Agregar variante')}
+          <Button icon="check" variant="accent" disabled={!producto} onClick={seguir} data-tour="var-continue">{t('variants.addVariant', 'Agregar variante')}
           </Button>
         </div>
       </div>

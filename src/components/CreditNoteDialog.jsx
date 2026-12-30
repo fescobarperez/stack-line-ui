@@ -14,6 +14,7 @@ import { useReturnableSale } from '../hooks/useReturns.js';
 import { SALDO, calcularNota, errorCantidad, importeLinea, mediosPara, turnoPorDefecto } from '../lib/creditNotes.js';
 import { fechaCorta } from '../lib/billing.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
+import { esPieza, nombreDeUnidad } from '../lib/unidades.js';
 import { useTourScreen } from '../tours/TourContext.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -38,6 +39,12 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
   const medio = medios.includes(medioElegido) ? medioElegido : medios[0] || null;
   const turno = turnoElegido ?? turnoPorDefecto(sale);
   const nota = useMemo(() => calcularNota(sale, { tipo, cantidades, monto }), [sale, tipo, cantidades, monto]);
+
+  // «1 Quintal, 15 Libra»: sumadas darían 16 de nada.
+  const regresan = (sale?.lines ?? []).filter((l) => l.productId).map((l) => ({ ...l, n: nota.items.find((i) => i.saleItemId === l.saleItemId)?.quantity }))
+    .filter((l) => l.n > 0);
+  const conUnidad = regresan.some((l) => !esPieza(l.unit))
+    ? regresan.map((l) => `${cant(l.n)} ${nombreDeUnidad(l.unit || 'Unidad', t)}`).join(', ') : null;
 
   const agotada = sale && Number(sale.remaining) <= 0;
   const enEfectivo = medio === 'efectivo';
@@ -176,14 +183,14 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
                           const n = tipo === 'anulacion' ? queda : falla ? 0 : Number(texto || 0);
                           return (
                             <tr key={l.saleItemId} className={queda <= 0 ? 'nc-done' : ''}>
-                              <td className="stack-title">{l.name}</td>
+                              <td className="stack-title">{l.name}{!esPieza(l.unit) && <span className="muted"> · {nombreDeUnidad(l.unit, t)}</span>}</td>
                               <td className="r num" data-label={t('returns.sold', 'Vendido')}>{cant(l.quantity)}</td>
                               <td className="r num" data-label={t('returns.available', 'Queda')}>{cant(queda)}</td>
                               <td className="r num" data-label={t('returns.toReturn', 'Devolver')}>
                                 {tipo === 'anulacion' || queda <= 0 ? cant(tipo === 'anulacion' ? queda : 0) : (
                                   <input className="field-input mono nc-qty" type="number" inputMode="decimal" min="0" step="any" max={queda}
                                     value={texto} placeholder="0" aria-invalid={Boolean(falla)}
-                                    aria-label={`${t('returns.toReturn', 'Devolver')} ${l.name}`}
+                                    aria-label={[t('returns.toReturn', 'Devolver'), l.name, !esPieza(l.unit) && nombreDeUnidad(l.unit, t)].filter(Boolean).join(' ')}
                                     onChange={(e) => setCantidades((c) => ({ ...c, [l.saleItemId]: e.target.value }))} />
                                 )}
                                 {falla && <div className="cfg-hint nc-bad">
@@ -251,7 +258,9 @@ export default function CreditNoteDialog({ pushToast, onClose, onCreated }) {
                       </div>
                       <div className="body-small">
                         {t('returns.includesVat', 'Incluye IVA de {{iva}}', { iva: Q(nota.iva) })}
-                        {nota.unidades > 0 && <> · {t('returns.backToStock', '{{n}} u. regresan a bodega', { n: cant(nota.unidades) })}</>}
+                        {nota.unidades > 0 && <> · {conUnidad
+                          ? t('returns.backToStockUnits', 'Regresa a bodega: {{lista}}', { lista: conUnidad })
+                          : t('returns.backToStock', '{{n}} u. regresan a bodega', { n: cant(nota.unidades) })}</>}
                       </div>
                       {nota.ajuste > 0 && (
                         <div className="body-small">

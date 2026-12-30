@@ -25,13 +25,13 @@ const inicial = (branchId, init = {}) => ({
 const comoId = (v) => (v === BODEGA || v === '' ? null : Number(v));
 
 export default function StockRelocationForm({
-  products = [], branches = [], locations = [], initial, pushToast, onDone, onCancel, bare = false,
+  branches = [], locations = [], initial, pushToast, onDone, onCancel, bare = false,
 }) {
   const { t } = useTranslation();
   const [f, setF] = useState(() => inicial(branches[0]?.id, initial));
   const [lots, setLots] = useState([]);
   const [saving, setSaving] = useState(false);
-  const busqueda = useProductSearch(initial?.product ? [initial.product, ...products] : products);
+  const busqueda = useProductSearch(initial?.product ? [initial.product] : [], { sugerir: !initial?.product });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
 
   useEffect(() => {

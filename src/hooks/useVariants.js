@@ -1,9 +1,7 @@
 // Hook de variantes de producto. Un "grupo" = un producto del catálogo con sus
-// variantes. Deriva los grupos de /api/product-variants + /api/products. Backend real.
+// variantes. Todo sale de /api/product-variants. Backend real.
 import { useState, useEffect, useCallback } from 'react';
 import { listVariants } from '../api/wave2.js';
-import { listProducts } from '../api/catalog.js';
-import { todasLasPaginas } from '../api/pages.js';
 import i18n from 'i18next';
 
 function mapVariant(v) {
@@ -28,21 +26,20 @@ export function useVariants() {
   const reload = useCallback(async () => {
     setState((s) => ({ ...s, loading: true }));
     try {
-      const [variants, products] = await Promise.all([listVariants(), todasLasPaginas(listProducts)]);
-      const prodById = Object.fromEntries(products.map((p) => [p.id, p]));
+      const variants = await listVariants();
 
       const map = new Map();
       for (const v of rows(variants)) {
         const pid = v.productId;
         if (!map.has(pid)) {
-          const p = prodById[pid];
+          const categoria = v.categoryName || '';
           map.set(pid, {
             id: 'p' + pid,
             productId: pid,
-            name: v.productName || p?.name || (i18n.t('common.product', 'Producto') + ' ' + pid),
-            brand: p?.categoryName || '',
-            cat: (p?.categoryName || '').toLowerCase(),
-            catLabel: p?.categoryName || '—',
+            name: v.productName || (i18n.t('common.product', 'Producto') + ' ' + pid),
+            brand: categoria,
+            cat: categoria.toLowerCase(),
+            catLabel: categoria || '—',
             attrType: v.attributeType || 'tamaño',
             variants: [],
           });

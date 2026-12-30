@@ -59,7 +59,7 @@ export default function QuotePlanPanel({ quote, canEdit = true, pushToast, onPla
   const manualChargesTotal = Number(plan?.manualChargesTotal || 0);
   const taxableSubtotal = baseQuoteTotal + manualChargesTotal + Number(quote.profitAmount || 0);
   const taxRate = Number(quote.taxRate ?? tasaEmpresa);
-  const fallbackQuoteTotal = taxableSubtotal * (1 + taxRate / 100);
+  const fallbackQuoteTotal = quote.pricesIncludeTax ? taxableSubtotal : taxableSubtotal * (1 + taxRate / 100);
   const quoteTotal = apiQuoteTotal > 0 ? apiQuoteTotal : fallbackQuoteTotal;
   const planTotal = Number(plan?.planTotal || 0);
   // Con un cobro imputado ya no se regenera: el backend también lo rechaza.

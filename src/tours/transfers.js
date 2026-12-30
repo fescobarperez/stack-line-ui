@@ -42,7 +42,7 @@ export default {
     {
       id: 'productos', donde: 'tra-search', hasta: 'tra-items', espera: true, sin: creando,
       titulo: ['tour.transfers.itemsTitle', 'Qué vas a mandar'],
-      texto: ['tour.transfers.itemsText', 'Búscalo, tócalo y pon cuántos van.'],
+      texto: ['tour.transfers.itemsText', 'Búscalo o escanéalo y pon cuántos van.'],
       falta: ['tour.transfers.itemsAsk', 'Busca un producto y tócalo'],
       hecho: (p) => p.conProductos, ayuda: (p) => p.ponerProducto(),
     },

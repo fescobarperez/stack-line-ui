@@ -12,6 +12,7 @@ export function fichaDeCliente(c = {}) {
     address: c.address ?? '', phone: c.phone ?? '', email: c.email ?? '',
     creditLimit: String(c.creditLimit ?? 0), paymentTerms: String(c.paymentTerms ?? 0),
     status: c.status || 'active', birthDate: c.birthDate ?? '', notes: c.notes ?? '',
+    priceListId: c.priceList ? String(c.priceList.id) : '',
   };
 }
 
@@ -25,6 +26,8 @@ export function datosDeCliente(f) {
     status: f.status || 'active',
     // Vacíos y no nulos: nulo significa «déjalo como estaba» y no se podrían borrar.
     notes: f.notes ?? '', birthDate: f.birthDate || '',
+    // 0 = sin lista: paga el precio público.
+    priceListId: Number(f.priceListId) || 0,
   };
 }
 

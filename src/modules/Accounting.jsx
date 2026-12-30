@@ -459,6 +459,7 @@ function porQueNoSeRevierte(t, e) {
   if (e.sourceType === 'bank_transfer') return t('accounting.undo.transfer', 'Viene de una transferencia entre cuentas. Para deshacerla, registra otra en sentido contrario.');
   if (e.sourceType === 'bank_movement') return t('accounting.undo.bankMovement', 'Viene de una comisión, un interés u otro movimiento del banco. Para deshacerla, anota el contrario en Bancos y Cuentas.');
   if (e.sourceType === 'bank_opening') return t('accounting.undo.bankOpening', 'Es el saldo inicial de una cuenta bancaria. Si no iba, corrígelo con una partida manual al revés.');
+  if (e.sourceType === 'product_load') return t('accounting.undo.productLoad', 'Es la existencia inicial de una carga del catálogo. Corrige las existencias con un conteo o un ajuste y el libro se corrige solo.');
   if (e.sourceType === 'cash_shift') return t('accounting.undo.cashShift', 'Es la diferencia de un cierre de caja. Si no iba, corrígela con una partida manual al revés.');
   if (e.sourceType === 'project_cost') return t('accounting.undo.projectCost', 'Es un gasto de un proyecto. Bórralo ahí y su partida se deshace sola.');
   if (e.type !== 'manual' || e.sourceType) return t('accounting.undo.auto', 'La hizo el sistema. Para deshacerla, anula el documento de donde salió.');

@@ -12,6 +12,7 @@ import Icon from './Icon.jsx';
 import Switch from './Switch.jsx';
 import Button from './Button.jsx';
 import Autocomplete from './Autocomplete.jsx';
+import ProductPicker from './ProductPicker.jsx';
 import QuickRawMaterial from './QuickRawMaterial.jsx';
 import { listProducts } from '../api/catalog.js';
 import { todasLasPaginas } from '../api/pages.js';
@@ -28,7 +29,6 @@ export default function TemplateEditor({ template, pushToast, onClose, onSaved }
   const [f, setF] = useState(() => (template ? toForm(template) : emptyTemplate()));
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
-  const [vendibles, setVendibles] = useState([]);
   const [materias, setMaterias] = useState([]);
   // Alta rápida de materia prima (false = cerrada).
   const [nuevaMp, setNuevaMp] = useState(false);
@@ -37,10 +37,7 @@ export default function TemplateEditor({ template, pushToast, onClose, onSaved }
   // editor es el del servidor y no una lista armada a mano.
   const cargarMaterias = () => todasLasPaginas(listProducts, { itemType: 'raw_material' })
     .then(setMaterias).catch(() => {});
-  useEffect(() => {
-    todasLasPaginas(listProducts, { itemType: 'sellable' }).then(setVendibles).catch(() => {});
-    cargarMaterias();
-  }, []);
+  useEffect(() => { cargarMaterias(); }, []);
 
   const cuando = useMemo(() => whenOptions(f), [f]);
   const err = (k) => errores[k];
@@ -103,11 +100,10 @@ export default function TemplateEditor({ template, pushToast, onClose, onSaved }
             <div className="form-grid">
               <div className="field">
                 <label className="field-label">{t('templates.product', 'Producto que se vende')} *</label>
-                <Autocomplete value={f.productId} aria-label={t('templates.product', 'Producto que se vende')}
-                  onChange={(id) => setF((x) => ({ ...x, productId: id === '' ? '' : id,
-                    name: x.name || vendibles.find((p) => String(p.id) === String(id))?.name || '' }))}
-                  options={vendibles.map((p) => ({ id: p.id, name: p.name }))}
-                  placeholder={t('templates.productPh', 'Buscar producto…')} emptyText={t('templates.noProducts', 'Sin productos')} />
+                <ProductPicker value={f.productId} itemType="sellable" label={t('templates.product', 'Producto que se vende')}
+                  selected={f.productId ? { id: f.productId, name: f.productName } : null}
+                  placeholder={t('templates.productPh', 'Buscar producto…')}
+                  onPick={(p) => setF((x) => ({ ...x, productId: p?.id ?? '', productName: p?.name ?? '', name: x.name || p?.name || '' }))} />
                 {err('productId') && <div className="tpl-err">{err('productId')}</div>}
               </div>
               <div className="field">

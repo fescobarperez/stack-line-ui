@@ -47,6 +47,7 @@ export const ROUTES = [
   { prefix: '/api/cash-registers',   service: 'ventas' },
   { prefix: '/api/quotes',           service: 'ventas' },
   { prefix: '/api/promotions',       service: 'ventas' },
+  { prefix: '/api/price-lists',      service: 'ventas' },
   { prefix: '/api/loyalty',          service: 'ventas' },
   { prefix: '/api/credit-notes',     service: 'ventas' },
   { prefix: '/api/clients',          service: 'ventas' },

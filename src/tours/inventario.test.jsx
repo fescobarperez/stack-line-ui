@@ -43,7 +43,7 @@ describe('Recorridos de Inventario', () => {
       tocar('inv-new');
       await paso('Nombre y código');
       escribir(campo('inv-name'), 'Miel de abeja');
-      escribir(screen.getByPlaceholderText('7501...'), '750123');
+      escribir(screen.getByPlaceholderText('Ej. CAB-12'), '750123');
       await yaCumplio();
       siguiente();
       await paso('Costo y precio');
@@ -53,6 +53,8 @@ describe('Recorridos de Inventario', () => {
       siguiente();
       await paso('Guárdalo');
       tocar('inv-save');
+      await paso('¿Tienes muchos?');
+      siguiente();
       await paso('Abre un producto');
       expect(await screen.findByText('Miel de abeja')).toBeInTheDocument();
       fireEvent.click(screen.getByText('Café molido'));

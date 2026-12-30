@@ -7,13 +7,18 @@ import CategoryIcon from '../components/CategoryIcon.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import Button from '../components/Button.jsx';
 import { applyPromotions } from '../api/marketing.js';
-import { useProducts, useCategories } from '../hooks/useCatalog.js';
+import { useCategories } from '../hooks/useCatalog.js';
+import { MIN_TEXTO, usePosProducts } from '../hooks/usePosProducts.js';
+import { useLector } from '../hooks/useLector.js';
 import ProductThumb from '../components/ProductThumb.jsx';
+import QtyStepper from '../components/QtyStepper.jsx';
 import { useCashRegisters } from '../hooks/useOperations.js';
 import { useBranches } from '../hooks/useMasters.js';
 import { sessionUser } from '../api/auth.js';
 import useAuthorization from '../hooks/useAuthorization.js';
 import { useClientPoints } from '../hooks/useClientPoints.js';
+import { useClientCredit } from '../hooks/useClientCredit.js';
+import { usePosOptions } from '../hooks/usePosOptions.js';
 import { maximoCanje, valorDePuntos } from '../lib/loyalty.js';
 import AuthorizationDialog from '../components/AuthorizationDialog.jsx';
 import SaleReceiptDialog from '../components/SaleTicket.jsx';
@@ -26,25 +31,33 @@ import React, { useState as useStatePOS, useMemo as useMemoPOS, useEffect as use
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { hoyISO } from '../lib/fechas.js';
+import { fechaDia } from '../lib/periods.js';
+import { usoDelCredito } from '../lib/clients.js';
+import { SIN_EXISTENCIA, faltantes, pesoDeLoQueFalta } from '../lib/existencia.js';
 import { useLayout, useMediaQuery } from '../hooks/useLayout.js';
 import { useTourScreen } from '../tours/TourContext.js';
 import {
-  MAX_PAYMENTS, PAYMENT_METHODS, agregarPago, efectivoDelPos, efectivoDelTicket, frenosDePago, frenosDelPos, nuevoPago,
+  CREDITO, MAX_PAYMENTS, PAYMENT_METHODS, agregarPago, efectivoDelPos, efectivoDelTicket, frenosDePago, frenosDelPos, nuevoPago,
   pagoDeVenta, quitarPago,
 } from '../lib/pagoDividido.js';
 import { etiquetaMetodoPago } from '../lib/pagos.js';
+import { esPieza, nombreDeUnidad } from '../lib/unidades.js';
+import {
+  cantidadInicial, centavos, frenoDeCantidad, importe, leerVeces, leerVecesPegadas, mensajeDeCantidad, mostrarCantidad,
+} from '../lib/cantidades.js';
+import {
+  cambiarUnidad, claveDe, conProductos, enElCarrito, existenciaDe, nombreConUnidad, sumarAlCarrito, unidadInicial,
+} from '../lib/unidadesDeVenta.js';
+import { cantidadPara, conPrecio, escalonDe } from '../lib/precios.js';
 
 const Q = (v) => `Q ${Number(v || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const EMPTY_PROMOS = { promotions: [], lines: [], totalDiscount: 0 };
 
 function POSModule({ pushToast }) {
   const { t } = useTranslation();
-  // Solo vendibles: la materia prima se consume en proyectos y los servicios
-  // (mano de obra) no se cobran por caja.
-  const { items: products, loading: cargandoProductos, reload: reloadProducts } = useProducts({ itemType: 'sellable' });
   const rawCats = useCategories();
   const CATEGORIES = useMemoPOS(() => [{ id: 'todos', name: t('common.all', 'Todos'), icon: '' }, ...rawCats], [rawCats]);
-  const { items: registers } = useCashRegisters();
+  const { items: registers, loading: cargandoTurno } = useCashRegisters();
   // El turno del cajero que está usando el POS. Antes era `find(status==='open')`
   // a secas: cogía cualquier turno abierto, incluido el que quedó de ayer, y las
   // ventas de hoy se acumulaban en el arqueo de ese día.
@@ -56,14 +69,28 @@ function POSModule({ pushToast }) {
   );
   // La venta se puede armar antes de abrir caja: mientras tanto, las promociones
   // de sucursal se buscan en la del usuario o en la única que haya.
-  const { items: branches } = useBranches();
+  const { items: branches, loading: cargandoSucursales } = useBranches();
   const sucursalVenta = openRegister?.branchId
     ?? (branches.length === 1 ? branches[0] : branches.find((b) => b.name === user?.branch))?.id ?? null;
 
   // ── Lógica de venta ──────────────────────────────────────────────────────
   const [cat, setCat]               = useStatePOS('todos');
   const [query, setQuery]           = useStatePOS('');
-  const [cart, setCart]             = useStatePOS([]);
+  // «100 ×»: cuántos entran del próximo producto. Se escribe antes de él, en el
+  // mismo buscador; null = no se indicó.
+  const [veces, setVeces]           = useStatePOS(null);
+  // Solo vendibles: la materia prima se consume en proyectos y los servicios
+  // (mano de obra) no se cobran por caja.
+  // id = cliente del catálogo (va en la venta); sin id es consumidor final.
+  const [client, setClient]         = useStatePOS(() => clienteCF(t));
+  const productos = usePosProducts({
+    query, categoryId: cat === 'todos' ? null : cat, branchId: sucursalVenta, clientId: client.id,
+    listo: !cargandoTurno && !cargandoSucursales,
+  });
+  // Lo que se guarda lleva el precio público y sus escalones; `cart`, el precio
+  // que toca con la cantidad de cada renglón.
+  const [renglones, setCart]        = useStatePOS([]);
+  const cart = useMemoPOS(() => renglones.map(conPrecio), [renglones]);
   const [discount, setDiscount]     = useStatePOS(0);
   const [discountType, setDiscountType] = useStatePOS('%');
   const [showCharge, setShowCharge] = useStatePOS(false);
@@ -76,10 +103,14 @@ function POSModule({ pushToast }) {
   const setPay   = (m) => setPagos((ps) => [{ ...ps[0], method: m, reference: m === ps[0]?.method ? ps[0].reference : '' }]);
   const setPago  = (i, k, v) => setPagos((ps) => ps.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
   const [cashGiven, setCashGiven]   = useStatePOS('');
-  // id = cliente del catálogo (va en la venta); sin id es consumidor final.
-  const [client, setClient]         = useStatePOS(() => clienteCF(t));
   const [showClient, setShowClient] = useStatePOS(false);
   const puntosCliente = useClientPoints(client.id);
+  // Si la caja fía y qué hace cuando no alcanza la existencia.
+  const opciones = usePosOptions();
+  const { credito, refrescar: refrescarCredito } = useClientCredit(client.id, showCharge && opciones.creditEnabled);
+  const alCredito = pay === CREDITO;
+  // Le quitaron el crédito entre un intento y otro: se vuelve a elegir cómo paga.
+  useEffectPOS(() => { if (alCredito && credito && !credito.allowed) setPagos([nuevoPago()]); }, [alCredito, credito]);
   // Puntos que el cliente quiere canjear; null = no se está canjeando.
   const [canje, setCanje] = useStatePOS(null);
   useEffectPOS(() => { setCanje(null); }, [client.id]);
@@ -109,27 +140,65 @@ function POSModule({ pushToast }) {
   const unaVista = touchMode && !dosPaneles;
   const [touchView, setTouchView]   = useStatePOS('products'); // 'products' | 'cart'
 
-  const filtered = useMemoPOS(() => {
-    let p = products;
-    if (cat !== 'todos') p = p.filter(x => x.cat === cat);
-    if (query) {
-      const q = query.toLowerCase();
-      p = p.filter(x => x.name.toLowerCase().includes(q) || x.sku.includes(query));
-    }
-    return p;
-  }, [cat, query, products]);
-
-  const addToCart = (p) => {
-    setCart(c => {
-      const found = c.find(i => i.sku === p.sku);
-      if (found) return c.map(i => i.sku === p.sku ? { ...i, qty: i.qty + 1 } : i);
-      return [...c, { sku: p.sku, name: p.name, price: p.price, cat: p.cat, qty: 1, unit: p.unit }];
-    });
-    if (unaVista) setTouchView('cart');
+  // Con texto se busca en todo el catálogo, aunque haya una categoría elegida.
+  const buscando = query.trim().length >= MIN_TEXTO;
+  const avisar = (msg) => pushToast && pushToast(msg, 'danger');
+  /** El cursor vuelve al buscador, listo para el siguiente. En táctil no: abriría el teclado de la pantalla. */
+  const alBuscador = () => {
+    if (touchMode || document.activeElement === searchRef.current) return;
+    searchRef.current?.focus();
+    searchRef.current?.select();
   };
-  const changeQty = (sku, delta) =>
-    setCart(c => c.map(i => i.sku === sku ? { ...i, qty: Math.max(0, i.qty + delta) } : i).filter(i => i.qty > 0));
-  const removeItem = (sku) => setCart(c => c.filter(i => i.sku !== sku));
+
+  /** Agrega o suma. Falso si el producto no se vende en esa cantidad. */
+  const addToCart = (p, cuantos = veces) => {
+    const u = unidadInicial(p);
+    const cantidad = cuantos ?? cantidadInicial(u.step);
+    const freno = frenoDeCantidad(cantidad, u.step);
+    if (freno) { avisar(mensajeDeCantidad(freno, nombreConUnidad(p.name, u), t)); return false; }
+    // El carrito guarda lo que necesita del producto: la lista solo tiene los que se ven.
+    setCart(c => sumarAlCarrito(c, p, u, cantidad));
+    if (unaVista) setTouchView('cart');
+    return true;
+  };
+  const elegirDeLaLista = (p) => { if (addToCart(p)) { setVeces(null); alBuscador(); } };
+  const ponerCantidad = (linea, cantidad) => {
+    if (cantidad === 0) { setCart(c => c.filter(i => i.key !== linea.key)); return; }
+    const freno = cantidad == null ? null : frenoDeCantidad(cantidad, linea.step);
+    if (cantidad == null) avisar(t('pos.qtyNotNumber', 'Escribe la cantidad con números'));
+    else if (freno) avisar(mensajeDeCantidad(freno, nombreConUnidad(linea.name, { id: linea.unitId, name: linea.unit }), t));
+    else setCart(c => c.map(i => i.key === linea.key ? { ...i, qty: cantidad } : i));
+  };
+
+  // ── Precios ──────────────────────────────────────────────────────────────
+  // Los calcula el ERP. Se vuelven a leer los del carrito al cambiar de cliente,
+  // al abrir el cobro (pudo cambiar la ficha) y si el ERP rechaza la venta.
+  const enCurso = useRefPOS({ renglones, pedido: 0 });
+  enCurso.current.renglones = renglones;
+  const actualizarPrecios = async (deCliente, avisarCambio) => {
+    const ids = [...new Set(enCurso.current.renglones.map((i) => i.id))];
+    const pedido = ++enCurso.current.pedido;
+    if (!ids.length) return;
+    const frescos = await productos.leerVarios(ids, deCliente);
+    if (pedido !== enCurso.current.pedido) return;
+    const antes = enCurso.current.renglones;
+    const nuevos = conProductos(antes, frescos);
+    setCart((c) => conProductos(c, frescos));
+    const cambiaron = nuevos.filter((i, k) => conPrecio(i).price !== conPrecio(antes[k]).price).length;
+    if (cambiaron) avisarCambio(cambiaron);
+  };
+  const decirQueCambio = (count) => pushToast && pushToast(
+    t('pos.pricesChanged', 'Cambió el precio de {{count}} productos: revisa el total', { count }), 'danger');
+  const elegirCliente = (c) => {
+    setShowClient(false);
+    setClient(c);
+    if ((c.id ?? null) === (client.id ?? null)) return;
+    if (alCredito) setPagos([nuevoPago()]);
+    actualizarPrecios(c.id, (count) => pushToast && pushToast(c.priceList
+      ? t('pos.listApplied', '{{count}} productos con los precios de «{{list}}»', { count, list: c.priceList })
+      : t('pos.listRemoved', '{{count}} productos cambiaron de precio con este cliente', { count }), 'success'))
+      .catch((err) => avisar(t('pos.pricesFailed', 'No se pudieron traer los precios del cliente: ') + err.message));
+  };
 
   // Las promociones las calcula el backend contra el catálogo real. Antes se
   // evaluaban en el navegador sobre tres promociones quemadas, así que las que
@@ -141,44 +210,42 @@ function POSModule({ pushToast }) {
     applyPromotions({
       clientType: client.type,
       branchId: sucursalVenta,
-      items: cart.map((i) => {
-        const p = products.find((x) => x.sku === i.sku);
-        // El motor compara por nombre de categoría, que es como se guarda la promoción.
-        return { productId: p?.id ?? null, name: i.name, category: p?.catName ?? null, quantity: i.qty, unitPrice: i.price };
-      }).filter((i) => i.productId != null),
+      // El motor compara por nombre de categoría, que es como se guarda la promoción.
+      items: cart.map((i) => ({ productId: i.id, name: i.name, category: i.catName ?? null, quantity: i.qty, unitPrice: i.price, saleUnitId: i.unitId })),
     })
       .then((r) => { if (!cancelled) setPromoResult(r); })
       // Si el motor falla no se bloquea la venta: se cobra sin promociones.
       .catch(() => { if (!cancelled) setPromoResult(EMPTY_PROMOS); });
     return () => { cancelled = true; };
-  }, [cart, client.type, products, sucursalVenta]);
+  }, [cart, client.type, sucursalVenta]);
 
   const appliedPromos = promoResult.promotions || [];
   const totalPromoDiscount = Number(promoResult.totalDiscount || 0);
   // Descuento por renglón, para pintar el precio efectivo en el carrito.
   const lineDiscount = useMemoPOS(() => {
     const m = new Map();
-    (promoResult.lines || []).forEach((l) => m.set(l.productId, l));
+    (promoResult.lines || []).forEach((l) => m.set(claveDe(l.productId, l.saleUnitId), l));
     return m;
   }, [promoResult]);
   const cartWithPromos = useMemoPOS(() => cart.map((i) => {
-    const pid = products.find((p) => p.sku === i.sku)?.id;
-    const l = pid != null ? lineDiscount.get(pid) : null;
+    const l = lineDiscount.get(i.key);
     const disc = Number(l?.discount || 0);
+    const bruto = importe(i.price, i.qty);
     return {
       ...i,
       promoTag: disc > 0 ? l.promotionId : null,
-      promoPrice: disc > 0 && i.qty > 0 ? (i.price * i.qty - disc) / i.qty : null,
-      freeQty: 0,
+      promoPrice: disc > 0 && i.qty > 0 ? (bruto - disc) / i.qty : null,
+      importe: centavos(bruto - disc),
     };
-  }), [cart, products, lineDiscount]);
+  }), [cart, lineDiscount]);
 
-  const subtotal    = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  // Cada renglón al centavo, igual que lo registra el ERP: 12.5 × 3.33 = 41.63.
+  const subtotal    = centavos(cart.reduce((s, i) => s + importe(i.price, i.qty), 0));
   // Acotado al subtotal: sin esto un 150% o un monto mayor da un total negativo.
-  const descManual  = Math.min(
+  const descManual  = centavos(Math.min(
     discountType === '%' ? subtotal * (discount / 100) : discount,
     subtotal,
-  );
+  ));
   // Lo que evalúa la regla de autorización: Q500 sobre una compra de Q600 es 83%.
   const descManualPct = subtotal > 0 ? (descManual / subtotal) * 100 : 0;
   const descTotal   = descManual + totalPromoDiscount;
@@ -188,13 +255,18 @@ function POSModule({ pushToast }) {
   const puntosPosibles = puntosCliente.cuenta ? maximoCanje(puntosCliente.programa, puntosCliente.cuenta.pointsBalance, subtotal - descTotal) : 0;
   const puntosUsados = Math.min(canje || 0, puntosPosibles);
   const descPuntos  = valorDePuntos(puntosCliente.programa, puntosUsados);
-  const total       = subtotal - descTotal - descPuntos;
+  const total       = centavos(subtotal - descTotal - descPuntos);
   const netGravable = total / 1.12;
   const iva         = total - netGravable;
   // Lo que se paga en efectivo (todo, o su parte si se dividió): contra eso va el cambio.
   const efectivoACobrar = efectivoDelPos(pagos, total);
   const change      = parseFloat(cashGiven || 0) - efectivoACobrar;
-  const totalItems  = cart.reduce((s, i) => s + i.qty, 0);
+  // 3 martillos y 12.5 m de cable son 4 artículos: lo que se mide cuenta como uno.
+  const totalItems  = cart.reduce((s, i) => s + (Number.isInteger(i.qty) ? i.qty : 1), 0);
+
+  const faltan = useMemoPOS(() => faltantes(cart), [cart]);
+  const noDejaVender = faltan.length > 0 && opciones.stockPolicy === SIN_EXISTENCIA.BLOQUEAR;
+  const cuantos = (f, n) => existenciaDe(n, f.unit, f.varias, t);
 
   const { require: requireAuth, prompt: authPrompt, conservar: conservarAuth, olvidar: olvidarAuth } = useAuthorization();
   // Carrito vacío: esa venta terminó o se abandonó, y con ella su autorización.
@@ -211,54 +283,68 @@ function POSModule({ pushToast }) {
       pushToast && pushToast(t('pos.abreUnaCajaAntesDeCobrar', 'Abre una caja antes de cobrar'), 'danger');
       return;
     }
-    // El descuento manual puede requerir autorización. El POS no conoce los
-    // umbrales: pregunta al motor y este decide si hace falta y de qué nivel.
-    let authId = null;
-    if (descManual > 0) {
-      try {
-        const auth = await requireAuth({
-          type: 'pos_discount',
-          branchId: openRegister.branchId,
-          amount: descManual,
-          percent: Number(descManualPct.toFixed(3)),
+    if (noDejaVender) { avisar(textoDeFaltantes()); return; }
+    // El POS no conoce los umbrales: pregunta al motor y este decide si hace falta
+    // autorización y de qué nivel. Falso si no se concedió.
+    const permiso = async (solicitud, enviada, negada) => {
+      const auth = await requireAuth({
+        branchId: openRegister.branchId, reference: openRegister.id ? `TURNO-${openRegister.id}` : null, ...solicitud,
+      });
+      if (!auth.granted) { avisar(auth.pending ? enviada : negada); return false; }
+      // Si la venta falla, reintentarla no vuelve a pedir la contraseña.
+      conservarAuth(auth);
+      return auth;
+    };
+    let descuentoAuth = null;
+    let existenciaAuth = null;
+    let creditoAuth = null;
+    try {
+      if (descManual > 0) {
+        descuentoAuth = await permiso({
+          type: 'pos_discount', amount: descManual, percent: Number(descManualPct.toFixed(3)),
           payload: {
             items: cart.length, subtotal, descManual, cliente: client.name,
-            lineas: cart.map((i) => ({ producto: i.name, cantidad: i.qty, precio: i.price })),
+            lineas: cart.map((i) => ({ producto: nombreConUnidad(i.name, { id: i.unitId, name: i.unit }), cantidad: i.qty, precio: i.price })),
           },
-          reference: openRegister.id ? `TURNO-${openRegister.id}` : null,
-        });
-        if (!auth.granted) {
-          pushToast && pushToast(auth.pending
-            ? t('pos.authPending', 'Descuento enviado a autorización')
-            : t('pos.authDenied', 'Descuento no autorizado'), 'danger');
-          return;
-        }
-        authId = auth.id;
-        // Si la venta falla, reintentarla no vuelve a pedir la contraseña.
-        conservarAuth(auth);
-      } catch (err) {
-        pushToast && pushToast(err.message, 'danger');
-        return;
+        }, t('pos.authPending', 'Descuento enviado a autorización'), t('pos.authDenied', 'Descuento no autorizado'));
+        if (!descuentoAuth) return;
       }
+      // Los que llevan lote no se autorizan: sin existencia no salen.
+      const autorizables = faltan.filter((f) => !f.lots);
+      if (opciones.stockPolicy === SIN_EXISTENCIA.AUTORIZAR && autorizables.length) {
+        existenciaAuth = await permiso({
+          type: 'pos_no_stock', ...pesoDeLoQueFalta(autorizables),
+          payload: {
+            cliente: client.name,
+            faltan: autorizables.map((f) => ({ producto: f.name, hay: cuantos(f, f.hay), pedido: cuantos(f, f.pedido) })),
+          },
+        }, t('pos.stockAuthPending', 'Venta sin existencia enviada a autorización'), t('pos.stockAuthDenied', 'Venta sin existencia no autorizada'));
+        if (!existenciaAuth) return;
+      }
+      const uso = alCredito ? usoDelCredito({ creditLimit: credito?.limit, balance: credito?.balance }, total) : null;
+      if (uso != null) {
+        creditoAuth = await permiso({
+          type: 'credit_limit', amount: total, percent: uso,
+          payload: { clienteId: client.id, cliente: client.name, limite: Number(credito.limit), saldo: Number(credito.balance) || 0 },
+        }, t('pos.creditAuthPending', 'Venta al crédito enviada a autorización'), t('pos.creditAuthDenied', 'Venta al crédito no autorizada'));
+        if (!creditoAuth) return;
+      }
+    } catch (err) {
+      pushToast && pushToast(err.message, 'danger');
+      return;
     }
-    // Mapea el carrito a líneas con productId real (precio base; las promos son del front).
     const items = cart.map((i) => {
-      const product = products.find((p) => p.sku === i.sku);
       // El descuento de promoción viene del motor del backend, ya repartido
       // por renglón y con el id real de la promoción que lo originó.
-      const l = product ? lineDiscount.get(product.id) : null;
+      const l = lineDiscount.get(i.key);
       const disc = Number(l?.discount || 0);
       return {
-        productId: product?.id, quantity: i.qty, unitPrice: i.price,
+        productId: i.id, saleUnitId: i.unitId, quantity: i.qty, unitPrice: i.price,
         discount: disc,
         discountSource: disc > 0 ? 'promo' : 'none',
         promotionId: disc > 0 ? l.promotionId : null,
       };
     });
-    if (items.some((it) => !it.productId)) {
-      pushToast && pushToast(t('pos.algunProductoNoExisteEnEl', 'Algún producto no existe en el catálogo real'), 'danger');
-      return;
-    }
     // El cliente capturado en el POS se registra ahora, al emitir: si la
     // venta no se hace, no queda un cliente a medias. Ya con id, un reintento
     // no lo duplica.
@@ -278,10 +364,13 @@ function POSModule({ pushToast }) {
         cashRegisterId: openRegister.id,
         // Una sola forma sin referencia va como siempre; dividida o con
         // autorización, en `payments` (el backend valida que sumen el total).
+        // Al crédito no lleva ninguna.
         ...pagoDeVenta(pagos, total),
         clientId,
         discountTotal: descManual,
-        authorizationId: authId,
+        authorizationId: descuentoAuth?.id ?? null,
+        stockAuthorizationId: existenciaAuth?.id ?? null,
+        creditAuthorizationId: creditoAuth?.id ?? null,
         loyaltyPoints: puntosUsados || null,
         items,
       });
@@ -298,11 +387,30 @@ function POSModule({ pushToast }) {
       setCashGiven('');
       setPagos([nuevoPago()]);
       if (unaVista) setTouchView('products');
-      await reloadProducts();
+      productos.refrescar(items.map((i) => i.productId));
       pushToast && pushToast(t('pos.saleRegistered', { id: sale.docNumber || sale.id }), 'success');
     } catch (err) {
       pushToast && pushToast(t('pos.noSePudoRegistrarLaVenta', 'No se pudo registrar la venta:') + ' ' + err.message, 'danger');
+      // Si fue por un precio, una existencia o un saldo que cambió, ya queda el bueno para reintentar.
+      actualizarPrecios(clientId, decirQueCambio).catch(() => {});
+      opciones.refrescar();
+      refrescarCredito();
     }
+  };
+
+  /** «No alcanza la existencia de Taladro (hay 2 y van 5).» Con muchos, los primeros tres. */
+  const textoDeFaltantes = () => {
+    const varios = faltan.slice(0, 3).map((f) => t('pos.short.item', '{{name}} (hay {{hay}} y van {{van}})', {
+      name: f.name, hay: cuantos(f, f.hay), van: cuantos(f, f.pedido),
+    }));
+    if (faltan.length > 3) varios.push(t('pos.short.more', '{{count}} más', { count: faltan.length - 3 }));
+    return t('pos.short.list', 'No alcanza la existencia: {{items}}.', { items: varios.join(', ') });
+  };
+  /** Qué va a pasar con eso al confirmar. */
+  const quePasaSinExistencia = () => {
+    if (noDejaVender) return t('pos.short.blocked', 'Baja la cantidad o quítalo para poder cobrar.');
+    if (faltan.some((f) => f.lots)) return t('pos.short.lots', 'Lo que lleva lote no se puede vender sin existencia.');
+    return opciones.stockPolicy === SIN_EXISTENCIA.AUTORIZAR ? t('pos.short.authorize', 'Al confirmar se pide la autorización de un superior.') : null;
   };
 
   const mensajePago = (b) => ({
@@ -317,26 +425,115 @@ function POSModule({ pushToast }) {
     setTouchView('products');
   };
 
-  // Lector de códigos: escribe el SKU en el buscador y manda Enter. Con Enter
-  // se agrega el producto exacto (o el único resultado) y el buscador se limpia.
-  const agregarDesdeBusqueda = () => {
-    const q = query.trim();
-    if (!q) return;
-    const exacto = products.find((p) => p.sku?.toLowerCase() === q.toLowerCase());
-    const elegido = exacto || (filtered.length === 1 ? filtered[0] : null);
-    if (!elegido) {
-      pushToast && pushToast(t('pos.noExactMatch', 'Hay varios productos: elige uno de la lista'), 'danger');
-      return;
-    }
-    addToCart(elegido);
-    setQuery('');
+  // ── Un solo buscador ─────────────────────────────────────────────────────
+  // Enter agrega el producto que tenga justo ese código o SKU, o el único que
+  // coincida. Se pregunta al ERP: la lista de la pantalla puede ir atrás de lo
+  // que se escribió. El campo se limpia de una vez y las lecturas se atienden en
+  // orden, para poder escanear uno tras otro sin esperar.
+  const cola = useRefPOS(Promise.resolve());
+  const agregarPorTexto = (texto, cuantos, { soloExacto = false, campoEntero = '' } = {}) => {
+    const leido = texto.trim();
+    if (!leido) return;
+    // Un lector que se traba en las primeras teclas parece escribir solo el final
+    // del código: primero se prueba con todo lo que dice el campo.
+    const entero = campoEntero.trim() || leido;
+    const textos = [...new Set([entero, leido])];
+    if (!soloExacto) { setQuery(''); setVeces(null); }
+    // Lo que no entró se queda a la vista para corregirlo, y marcado: lo que se
+    // escriba o escanee después lo reemplaza en vez de pegarse atrás.
+    const devolver = () => {
+      if (!soloExacto) {
+        setQuery((actual) => actual || entero);
+        setVeces((actual) => actual ?? cuantos);
+      }
+      setTimeout(() => {
+        const campo = searchRef.current;
+        if (campo && document.activeElement === campo && campo.value === entero) campo.select();
+      }, 0);
+    };
+    const elegir = (r) => r.items.find((p) => p.exact) ?? (!soloExacto && r.total === 1 ? r.items[0] : null);
+    const hallar = async (q) => {
+      const r = await productos.buscar(q);
+      const pegadas = r.total === 0 && cuantos == null ? leerVecesPegadas(q) : null;
+      if (pegadas) {
+        const p = elegir(await productos.buscar(pegadas.texto));
+        if (p) return { p, cantidad: pegadas.veces, varios: false };
+      }
+      return { p: elegir(r), cantidad: cuantos, varios: r.total > 0 };
+    };
+    const resolver = async () => {
+      try {
+        let hallado = null;
+        for (const q of textos) {
+          // eslint-disable-next-line no-await-in-loop
+          hallado = await hallar(q);
+          if (hallado.p || (hallado.varios && !soloExacto)) break;
+        }
+        const { p, cantidad, varios } = hallado;
+        if (p) {
+          if (!addToCart(p, cantidad)) { devolver(); return; }
+          if (soloExacto) { setQuery((actual) => (actual.includes(leido) ? '' : actual)); setVeces(null); }
+          alBuscador();
+          return;
+        }
+        if (soloExacto) return;
+        avisar(varios
+          ? t('pos.noExactMatch', 'Hay varios productos: elige uno de la lista')
+          : t('pos.noMatch', 'Ningún producto coincide con «{{q}}»', { q: entero }));
+        devolver();
+      } catch (err) {
+        if (soloExacto) return;
+        avisar(t('pos.searchFailed', 'No se pudo buscar el producto: ') + err.message);
+        devolver();
+      }
+    };
+    cola.current = cola.current.then(resolver);
   };
+  const escribir = (texto) => {
+    const leido = leerVeces(texto);
+    if (leido.veces != null) setVeces(leido.veces);
+    setQuery(leido.texto);
+  };
+  /** Lo que leyó el lector, con la cantidad que se haya indicado antes. */
+  const agregarEscaneado = (codigo, opciones) => {
+    const leido = leerVeces(codigo);
+    agregarPorTexto(leido.texto, leido.veces ?? veces, opciones);
+  };
+  // En el buscador, un lector que no manda Enter: solo si es justo un código. Si no, queda como búsqueda.
+  const lectorDelBuscador = useLector((codigo, conEnter) => agregarEscaneado(codigo, { soloExacto: !conEnter, campoEntero: searchRef.current?.value }));
+  // Y con el cursor en ninguna parte (en táctil, casi siempre), también se puede escanear.
+  const lectorSuelto = useLector((codigo) => agregarEscaneado(codigo));
+  useEffectPOS(() => {
+    const onKey = (e) => {
+      const donde = document.activeElement;
+      if (donde?.matches?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.modal-overlay, [aria-modal="true"]')) return;
+      // El Enter del lector no debe presionar el botón que quedó marcado.
+      if (lectorSuelto(e)) { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [lectorSuelto]);
+
+  // La siguiente página se pide sola al llegar al final de la lista.
+  const verMas = useRefPOS(null);
+  useEffectPOS(() => {
+    const boton = verMas.current;
+    if (!boton || productos.masFallo || !('IntersectionObserver' in window)) return undefined;
+    const vigia = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) productos.loadMore(); }, { rootMargin: '200px' });
+    vigia.observe(boton);
+    return () => vigia.disconnect();
+  }, [productos.loadMore, productos.hasMore, productos.masFallo, productos.items.length]);
+  const lista = useRefPOS(null);
+  useEffectPOS(() => { if (lista.current) lista.current.scrollTop = 0; }, [query, cat]);
 
   const puedeCobrar = cart.length > 0 && !!openRegister;
   const abrirCobro = () => {
     if (!cart.length) return;
     if (!openRegister) { navigate('/cash'); return; }
     setShowCharge(true);
+    opciones.refrescar();
+    // Si no hay red no se dice nada: al confirmar, el ERP revisa cada precio y la existencia.
+    actualizarPrecios(client.id, decirQueCambio).catch(() => {});
   };
   const vaciar = async () => {
     if (!cart.length) return;
@@ -345,7 +542,7 @@ function POSModule({ pushToast }) {
       message: t('pos.clearMsg', 'Se quitan todos los productos del carrito.'),
       confirmLabel: t('pos.clear', 'Vaciar'), danger: true,
     });
-    if (ok) { setCart([]); setDiscount(0); setShowDiscount(false); }
+    if (ok) { setCart([]); setDiscount(0); setShowDiscount(false); alBuscador(); }
   };
 
   // Atajos de escritorio: F2 buscar, F9 cobrar.
@@ -363,7 +560,7 @@ function POSModule({ pushToast }) {
   // venta y cómo hacer cada paso por la persona.
   useTourScreen({
     busy: cart.length > 0 || showCharge || showClient || showReceipt != null,
-    sinDatos: !cargandoProductos && products.length === 0,
+    sinDatos: !productos.loading && !productos.error && !buscando && cat === 'todos' && productos.total === 0,
     conCategorias: rawCats.length > 0,
     teclado: !touchMode,
     lineas: cart.length,
@@ -371,10 +568,11 @@ function POSModule({ pushToast }) {
     pagado: showCharge && frenosDelPos(pagos, total, cashGiven).length === 0,
     vendido: showReceipt != null,
     ver: setTouchView,
-    mostrarProductos: () => { if (!filtered.length) { setQuery(''); setCat('todos'); } },
+    mostrarProductos: () => { if (!productos.items.length) { setQuery(''); setCat('todos'); } },
+    contar: setVeces,
     // Uno con precio: sin él no habría nada que cobrar.
     agregar: () => {
-      const p = [...filtered, ...products].find((x) => x.price > 0) ?? filtered[0];
+      const p = productos.items.find((x) => x.price > 0) ?? productos.items[0];
       if (p) addToCart(p);
     },
     cobrar: abrirCobro,
@@ -440,15 +638,27 @@ function POSModule({ pushToast }) {
         style={unaVista && touchView !== 'products' ? { display: 'none' } : {}}
       >
         <div className="pos-search-bar">
-          <div className="pos-search-field" data-tour="pos-search">
+          <div className={`pos-search-field${veces != null ? ' con-veces' : ''}`} data-tour="pos-search">
             <Icon name="search" size={20} className="icon" />
+            {veces != null && (
+              <button type="button" className="pos-times" onClick={() => { setVeces(null); searchRef.current?.focus(); }}
+                aria-label={t('pos.removeTimes', 'Quitar la cantidad {{n}}', { n: mostrarCantidad(veces) })}>
+                {mostrarCantidad(veces)} ×
+              </button>
+            )}
             <input
               ref={searchRef}
               type="text"
-              placeholder={t('pos.searchOrScan', 'Busca un producto o escanea su código')}
+              autoComplete="off"
+              placeholder={veces != null ? t('pos.timesPlaceholder', 'Ahora escanea o busca el producto') : t('pos.searchOrScan', 'Busca un producto o escanea su código')}
               value={query}
-              onChange={e => setQuery(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); agregarDesdeBusqueda(); } }}
+              onChange={e => escribir(e.target.value)}
+              onKeyDown={e => {
+                if (lectorDelBuscador(e)) { e.preventDefault(); return; }
+                if (e.key === 'Enter') { e.preventDefault(); agregarPorTexto(query, veces); }
+                if (e.key === 'Escape' && (query || veces != null)) { e.preventDefault(); setQuery(''); setVeces(null); }
+                if (e.key === 'Backspace' && veces != null && e.target.selectionStart === 0 && e.target.selectionEnd === 0) { e.preventDefault(); setVeces(null); }
+              }}
               aria-label={t('pos.searchOrScan', 'Busca un producto o escanea su código')}
               autoFocus={!touchMode}
             />
@@ -465,35 +675,57 @@ function POSModule({ pushToast }) {
 
         <div className="pos-cats" data-tour="pos-categories">
           {CATEGORIES.map(c => (
-            <button key={c.id} className={`pos-cat ${cat === c.id ? 'active' : ''}`} onClick={() => setCat(c.id)}>
+            <button key={c.id} className={`pos-cat ${(buscando ? 'todos' : cat) === c.id ? 'active' : ''}`} onClick={() => { setCat(c.id); setQuery(''); }}>
               <CategoryIcon value={c.icon} color={c.color} size={24} />
               {c.name}
             </button>
           ))}
         </div>
 
-        {filtered.length === 0 ? (
-          <div className="pos-noresults" data-tour="pos-products">
-            <Icon name="search_off" size={32} />
-            <div>{t('pos.noResults', 'Ningún producto coincide')}</div>
+        {productos.items.length === 0 ? (
+          <div className="pos-noresults" data-tour="pos-products" role="status">
+            {productos.error ? (
+              <>
+                <Icon name="alert" size={32} />
+                <div>{t('pos.productsFailed', 'No se pudieron cargar los productos')}</div>
+                <Button onClick={productos.reintentar}>{t('common.retry', 'Reintentar')}</Button>
+              </>
+            ) : productos.loading ? <div>{t('common.loading', 'Cargando...')}</div> : (
+              <>
+                <Icon name="search_off" size={32} />
+                <div>{t('pos.noResults', 'Ningún producto coincide')}</div>
+              </>
+            )}
           </div>
         ) : (
-          <div className={touchMode ? 'pos-touch-grid' : 'pos-grid'} data-tour="pos-products">
-            {filtered.slice(0, 120).map(p => {
-              const enCarrito = cart.find((i) => i.sku === p.sku)?.qty;
-              const bajo = p.tracksStock !== false && p.stock < p.min;
+          <div className={touchMode ? 'pos-touch-grid' : 'pos-grid'} data-tour="pos-products" ref={lista} aria-busy={productos.loading}>
+            {productos.items.map(p => {
+              const u = unidadInicial(p);
+              // Al que lleva uno: el de volumen se ve en el carrito, cuando ya hay cantidad.
+              const deLista = escalonDe(u.tiers, cantidadInicial(u.step));
+              const enCarrito = enElCarrito(cart, p.id, u);
+              const hay = (n) => existenciaDe(n, p.unit, p.units.length > 0, t);
+              const enOtras = p.tracksStock && p.stock <= 0 && p.elsewhere > 0;
+              const bajo = p.tracksStock && p.stock < p.min;
               return (
-                <button key={p.sku} className={`pos-prod${enCarrito ? ' in-cart' : ''}`} onClick={() => addToCart(p)}>
+                <button key={p.id} className={`pos-prod${enCarrito ? ' in-cart' : ''}`} onClick={() => elegirDeLaLista(p)}
+                  title={[p.name, p.brand, p.sku].filter(Boolean).join(' · ')}>
                   <div className="pos-prod-top">
                     <ProductThumb product={p} className="pos-prod-ini" />
-                    {enCarrito ? <span className="pos-prod-qty">×{enCarrito}</span>
-                      : bajo ? <span className="pos-prod-low">{t('pos.lowStock', 'Quedan {{n}}', { n: p.stock })}</span> : null}
+                    {enCarrito ? <span className="pos-prod-qty">×{mostrarCantidad(enCarrito)}</span>
+                      : enOtras ? <span className="pos-prod-low">{t('pos.stockElsewhere', '{{n}} en otra sucursal', { n: hay(p.elsewhere) })}</span>
+                        : bajo ? <span className="pos-prod-low">{t('pos.lowStock', 'Quedan {{n}}', { n: hay(p.stock) })}</span> : null}
                   </div>
                   <div className="nm">{p.name}</div>
-                  <div className="pr">{Q(p.price)}</div>
+                  <div className="pr">{deLista ? <><s>{Q(u.price)}</s> {Q(deLista.price)}</> : Q(u.price)}{p.units.length > 0 && <span className="pos-prod-unit"> / {nombreDeUnidad(u.name, t)}</span>}</div>
                 </button>
               );
             })}
+            {productos.hasMore && (
+              <button type="button" ref={verMas} className="pos-more" disabled={productos.loadingMore} onClick={productos.loadMore}>
+                {t('pos.showMore', 'Ver más ({{n}} de {{total}})', { n: productos.items.length.toLocaleString('es-GT'), total: productos.total.toLocaleString('es-GT') })}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -506,7 +738,7 @@ function POSModule({ pushToast }) {
         <div className="pos-cart-head">
           <div className="pos-cart-title">
             {t('pos.currentSale', 'Venta actual')}
-            {totalItems > 0 && <span className="pos-cart-count">{t('pos.itemsCount', '{{n}} artículos', { n: totalItems })}</span>}
+            {totalItems > 0 && <span className="pos-cart-count">{t('pos.itemsCount', '{{count}} artículos', { count: totalItems })}</span>}
           </div>
           {cart.length > 0 && (
             <button type="button" className="pos-link danger" onClick={vaciar}>
@@ -533,7 +765,7 @@ function POSModule({ pushToast }) {
           <span className="pos-client-av" aria-hidden="true"><Icon name="user" size={18} /></span>
           <span className="pos-client-txt">
             <span className="nm">{client.name}</span>
-            <span className="sub">NIT {client.nit} · {client.type}{client.nuevo
+            <span className="sub">NIT {client.nit} · {client.type}{client.priceList ? ` · ${t('pos.priceListOf', 'Lista {{list}}', { list: client.priceList })}` : ''}{client.nuevo
               ? ` · ${t('pos.newClientPending', 'nuevo, se registra al cobrar')}` : ''}</span>
           </span>
           <span className="pos-link">{t('pos.changeClient', 'Cambiar')}</span>
@@ -550,24 +782,41 @@ function POSModule({ pushToast }) {
           <div className="pos-cart-items">
             {cartWithPromos.map(i => {
               const hasPromo  = i.promoTag !== null;
-              const effPrice  = i.promoPrice ?? i.price;
-              const lineTotal = effPrice * i.qty;
+              // «c/u» para lo que se cuenta; lo que se mide dice su unidad: Q 3.33 / Metro.
+              const falta = faltan.find((f) => f.id === i.id);
+              const porUnidad = esPieza(i.unit) ? t('pos.each', 'c/u') : `/ ${nombreDeUnidad(i.unit, t)}`;
               return (
-                <div key={i.sku} className={`pos-line${hasPromo ? ' promo' : ''}`} data-tour="pos-line">
+                <div key={i.key} className={`pos-line${hasPromo ? ' promo' : ''}`} data-tour="pos-line">
                   <div className="pos-line-name" title={i.name}>{i.name}</div>
                   <div className="pos-line-meta">
-                    {hasPromo ? (
-                      <><s>{Q(i.price)}</s> <span className="promo-price">{Q(i.promoPrice)}</span> <span className="pos-tag">{t('pos.promo', 'Promo')}</span></>
-                    ) : <>{Q(i.price)} {t('pos.each', 'c/u')}</>}
+                    {hasPromo || i.tier ? (
+                      <>
+                        <s>{Q(i.publicPrice)}</s> <span className="promo-price">{Q(hasPromo ? i.promoPrice : i.price)}</span>
+                        {i.tier && <span className="pos-tag">{i.tier.source === 'list' && client.priceList ? client.priceList : t('pos.fromQty', 'Desde {{n}}', { n: mostrarCantidad(i.tier.min) })}</span>}
+                        {hasPromo && <span className="pos-tag">{t('pos.promo', 'Promo')}</span>}
+                      </>
+                    ) : <>{Q(i.price)}{i.options.length > 1 ? null : ` ${porUnidad}`}</>}
+                    {i.options.length > 1 && (
+                      <select className="pos-unit" value={i.unitId ?? ''} aria-label={t('pos.unitOf', 'Unidad de {{name}}', { name: i.name })}
+                        onChange={(e) => {
+                          const elegida = e.target.value === '' ? null : Number(e.target.value);
+                          setCart((c) => cambiarUnidad(c, i.key, elegida));
+                          alBuscador();
+                        }}>
+                        {i.options.map((u) => <option key={u.id ?? ''} value={u.id ?? ''}>{nombreDeUnidad(u.name, t)}</option>)}
+                      </select>
+                    )}
+                    {falta && <span className="pos-short">{t('pos.short.tag', 'Hay {{n}}', { n: cuantos(falta, falta.hay) })}</span>}
+                    {i.nextTier && (
+                      <button type="button" className="pos-link pos-next-tier" title={t('pos.takeQty', 'Poner {{n}}', { n: mostrarCantidad(cantidadPara(i.nextTier, i.step)) })}
+                        onClick={() => { ponerCantidad(i, cantidadPara(i.nextTier, i.step)); alBuscador(); }}>
+                        {t('pos.nextTier', 'Desde {{n}}: {{price}}', { n: mostrarCantidad(i.nextTier.min), price: Q(i.nextTier.price) })}
+                      </button>
+                    )}
                   </div>
-                  <div className="pos-stepper" role="group" aria-label={t('pos.qtyOf', 'Cantidad de {{name}}', { name: i.name })}>
-                    <button type="button" onClick={() => changeQty(i.sku, -1)} aria-label={i.qty === 1 ? t('pos.remove', 'Quitar') : t('pos.less', 'Uno menos')}>
-                      {i.qty === 1 ? <Icon name="trash" size={16} /> : '−'}
-                    </button>
-                    <span className="n">{i.qty}</span>
-                    <button type="button" onClick={() => changeQty(i.sku, +1)} aria-label={t('pos.more', 'Uno más')}>+</button>
-                  </div>
-                  <div className="pos-line-total">{Q(lineTotal)}</div>
+                  <QtyStepper name={nombreConUnidad(i.name, { id: i.unitId, name: nombreDeUnidad(i.unit, t) })} qty={i.qty} step={i.step}
+                    onChange={(n) => ponerCantidad(i, n)} onDone={alBuscador} onCodigo={(codigo) => agregarEscaneado(codigo)} />
+                  <div className="pos-line-total">{Q(i.importe)}</div>
                 </div>
               );
             })}
@@ -672,7 +921,7 @@ function POSModule({ pushToast }) {
 
       {showClient && (
         <ClientDialog current={client} touchMode={touchMode} onClose={() => setShowClient(false)}
-          onSelect={(c) => { setClient(c); setShowClient(false); }} />
+          onSelect={elegirCliente} />
       )}
 
       {/* ── Modal: Cobro ── */}
@@ -684,6 +933,12 @@ function POSModule({ pushToast }) {
               <button className="icon-btn" onClick={() => setShowCharge(false)}><Icon name="x" /></button>
             </div>
             <div className="modal-body" data-tour="pos-payment">
+              {faltan.length > 0 && (
+                <div className="alert pos-short-alert" role="status">
+                  <Icon name="alert" size={18} />
+                  <span>{textoDeFaltantes()} {quePasaSinExistencia()}</span>
+                </div>
+              )}
               <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6, fontFamily: 'var(--font-mono)' }}>
                 {dividido ? t('pos.split.title', 'Formas de pago') : t('pos.paymentMethod', 'Método de pago')}
               </div>
@@ -693,7 +948,8 @@ function POSModule({ pushToast }) {
                     { id: 'efectivo',      label: t('pos.paymentMethods.cash', 'Efectivo'),       icon: 'cash' },
                     { id: 'tarjeta',       label: t('pos.paymentMethods.card', 'Tarjeta'),         icon: 'card' },
                     { id: 'transferencia', label: t('pos.paymentMethods.transfer', 'Transferencia'), icon: 'transfer' },
-                  ].map((m) => (
+                    credito?.allowed && { id: CREDITO, label: t('pos.paymentMethods.credit', 'Crédito'), icon: 'calendar' },
+                  ].filter(Boolean).map((m) => (
                     <button key={m.id} type="button" aria-pressed={pay === m.id}
                       className={`chip${pay === m.id ? ' active' : ''}`} onClick={() => setPay(m.id)}>
                       <Icon name={m.icon} size={touchMode ? 28 : 20} />
@@ -718,6 +974,8 @@ function POSModule({ pushToast }) {
               )}
 
               {!dividido && pay === 'transferencia' && referenciaUI}
+
+              {alCredito && credito && <CreditoDelCliente credito={credito} total={total} />}
 
               {dividido && (
                 <>
@@ -754,17 +1012,23 @@ function POSModule({ pushToast }) {
                 </>
               )}
 
-              {pagos.length < MAX_PAYMENTS && (
+              {!alCredito && pagos.length < MAX_PAYMENTS && (
                 <div className="pos-split-add">
                   <Button type="button" size="sm" variant="ghost" icon="plus" onClick={() => setPagos((ps) => agregarPago(ps, total))}>
                     {dividido ? t('pos.split.add', 'Otra forma de pago') : t('pos.split.start', 'Dividir el pago')}
                   </Button>
                 </div>
               )}
+              {opciones.creditEnabled && credito?.reason === 'no_limit' && (
+                <div className="body-small muted">{t('pos.credit.noLimit', '{{name}} no tiene límite de crédito: se define en su ficha de Clientes.', { name: client.name })}</div>
+              )}
+              {opciones.creditEnabled && credito?.reason === 'blocked' && (
+                <div className="body-small muted">{t('pos.credit.blocked', '{{name}} está bloqueado: no se le vende al crédito.', { name: client.name })}</div>
+              )}
             </div>
             <div className="modal-foot pay-foot">
               <Button onClick={() => setShowCharge(false)}>{t('common.cancel', 'Cancelar')}</Button>
-              <Button icon="check" variant="accent" size="lg" data-tour="pos-confirm" style={touchMode ? { fontSize: 16, padding: '14px 24px' } : {}} onClick={handleCharge}>{t('pos.confirmCharge', { amount: Q(total) })}
+              <Button icon="check" variant="accent" size="lg" data-tour="pos-confirm" disabled={noDejaVender} style={touchMode ? { fontSize: 16, padding: '14px 24px' } : {}} onClick={handleCharge}>{t('pos.confirmCharge', { amount: Q(total) })}
               </Button>
             </div>
           </div>
@@ -785,6 +1049,33 @@ function POSModule({ pushToast }) {
           cuándo aparece y qué nivel exige. */}
       <AuthorizationDialog prompt={authPrompt} />
     </div>
+  );
+}
+
+/** Lo que hace falta ver antes de fiar: cuánto debe, cuánto le queda y cuándo tendría que pagar. */
+function CreditoDelCliente({ credito, total }) {
+  const { t } = useTranslation();
+  const saldo = Number(credito.balance) || 0;
+  const queda = credito.available == null ? null : centavos(Number(credito.available) - total);
+  return (
+    <>
+      <dl className="pos-credit">
+        <div><dt>{t('pos.credit.limit', 'Límite')}</dt><dd>{credito.limit == null ? t('pos.credit.unlimited', 'Sin límite') : Q(credito.limit)}</dd></div>
+        <div><dt>{saldo < 0 ? t('pos.credit.inFavor', 'A favor') : t('pos.credit.owes', 'Debe')}</dt><dd>{Q(Math.abs(saldo))}</dd></div>
+        {credito.available != null && <div><dt>{t('pos.credit.available', 'Disponible')}</dt><dd>{Q(credito.available)}</dd></div>}
+        <div>
+          <dt>{t('pos.credit.due', 'Vence')}</dt>
+          <dd>{fechaDia(credito.dueDate)} <span className="muted">({credito.paymentTerms > 0
+            ? t('pos.credit.days', '{{count}} días', { count: credito.paymentTerms }) : t('pos.credit.today', 'hoy')})</span></dd>
+        </div>
+      </dl>
+      {queda != null && queda < 0 && (
+        <div className="alert" role="status">
+          <Icon name="alert" size={18} />
+          <span>{t('pos.credit.over', 'Con esta venta pasa su límite por {{amount}}: puede necesitar autorización.', { amount: Q(-queda) })}</span>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -898,7 +1189,10 @@ export function ClientDialog({ current, touchMode, onClose, onSelect }) {
     return () => { vivo = false; clearTimeout(h); };
   }, [q]);
 
-  const usarExistente = (c) => onSelect({ id: c.id, name: c.name, nit: c.nit || 'CF', type: tipo });
+  // Su lista solo si hoy se cobra con ella: desactivada o fuera del plan, paga el precio público.
+  const usarExistente = (c) => onSelect({
+    id: c.id, name: c.name, nit: c.nit || 'CF', type: tipo, priceList: c.priceList?.applies ? c.priceList.name : null,
+  });
 
   const usarNuevo = async () => {
     const name = nuevo.name.trim();
@@ -952,7 +1246,7 @@ export function ClientDialog({ current, touchMode, onClose, onSelect }) {
               <button key={c.id} type="button" className={`pos-client-opt${current.id === c.id ? ' on' : ''}`}
                 onClick={() => usarExistente(c)}>
                 <Icon name="user" size={18} />
-                <span><strong>{c.name}</strong><span className="sub">NIT {c.nit || 'CF'}</span></span>
+                <span><strong>{c.name}</strong><span className="sub">NIT {c.nit || 'CF'}{c.priceList?.applies ? ` · ${t('pos.priceListOf', 'Lista {{list}}', { list: c.priceList.name })}` : ''}</span></span>
               </button>
             ))}
             {!verNuevo && rows.length > 0 && (

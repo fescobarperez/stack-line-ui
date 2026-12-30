@@ -9,8 +9,14 @@ describe('ficha del cliente', () => {
     expect(ficha).toMatchObject({ nit: 'CF', notes: '', creditLimit: '500', status: 'blocked' });
     expect(datosDeCliente({ ...ficha, name: ' Ana ', notes: 'Llamar por la tarde', phone: ' ' })).toEqual({
       name: 'Ana', nit: 'CF', clientType: 'CF', address: null, phone: null, email: null,
-      creditLimit: 500, paymentTerms: 0, status: 'blocked', notes: 'Llamar por la tarde', birthDate: '1990-05-17',
+      creditLimit: 500, paymentTerms: 0, status: 'blocked', notes: 'Llamar por la tarde', birthDate: '1990-05-17', priceListId: 0,
     });
+  });
+
+  it('conserva su lista de precios, y sin elegir ninguna manda 0, que la quita', () => {
+    const ficha = fichaDeCliente({ name: 'Ana', priceList: { id: 4, name: 'Mayorista', applies: true } });
+    expect(datosDeCliente(ficha).priceListId).toBe(4);
+    expect(datosDeCliente({ ...ficha, priceListId: '' }).priceListId).toBe(0);
   });
 
   it('borrar las notas manda vacío, no nulo', () => {

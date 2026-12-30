@@ -30,8 +30,12 @@ export function practicaBilling({ session, t, logra }) {
     total: v.total, tax: v.tax, taxableAmount: centavos(v.total - v.tax), exemptAmount: 0,
     status: 'autorizado', issuedAt: v.saleDate, certifiedAt: v.saleDate, annulledAt: null,
   });
-  // La más vieja queda sin certificar, para ver cómo se nota y desde dónde se certifica.
-  let docs = ventas.filter((v) => v.id !== -1).map(certificar);
+  // Una rechazada, para ver el motivo y corregirla; y la más vieja sin certificar, para ver cómo se nota.
+  const rechazar = (v) => ({
+    ...certificar(v), status: 'rechazado', uuid: null, authorizationNumber: null, series: null, number: null, certifiedAt: null,
+    lastError: t('tour.billing.sampleRejection', 'El NIT del receptor está inactivo.'), attempts: 1,
+  });
+  let docs = ventas.filter((v) => v.id !== -1).map((v) => (v.id === -2 ? rechazar(v) : certificar(v)));
 
   const ticket = ({ renglones, ...v }) => ticketDePractica({
     session, renglones, saleId: v.id, docNumber: v.docNumber, docType: v.docType, saleDate: v.saleDate, branchName: v.branchName,
@@ -44,6 +48,8 @@ export function practicaBilling({ session, t, logra }) {
     if (method === 'GET') {
       if (ruta === '/api/sales') return pagina(ventas);
       if (ruta === '/api/fel/documents') return pagina(docs);
+      // El NIT de ejemplo no existe: la consulta no sale a la SAT.
+      if (ruta === '/api/fel/receptor') return { estado: 'NO_CONFIGURADO', nit: null, nombre: null, mensaje: null };
     }
     const [, id, accion] = ruta.match(/^\/api\/sales\/(-\d+)\/([\w.-]+)$/) ?? [];
     const una = ventas.find((v) => String(v.id) === id);
@@ -53,13 +59,23 @@ export function practicaBilling({ session, t, logra }) {
     if (una && accion === 'void') {
       const ahora = new Date().toISOString();
       ventas = ventas.map((v) => (v === una ? { ...v, status: 'cancelled', voidedAt: ahora, voidReason: body.reason } : v));
-      docs = docs.map((d) => (d.saleId === una.id ? { ...d, status: 'anulado', annulledAt: ahora } : d));
+      docs = docs.map((d) => (d.saleId === una.id ? { ...d, status: d.status === 'rechazado' ? 'descartado' : 'anulado', annulledAt: ahora } : d));
       logra('anulada');
       return {};
     }
     if (una && accion === 'deliver') {
       ventas = ventas.map((v) => (v === una ? { ...v, deliveredAt: new Date().toISOString(), deliveredTo: body.deliveredTo } : v));
       return {};
+    }
+    const [, dte] = ruta.match(/^\/api\/fel\/documents\/(-\d+)\/retry$/) ?? [];
+    const rechazado = docs.find((d) => String(d.id) === dte);
+    if (rechazado) {
+      const bueno = {
+        ...certificar(ventas.find((v) => v.id === rechazado.saleId)),
+        receptorNit: body?.receptorNit ?? rechazado.receptorNit, receptorName: body?.receptorName ?? rechazado.receptorName,
+      };
+      docs = docs.map((d) => (d === rechazado ? bueno : d));
+      return bueno;
     }
     if (ruta === '/api/fel/certify') {
       const v = ventas.find((x) => x.id === body.saleId);

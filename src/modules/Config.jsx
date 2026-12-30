@@ -18,6 +18,7 @@ import { AvisosActivos, AvisosPlazos } from '../components/NotificationSettings.
 import Switch from '../components/Switch.jsx';
 import { useTourScreen } from '../tours/TourContext.js';
 import { ALERT_TYPES, DEFAULTS as ALERT_DEFAULTS, HOURS, WEEKDAYS, parseDays, parseTypes, permissionOptions, toggleDay, toggleType } from '../lib/inventoryAlerts.js';
+import { SIN_EXISTENCIA } from '../lib/existencia.js';
 import { nombreDelRegimen, opcionesDeRegimen } from '../lib/regimen.js';
 import { getCompany } from '../api/org.js';
 import { listSettings, putSetting, uploadCompanyLogo, getMailSettings, saveMailSettings, testMailSettings } from '../api/wave2.js';
@@ -32,6 +33,8 @@ const SETTING_KEYS = {
   tagline: 'company.tagline',
   priceDisplay: 'quotes.price_display',
   profitBase: 'quotes.profit_base',
+  // Si el precio del catálogo lleva el IVA dentro, como en la caja (lo aplica QuoteChargeService).
+  pricesIncludeTax: 'quotes.prices_include_tax',
   defaultProfitPct: 'quotes.default_profit_pct',
   // JSON con la lista; el editor la maneja aparte (defaultChargeRows).
   defaultCharges: 'quotes.default_charges',
@@ -68,6 +71,8 @@ const SETTING_KEYS = {
   voiceDictation: 'assistant.voice_dictation.enabled',
   chatAttachments: 'assistant.attachments.enabled',
   attachmentRetentionDays: 'assistant.attachments.retention_days',
+  // Cómo vende la caja (lo aplican PosCreditService y SaleStockPolicy).
+  posCreditEnabled: 'pos.credit_enabled', posCreditRequiresLimit: 'pos.credit_requires_limit', posStockPolicy: 'pos.stock_policy',
   purchaseCostIncludesTax: 'purchasing.cost_includes_tax',
   purchaseRecoverableTaxes: 'purchasing.recoverable_taxes',
 };
@@ -88,6 +93,7 @@ const POR_DEFECTO = {
   tagline: '',
   priceDisplay: 'detailed',
   profitBase: 'total_cost',
+  pricesIncludeTax: 'false',
   defaultProfitPct: '',
   defaultCharges: '[]',
   validityDays: '15',
@@ -128,6 +134,9 @@ const POR_DEFECTO = {
   voiceDictation: 'true',
   chatAttachments: 'true',
   attachmentRetentionDays: '7',
+  posCreditEnabled: 'false',
+  posCreditRequiresLimit: 'true',
+  posStockPolicy: SIN_EXISTENCIA.AVISAR,
   purchaseCostIncludesTax: 'false',
   purchaseRecoverableTaxes: 'IVA',
 };
@@ -401,6 +410,7 @@ export default function Config({ pushToast }) {
     { id: 'empresa',    label: t('config.tabs.company', 'Empresa'),      icon: 'settings' },
     { id: 'fel',        label: 'FEL / SAT',                              icon: 'receipt'  },
     { id: 'impuestos',  label: t('config.tabs.taxes', 'Impuestos'),      icon: 'tag'      },
+    ...(screenEnabled('pos') ? [{ id: 'caja', label: t('config.tabs.pos', 'Punto de venta'), icon: 'pos' }] : []),
     { id: 'cotizaciones', label: t('config.tabs.quotes', 'Cotizaciones'), icon: 'receipt' },
     { id: 'clientes',   label: t('config.tabs.clients', 'Clientes'),     icon: 'users'    },
     { id: 'inventario', label: t('config.tabs.inventory', 'Inventario'), icon: 'box'      },
@@ -582,6 +592,16 @@ export default function Config({ pushToast }) {
               </div>
               <div className="card cfg-card">
               <Section title={t('config.quotes.pricing', 'Cálculo del precio')} icon="cash">
+                <Field label={t('config.quotes.pricesIncludeTax', 'Precios del catálogo al cotizar')} span={2}
+                  hint={t('config.quotes.pricesIncludeTaxHint', 'Con el IVA incluido, la cotización da el mismo total que la venta en la caja; los cargos, la ganancia y los ajustes que escribas también van con IVA. Aplica a las cotizaciones nuevas: las que ya existen no cambian. Las que armas con materiales de un proyecto parten del costo y siguen sumando el IVA.')}>
+                  <Autocomplete value={config.pricesIncludeTax === 'true' ? 'true' : 'false'} allowClear={false}
+                    onChange={(id) => id && set('pricesIncludeTax', String(id))}
+                    options={[
+                      { id: 'false', name: t('config.quotes.pricesWithoutTax', 'No incluyen IVA: se suma al cotizar') },
+                      { id: 'true', name: t('config.quotes.pricesWithTax', 'Ya incluyen IVA, como en la caja') },
+                    ]}
+                    aria-label={t('config.quotes.pricesIncludeTax', 'Precios del catálogo al cotizar')} />
+                </Field>
                 <Field label={t('config.quotes.profitBase', 'La ganancia (%) se calcula sobre')} span={2}
                   hint={t('config.quotes.profitBaseHint', 'Costo total: líneas + gastos operativos + cargos. Costo directo: solo las líneas (mano de obra y materiales); los cargos porcentuales y la ganancia se calculan sobre el mismo costo, sin encadenarse. Las cotizaciones ya enviadas no cambian.')}>
                   <Autocomplete value={config.profitBase === 'direct_cost' ? 'direct_cost' : 'total_cost'} allowClear={false}
@@ -772,6 +792,52 @@ export default function Config({ pushToast }) {
               </Section>
               <Section title={t('notifications.cfg.when', 'Con cuánta anticipación')} icon="clock">
                 <AvisosPlazos config={config} set={set} enPlan={(id) => screenEnabled(id)} />
+              </Section>
+            </div>
+          )}
+
+          {tab === 'caja' && (
+            <div className="card cfg-card">
+              <Section title={t('config.pos.creditSection', 'Venta al crédito')} icon="calendar">
+                <Field label={t('config.pos.credit', 'Vender al crédito en la caja')} span={2}
+                  hint={t('config.pos.creditHint', 'Aparece «Crédito» como forma de pago. El cliente queda debiendo, el ticket dice cuándo vence y trae dónde firmar. No suma al efectivo del turno: el corte lo muestra aparte.')}>
+                  <Autocomplete value={config.posCreditEnabled === 'true' ? 'true' : 'false'} allowClear={false}
+                    onChange={(id) => id && set('posCreditEnabled', String(id))}
+                    options={[
+                      { id: 'false', name: t('config.pos.creditOff', 'No') },
+                      { id: 'true', name: t('config.pos.creditOn', 'Sí') },
+                    ]}
+                    emptyText={t('common.noResults', 'Sin coincidencias')}
+                    aria-label={t('config.pos.credit', 'Vender al crédito en la caja')} />
+                </Field>
+                {config.posCreditEnabled === 'true' && (
+                  <Field label={t('config.pos.creditWho', 'A quién')} span={2}
+                    hint={t('config.pos.creditWhoHint', 'El límite y el plazo se ponen en la ficha de cada cliente. Pasarse del límite pide autorización. A uno bloqueado nunca se le vende al crédito.')}>
+                    <Autocomplete value={config.posCreditRequiresLimit === 'false' ? 'false' : 'true'} allowClear={false}
+                      onChange={(id) => id && set('posCreditRequiresLimit', String(id))}
+                      options={[
+                        { id: 'true', name: t('config.pos.creditWithLimit', 'Solo a clientes con límite de crédito') },
+                        { id: 'false', name: t('config.pos.creditAnyone', 'A cualquier cliente registrado, aunque no tenga límite') },
+                      ]}
+                      emptyText={t('common.noResults', 'Sin coincidencias')}
+                      aria-label={t('config.pos.creditWho', 'A quién')} />
+                  </Field>
+                )}
+              </Section>
+
+              <Section title={t('config.pos.stockSection', 'Existencia')} icon="box">
+                <Field label={t('config.pos.stockPolicy', 'Si no alcanza la existencia')} span={2}
+                  hint={t('config.pos.stockPolicyHint', 'Cuenta lo que hay en la sucursal de la caja. La autorización es la de «Venta sin existencia», en Autorizaciones. Los productos con lote nunca se venden sin existencia.')}>
+                  <Autocomplete value={config.posStockPolicy || SIN_EXISTENCIA.AVISAR} allowClear={false}
+                    onChange={(id) => id && set('posStockPolicy', String(id))}
+                    options={[
+                      { id: SIN_EXISTENCIA.AVISAR, name: t('config.pos.stockWarn', 'Avisar y dejar vender') },
+                      { id: SIN_EXISTENCIA.AUTORIZAR, name: t('config.pos.stockAuthorize', 'Pedir la autorización de un superior') },
+                      { id: SIN_EXISTENCIA.BLOQUEAR, name: t('config.pos.stockBlock', 'No dejar vender') },
+                    ]}
+                    emptyText={t('common.noResults', 'Sin coincidencias')}
+                    aria-label={t('config.pos.stockPolicy', 'Si no alcanza la existencia')} />
+                </Field>
               </Section>
             </div>
           )}

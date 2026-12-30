@@ -45,6 +45,7 @@ export function practicaInventory({ session, t, logra }) {
       if (ruta === '/api/stock/lots') return [porVencer()];
       if (ruta === '/api/stock/alerts') return alertas();
       if (ruta === '/api/stock/levels') return [];
+      if (ruta === '/api/product-loads') return [];
       return bodega.lee(path);
     }
     if (method !== 'POST') return undefined;

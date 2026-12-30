@@ -50,6 +50,8 @@ function mapRegister(r, user) {
     salesTotal: Number(r.salesTotal || 0),
     salesCash: Number(r.salesCash || 0),
     salesCard: Number(r.salesCard || 0),
+    // Lo vendido al crédito: un dato aparte, no entró dinero. No está en salesTotal.
+    salesCredit: Number(r.salesCredit || 0),
     refunds: Number(r.refunds || 0),
     diff: r.difference != null ? Number(r.difference) : null,
   };
@@ -189,6 +191,13 @@ export function CloseModal({ register, onSave, onClose }) {
                 <span className="muted" style={{ fontSize: 12 }}>{t('cash.expectedCash', 'Efectivo esperado en caja')}</span>
                 <span className="mono" style={{ fontSize: 12 }}>{fmt(expectedCash)}</span>
               </div>
+              {Boolean(register.salesCredit) && (
+                <div className="turno-credito">
+                  <span>{t('cash.soldOnCredit', 'Vendido al crédito')}</span>
+                  <span className="mono">{fmt(register.salesCredit)}</span>
+                  <small>{t('cash.soldOnCreditHint', 'Aparte: no es dinero en la gaveta ni está en el total.')}</small>
+                </div>
+              )}
             </div>
 
             {/* Efectivo contado */}
@@ -284,6 +293,7 @@ function TurnoDrawer({ register, onClose, onCerrar }) {
             <div className="turno-grid">
               {cifra(t('cash.opening', 'Fondo de apertura'), fmt(r.openingAmount))}
               {cifra(t('cash.shiftSales', 'Ventas del turno'), fmt(r.salesTotal))}
+              {Number(r.salesCredit || 0) !== 0 && cifra(t('cash.soldOnCredit', 'Vendido al crédito'), fmt(r.salesCredit))}
               {cifra(t('cash.tickets', 'Tickets'), datos.ticketCount)}
               {cifra(t('cash.avgTicket', 'Ticket promedio'), fmt(datos.averageTicket))}
             </div>
@@ -620,7 +630,8 @@ export default function CashRegister({ pushToast }) {
               { key: 'openedAt', header: t('cash.openingShort', 'Apertura'), mono: true, className: 'muted', hideOnTablet: true, sortable: true },
               { key: 'closedAt', header: t('cash.closing', 'Cierre'), mono: true, className: 'muted', sortable: true, render: (r) => r.closedAt || '—' },
               { key: 'openingAmount', header: t('cash.openingAmountShort', 'Fondo inicial'), align: 'right', mono: true, hideOnTablet: true, render: (r) => fmt(r.openingAmount) },
-              { key: 'salesTotal', header: t('cash.salesTotal', 'Ventas totales'), align: 'right', mono: true, card: 'amount', sortable: true, render: (r) => fmt(r.salesTotal) },
+              { key: 'salesTotal', header: t('cash.salesTotal', 'Ventas totales'), align: 'right', mono: true, card: 'amount', sortable: true,
+                render: (r) => (r.salesCredit ? <>{fmt(r.salesTotal)}<div className="muted body-small">{t('cash.plusCredit', '+ {{amount}} al crédito', { amount: fmt(r.salesCredit) })}</div></> : fmt(r.salesTotal)) },
               { key: 'closingAmount', header: t('cash.countedCashShort', 'Efectivo contado'), align: 'right', mono: true, hideOnTablet: true,
                 render: (r) => (r.closingAmount != null ? fmt(r.closingAmount) : '—') },
               { key: 'diff', header: t('cash.difference', 'Diferencia'), align: 'right', card: 'badge', sortable: true,

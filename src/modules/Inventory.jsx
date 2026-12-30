@@ -10,17 +10,23 @@ import { useConfirm } from '../components/ConfirmDialog.jsx';
 import React, { useState as useStateInv, useMemo as useMemoInv, useEffect as useEffectInv, useCallback as useCallbackInv } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { DESCRIPTION_MAX, dimensionsPayload, useProducts, useCategories } from '../hooks/useCatalog.js';
+import { DESCRIPTION_MAX, dimensionsPayload, useCategoryTree } from '../hooks/useCatalog.js';
+import { useProductPage, useProductSummary } from '../hooks/useProductPage.js';
 import DatePicker from '../components/DatePicker.jsx';
 import DimensionsFields from '../components/DimensionsFields.jsx';
+import { BarcodesField, BrandField, SaleUnitsField, SellStepField, hintDeCodigos } from '../components/ProductSaleFields.jsx';
+import InventoryValuation from '../components/InventoryValuation.jsx';
+import CatalogLoad from '../components/CatalogLoad.jsx';
 import Switch from '../components/Switch.jsx';
 import SupplierPriceModal from '../components/SupplierPriceModal.jsx';
 import ProductReviewPanel from '../components/ProductReviewPanel.jsx';
-import { productReviewCount, uploadProductImage, deleteProductImage } from '../api/catalog.js';
+import { createProduct, deleteProduct as eliminarProducto, productReviewCount, updateProduct, uploadProductImage, deleteProductImage } from '../api/catalog.js';
 import ProductImagePicker from '../components/ProductImagePicker.jsx';
 import ProductThumb, { productImageUrl } from '../components/ProductThumb.jsx';
 import ImageViewer from '../components/ImageViewer.jsx';
 import { margenPct, sobre, pctTexto } from '../lib/margen.js';
+import { mostrarCantidad } from '../lib/cantidades.js';
+import { fallaDeUnidades, leerPaso, mensajeDeUnidades, mostrarSeis, pasoDeUnidad, precioPorTrae, ventaForm, ventaPayload } from '../lib/fichaVenta.js';
 import { useSuppliers, useBranches } from '../hooks/useMasters.js';
 import { useStockMovements, useStockLocations, useUomUnits } from '../hooks/useOperations.js';
 import { unidadesDeCompra, unidadesDeProducto } from '../lib/unidades.js';
@@ -51,14 +57,12 @@ const ITEM_TYPES = {
   service:      { get label() { return i18n.t('inventory.servicio', 'Servicio'); },      variant: 'warning' },
 };
 
-const EMPTY_FORM = { name: '', sku: '', cat: '', unit: 'Unidad', purchaseUnit: '', purchaseFactor: '', itemType: 'sellable', supplierId: '', cost: '', price: '', stock: '', stockBranch: '', stockLot: '', stockExpiry: '', min: '', desc: '', active: true, lotControl: 'none', expCritical: '', expWarning: '', vaccine: false, height: '', width: '', depth: '', dimensionUnit: null, madeToOrder: false };
+const EMPTY_FORM = { name: '', sku: '', cat: '', unit: 'Unidad', purchaseUnit: '', purchaseFactor: '', itemType: 'sellable', supplierId: '', cost: '', price: '', stock: '', stockBranch: '', stockLot: '', stockExpiry: '', min: '', desc: '', active: true, lotControl: 'none', expCritical: '', expWarning: '', vaccine: false, height: '', width: '', depth: '', dimensionUnit: null, madeToOrder: false, ...ventaForm(null) };
 
 function InventoryModule({ pushToast }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
-  // Datos reales desde el backend (con fallback automático al mock).
-  const { items: PRODUCTS, reload: reloadProducts, create: createProductApi, update: updateProductApi, remove: removeProductApi } = useProducts();
-  const CATEGORIES = useCategories();
+  const { items: CATEGORIES, reload: recargarCategorias } = useCategoryTree();
   const { items: SUPPLIERS } = useSuppliers();
   const { items: BRANCHES } = useBranches();
   const { items: UNIDADES } = useUomUnits();
@@ -106,6 +110,22 @@ function InventoryModule({ pushToast }) {
   const alertasAccionables = Number(alertas.report?.actionable || 0);
   // Tras un ajuste, una baja, una cuarentena o un reabastecimiento cambian
   // lotes, kárdex, existencias y alertas.
+  const [cat, setCat] = useStateInv('todos');
+  const [search, setSearch] = useStateInv('');
+  const [stockFilter, setStockFilter] = useStateInv('all'); // all, low, ok, out
+  // La tabla trae solo la página que se ve, y los totales los suma el ERP: con
+  // miles de productos, descargarlos todos para sumarlos tardaba más que verlos.
+  const filtro = { search, categoryId: cat === 'todos' ? null : cat, stock: stockFilter === 'all' ? '' : stockFilter };
+  const hayFiltro = Boolean(search.trim() || filtro.categoryId || filtro.stock);
+  const { items: PRODUCTS, total: encontrados, loading: cargandoProductos, error: errorProductos, reload: recargarPagina, remote } = useProductPage(filtro);
+  const resumen = useProductSummary();
+  const filtrados = useProductSummary(hayFiltro ? filtro : null);
+  /** Los de la fila de totales: de lo filtrado o de todo. */
+  const totales = hayFiltro ? filtrados : resumen;
+  const { reload: recargarResumen } = resumen;
+  const { reload: recargarFiltrados } = filtrados;
+  const reloadProducts = useCallbackInv(() => Promise.all([recargarPagina(), recargarResumen(), recargarFiltrados()]),
+    [recargarPagina, recargarResumen, recargarFiltrados]);
   const recargarInventario = useCallbackInv(async () => {
     await Promise.all([reloadLots(), reloadMovements(), reloadProducts(), reloadAlerts()]);
   }, [reloadLots, reloadMovements, reloadProducts, reloadAlerts]);
@@ -113,9 +133,6 @@ function InventoryModule({ pushToast }) {
   const [params] = useSearchParams();
   const [tab, setTab] = useStateInv(() => params.get('tab') || 'productos');
   useEffectInv(() => { const pedido = params.get('tab'); if (pedido) setTab(pedido); }, [params]);
-  const [cat, setCat] = useStateInv('todos');
-  const [search, setSearch] = useStateInv('');
-  const [stockFilter, setStockFilter] = useStateInv('all'); // all, low, ok, out
   const [selected, setSelected] = useStateInv(null);
   // Foto del producto a pantalla completa: { src, title } mientras el visor está abierto.
   const [visor, setVisor] = useStateInv(null);
@@ -127,11 +144,12 @@ function InventoryModule({ pushToast }) {
   const [selRows, setSelRows] = useStateInv([]);
   const [showNew, setShowNew] = useStateInv(false);
   const [form, setForm] = useStateInv(EMPTY_FORM);
-  const [editingId, setEditingId] = useStateInv(null);
+  const [editing, setEditing] = useStateInv(null);   // el producto que se edita; nulo = uno nuevo
+  const editingId = editing?.id ?? null;
   const [saving, setSaving] = useStateInv(false);
   // Foto elegida en el formulario; se aplica al guardar (ver ProductImagePicker).
   const [imageChange, setImageChange] = useStateInv(null);
-  // Productos que propuso el asistente y esperan precio (no están en PRODUCTS).
+  // Productos que propuso el asistente y esperan precio (no salen en la lista).
   const [porRevisar, setPorRevisar] = useStateInv(0);
   const cargarPorRevisar = useCallbackInv(() => {
     productReviewCount().then((r) => setPorRevisar(Number(r?.pending) || 0)).catch(() => setPorRevisar(0));
@@ -147,28 +165,6 @@ function InventoryModule({ pushToast }) {
     return () => { vivo = false; };
   }, [selected?.id]);
 
-  const filtered = useMemoInv(() => {
-    let p = PRODUCTS;
-    if (cat !== 'todos') p = p.filter(x => String(x.cat) === cat);
-    if (search) {
-      const q = search.toLowerCase();
-      p = p.filter(x => x.name.toLowerCase().includes(q) || x.sku.includes(search));
-    }
-    if (stockFilter === 'low')  p = p.filter(x => x.stock > 0 && x.stock < x.min);
-    if (stockFilter === 'ok')   p = p.filter(x => x.stock >= x.min);
-    if (stockFilter === 'out')  p = p.filter(x => x.stock === 0);
-    return p;
-  }, [cat, search, stockFilter, PRODUCTS]);
-
-  const totalValueCost = PRODUCTS.reduce((s, p) => s + p.cost * p.stock, 0);
-  const totalValueSale = PRODUCTS.reduce((s, p) => s + p.price * p.stock, 0);
-  const totalValueAvg = PRODUCTS.reduce((s, p) => s + (p.avgCost || p.cost) * p.stock, 0);
-  // Margen bruto potencial con costo promedio; null si el inventario no tiene valor de venta.
-  const margenInventario = margenPct(totalValueSale, totalValueAvg);
-  // Cuánto se aparta el costo promedio del costo base; null si el stock no tiene costo.
-  const variacionCosto = sobre(totalValueAvg - totalValueCost, totalValueCost);
-  const totalStock = filtered.reduce((s, p) => s + Number(p.stock || 0), 0);
-
   // Acciones de producto (reutilizadas por la tabla y el drawer de detalle)
   const firstCatId = () => CATEGORIES[0]?.id ?? '';
 
@@ -180,7 +176,7 @@ function InventoryModule({ pushToast }) {
   const existenciaInicial = editingId == null && llevaExistencias ? Number(form.stock) || 0 : 0;
 
   const openNew = () => {
-    setEditingId(null);
+    setEditing(null);
     setForm({ ...EMPTY_FORM, cat: firstCatId() });
     setImageChange(null);
     setShowNew(true);
@@ -189,7 +185,7 @@ function InventoryModule({ pushToast }) {
   const editProduct = (p) => {
     // Redirige al formulario en modo edición, precargando los datos del producto.
     setSelected(null);
-    setEditingId(p.id);
+    setEditing(p);
     setForm({
       name: p.name ?? '', sku: p.sku ?? '', cat: p.cat ?? firstCatId(),
       unit: p.unit ?? 'Unidad',
@@ -202,6 +198,7 @@ function InventoryModule({ pushToast }) {
       vaccine: Boolean(p.vaccine),
       height: p.height ?? '', width: p.width ?? '', depth: p.depth ?? '', dimensionUnit: p.dimensionUnit ?? null,
       madeToOrder: p.tracksStock === false,
+      ...ventaForm(p),
     });
     setImageChange(null);
     setShowNew(true);
@@ -215,6 +212,12 @@ function InventoryModule({ pushToast }) {
       if (pushToast) pushToast(t('inventory.laMateriaPrimaRequiereProveedorY', 'La materia prima requiere proveedor y costo para ese proveedor'), 'danger');
       return;
     }
+    if (form.sellStep != null && leerPaso(form.sellStep) == null) {
+      if (pushToast) pushToast(t('productSale.sellStepError', 'Revisa «Se vende de a»: debe ser un número mayor que cero, con hasta 3 decimales'), 'danger');
+      return;
+    }
+    const fallaUnidades = form.itemType === 'sellable' ? fallaDeUnidades(form) : null;
+    if (fallaUnidades) { if (pushToast) pushToast(mensajeDeUnidades(fallaUnidades, t), 'danger'); return; }
     // Lo de la existencia inicial se revisa antes: así el producto no queda a medias.
     const faltaInicial = existenciaInicial < 0 ? t('inventory.initialNegative', 'El stock inicial no puede ser negativo')
       : !(existenciaInicial > 0) ? null
@@ -238,6 +241,7 @@ function InventoryModule({ pushToast }) {
       minStock: Number(form.min) || 0,
       status: form.active ? 'ACTIVE' : 'INACTIVE',
       ...dimensionsPayload(form),
+      ...ventaPayload(form),
       // Siempre se manda: vacío = sin descripción (el backend la quita).
       description: form.desc.trim(),
       // Lo que no lleva existencias (servicio o hecho a pedido) tampoco lleva lotes.
@@ -252,9 +256,9 @@ function InventoryModule({ pushToast }) {
     try {
       let id = editingId;
       if (editingId != null) {
-        await updateProductApi(editingId, payload);
+        await updateProduct(editingId, payload);
       } else {
-        id = (await createProductApi(payload))?.id;
+        id = (await createProduct(payload))?.id;
       }
       // El stock inicial entra como un ajuste: queda en el kárdex y en contabilidad.
       // Si falla, el producto ya quedó guardado y se avisa solo lo del stock.
@@ -269,7 +273,6 @@ function InventoryModule({ pushToast }) {
         } catch (e) {
           stockError = e?.message || t('inventory.initialFailed', 'No se pudo registrar.');
         }
-        if (!stockError) await recargarInventario();
       }
       // La foto va aparte: al crear hace falta el id. Si falla, el producto ya
       // quedó guardado y se avisa solo lo de la foto.
@@ -278,11 +281,11 @@ function InventoryModule({ pushToast }) {
         try {
           if (imageChange.kind === 'set') await uploadProductImage(id, imageChange.upload);
           else if (imageChange.kind === 'remove') await deleteProductImage(id);
-          await reloadProducts();
         } catch (e) {
           fotoError = e?.message || t('productImage.err.upload', 'No se pudo subir la foto');
         }
       }
+      await (existenciaInicial > 0 && !stockError ? recargarInventario() : reloadProducts());
       if (imageChange?.kind === 'set') URL.revokeObjectURL(imageChange.previewUrl);
       setImageChange(null);
       if (pushToast) pushToast(editingId != null ? t('inventory.actualizado', '"{{name}}" actualizado', { name: payload.name }) : t('inventory.creado', '"{{name}}" creado', { name: payload.name }), 'success');
@@ -305,7 +308,8 @@ function InventoryModule({ pushToast }) {
     });
     if (!ok) return;
     try {
-      await removeProductApi(p.id);
+      await eliminarProducto(p.id);
+      await reloadProducts();
       if (pushToast) pushToast(t('inventory.eliminado', '"{{name}}" eliminado', { name: p.name }), 'success');
       if (selected && selected.id === p.id) setSelected(null);
     } catch (err) {
@@ -341,19 +345,17 @@ function InventoryModule({ pushToast }) {
     ? t('lots.control.lotExpiry', 'Lote y vencimiento')
     : c === 'lot' ? t('lots.control.lot', 'Lote') : '—');
 
-  // Columnas de la tabla de productos (demo del componente <DataTable>)
-  const catName = (id) => CATEGORIES.find(c => c.id === id)?.name;
+  // Columnas de la tabla de productos. Las que se ordenan llevan la clave con que las conoce el ERP.
   const productColumns = [
     { key: 'sku', header: t('inventory.headers.sku', 'SKU / Código'), sortable: true, mono: true, card: 'subtitle', hideOnTablet: true },
     { key: 'name', header: t('inventory.headers.product', 'Producto'), sortable: true, card: 'title',
       render: (p) => (
         <div className="inv-prod-cell">
           <ProductThumb product={p} className="inv-prod-thumb" />
-          <div><div style={{ fontWeight: 500 }}>{p.name}</div><div className="muted" style={{ fontSize: 11 }}>{p.unit}</div></div>
+          <div><div style={{ fontWeight: 500 }}>{p.name}</div><div className="muted" style={{ fontSize: 11 }}>{[p.unit, p.brand].filter(Boolean).join(' · ')}</div></div>
         </div>
       ) },
-    { key: 'cat', header: t('inventory.headers.category', 'Categoría'), sortable: true, hideOnTablet: true,
-      sortValue: (p) => catName(p.cat), render: (p) => catName(p.cat) },
+    { key: 'category', header: t('inventory.headers.category', 'Categoría'), sortable: true, hideOnTablet: true, render: (p) => p.catName },
     { key: 'itemType', header: t('inventory.headers.itemType', 'Tipo'), sortable: true, card: 'badge', hideOnTablet: true,
       render: (p) => {
         const it = ITEM_TYPES[p.itemType] || ITEM_TYPES.sellable;
@@ -364,22 +366,21 @@ function InventoryModule({ pushToast }) {
       render: (p) => (<span style={{ fontWeight: 500 }}>{Q(p.price)}</span>) },
     { key: 'margin', header: t('inventory.headers.margin', 'Margen'), align: 'right', sortable: true, card: 'hide', hideOnTablet: true, hideOnLaptop: true,
       // Sin precio (por confirmar) no hay margen: «—», y al ordenar va al final.
-      sortValue: (p) => margenPct(p.price, p.cost) ?? -Infinity,
       render: (p) => {
         const m = margenPct(p.price, p.cost);
         if (m == null) return <span className="muted">—</span>;
         return <span style={{ color: m > 30 ? 'var(--success)' : m > 15 ? 'var(--text-2)' : 'var(--warning)' }}>{pctTexto(m)}</span>;
       } },
     { key: 'stock', header: t('inventory.headers.stock', 'Stock'), align: 'right', sortable: true,
-      render: (p) => (<span style={{ fontWeight: 500, color: p.stock === 0 ? 'var(--danger)' : p.stock < p.min ? 'var(--warning)' : 'var(--text)' }}>{p.stock}</span>) },
-    { key: 'min', header: t('inventory.headers.min', 'Mín'), align: 'right', sortable: true, className: 'muted', card: 'hide', hideOnTablet: true },
+      render: (p) => (<span style={{ fontWeight: 500, color: p.stock === 0 ? 'var(--danger)' : p.stock < p.min ? 'var(--warning)' : 'var(--text)' }}>{mostrarCantidad(p.stock)}</span>) },
+    { key: 'minStock', header: t('inventory.headers.min', 'Mín'), align: 'right', sortable: true, className: 'muted', card: 'hide', hideOnTablet: true, render: (p) => mostrarCantidad(p.min) },
     { key: 'lotControl', header: t('lots.control.short', 'Lotes'), sortable: true, className: 'muted', card: 'hide', hideOnTablet: true, hideOnLaptop: true,
       render: (p) => lotControlLabel(p.lotControl) },
   ];
 
   // Para el recorrido guiado (tours/inventory.js); los ajustes publican lo suyo desde su formulario.
   useTourScreen({
-    busy: showNew || Boolean(selected) || Boolean(priceModal) || Boolean(visor),
+    busy: showNew || Boolean(selected) || Boolean(priceModal) || Boolean(visor) || tab === 'carga',
     creando: showNew && editingId == null,
     conDatos: Boolean(form.name.trim() && form.sku.trim()),
     conPrecio: Number(form.cost) > 0 && Number(form.price) > 0,
@@ -390,18 +391,26 @@ function InventoryModule({ pushToast }) {
     cerrarNuevo: () => setShowNew(false),
     guardarNuevo: saveProduct,
     quitarFiltros: () => { setSearch(''); setCat('todos'); setStockFilter('all'); },
-    abrirProducto: () => { const p = filtered.find((x) => x.stock > 0) || filtered[0]; if (p) viewProduct(p); },
+    abrirProducto: () => { const p = PRODUCTS.find((x) => x.stock > 0) || PRODUCTS[0]; if (p) viewProduct(p); },
     cerrarProducto: () => setSelected(null),
   });
+
+  if (tab === 'carga') {
+    return (
+      <CatalogLoad branches={BRANCHES} pushToast={pushToast} onBack={() => setTab('productos')}
+        onLoaded={() => { recargarInventario(); recargarCategorias(); }} />
+    );
+  }
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1 className="page-title">{t('inventory.title', 'Inventario')}</h1>
-          <div className="page-subtitle">{PRODUCTS.length} {t('inventory.skusActivos', 'SKUs activos ·')} {CATEGORIES.length} {t('inventory.categoriasValorCost', 'categorías · Valor cost.')} <span className="mono">{Qs(totalValueCost)}</span></div>
+          <div className="page-subtitle">{resumen.ver(resumen.products.toLocaleString('es-GT'))} {t('inventory.skusActivos', 'SKUs activos ·')} {CATEGORIES.length} {t('inventory.categoriasValorCost', 'categorías · Valor cost.')} <span className="mono">{resumen.ver(Qs(resumen.valueCost))}</span></div>
         </div>
         <div className="page-head-actions">
+          <Button icon="upload" onClick={() => setTab('carga')} data-tour="inv-load">{t('catalogLoad.title', 'Cargar catálogo')}</Button>
           <Button icon="plus" variant="accent" onClick={openNew} data-tour="inv-new">{t('inventory.newProduct', 'Nuevo producto')}</Button>
         </div>
       </div>
@@ -411,20 +420,20 @@ function InventoryModule({ pushToast }) {
         <StatCard
           icon="box" tone="pri"
           label={t('inventory.totalSkus', 'Total SKUs')}
-          value={PRODUCTS.length.toLocaleString()}
+          value={resumen.ver(resumen.products.toLocaleString('es-GT'))}
           foot={<>{CATEGORIES.length} {t('inventory.categorias', 'categorías')}</>}
         />
         <StatCard
           icon="cash" tone="ter"
           label={t('inventory.valorInventarioCosto', 'Valor inventario (costo)')}
-          value={Qs(totalValueCost)}
+          value={resumen.ver(Qs(resumen.valueCost))}
           foot={t('inventory.valueAtCostFoot', 'Existencias de hoy a costo base')}
         />
         <StatCard
           icon="tag" tone="sec"
           label={t('inventory.margenPotencial', 'Margen potencial')}
-          value={Qs(totalValueSale - totalValueCost)}
-          foot={<>{pctTexto(sobre(totalValueSale - totalValueCost, totalValueCost))} {t('inventory.sobreCosto', 'sobre costo')}</>}
+          value={resumen.ver(Qs(resumen.valueSale - resumen.valueCost))}
+          foot={<>{pctTexto(sobre(resumen.valueSale - resumen.valueCost, resumen.valueCost))} {t('inventory.sobreCosto', 'sobre costo')}</>}
         />
         <StatCard
           icon="alert" tone="err"
@@ -438,7 +447,7 @@ function InventoryModule({ pushToast }) {
       {/* Tabs */}
       <div className="tabs">
         <div className={`tab ${tab==='productos'?'active':''}`} onClick={() => setTab('productos')}>
-          {t('inventory.tabs.products', 'Productos')} <span className="count">{PRODUCTS.length}</span>
+          {t('inventory.tabs.products', 'Productos')} <span className="count">{resumen.ver(resumen.products.toLocaleString('es-GT'))}</span>
         </div>
         <div className={`tab ${tab==='revision'?'active':''}`} onClick={() => setTab('revision')}>
           {t('productReview.tab', 'Por revisar')} <span className="count" style={porRevisar ? { color: 'var(--warning)' } : undefined}>{porRevisar}</span>
@@ -466,7 +475,7 @@ function InventoryModule({ pushToast }) {
           <div className="filterbar" data-tour="inv-search">
             <div className="filterbar-search">
               <Icon name="search" size={12}/>
-              <input className="input" placeholder={t('inventory.searchPlaceholder', 'Buscar SKU, código de barras o nombre…')} value={search} onChange={e=>setSearch(e.target.value)}/>
+              <input className="input" placeholder={t('inventory.searchPlaceholder', 'Buscar por nombre, código, marca…')} value={search} onChange={e=>setSearch(e.target.value)}/>
             </div>
             <Autocomplete value={cat} onChange={(id) => setCat(id == null || id === '' ? 'todos' : String(id))}
               options={[{ id: 'todos', name: t('inventory.todasLasCategorias', 'Todas las categorías') }, ...CATEGORIES.map((c) => ({ id: c.id, name: c.name }))]}
@@ -484,25 +493,27 @@ function InventoryModule({ pushToast }) {
               ))}
             </div>
             <div className="grow"></div>
-            <span className="muted mono" style={{fontSize:11}}>{filtered.length} {t('inventory.resultados', 'resultados')}</span>
+            <span className="muted mono" style={{fontSize:11}}>{encontrados.toLocaleString('es-GT')} {t('inventory.resultados', 'resultados')}</span>
           </div>
 
           <DataTable
             data-tour="inv-list"
             rowKey={(p) => p.sku}
             columns={productColumns}
-            rows={filtered}
+            rows={PRODUCTS}
+            remote={remote}
+            loading={cargandoProductos && PRODUCTS.length === 0}
             selectable
             selected={selRows}
             onSelectedChange={setSelRows}
-            pageSize={12}
             density="compact"
-            totals={{ sku: 'Total', stock: totalStock }}
-            title={t('inventory.productos', '{{n}} productos', { n: filtered.length })}
+            totals={{ sku: 'Total', stock: totales.ver(mostrarCantidad(totales.stock)) }}
+            title={t('inventory.productos', '{{n}} productos', { n: encontrados.toLocaleString('es-GT') })}
             onRowClick={viewProduct}
             actions={rowActions}
             onRefresh={() => { reloadProducts(); pushToast && pushToast(t('inventory.actualizandoProductos', 'Actualizando productos…')); }}
-            empty={t('inventory.emptyFiltered', 'Sin productos que coincidan con el filtro')}
+            empty={errorProductos ? t('inventory.loadError', 'No se pudieron cargar los productos. Vuelve a intentarlo con el botón de actualizar.')
+              : t('inventory.emptyFiltered', 'Sin productos que coincidan con el filtro')}
             emptyIcon="box"
           />
         </>
@@ -581,88 +592,18 @@ function InventoryModule({ pushToast }) {
       {tab === 'alertas' && (
         <div data-tour="inv-alerts">
           <InventoryAlertsCenter report={alertas.report} loading={alertas.loading} error={alertas.error}
-            onReload={recargarInventario} branches={BRANCHES} locations={LOCATIONS} products={PRODUCTS} pushToast={pushToast} />
+            onReload={recargarInventario} branches={BRANCHES} locations={LOCATIONS} pushToast={pushToast} />
         </div>
       )}
 
       {tab === 'ajustes' && (
         <div className="inv-adjust-grid">
-          <StockAdjustmentForm products={PRODUCTS} branches={BRANCHES} locations={LOCATIONS} pushToast={pushToast} onDone={recargarInventario} />
-          <StockRelocationForm products={PRODUCTS} branches={BRANCHES} locations={LOCATIONS} pushToast={pushToast} onDone={recargarInventario} />
+          <StockAdjustmentForm branches={BRANCHES} locations={LOCATIONS} pushToast={pushToast} onDone={recargarInventario} />
+          <StockRelocationForm branches={BRANCHES} locations={LOCATIONS} pushToast={pushToast} onDone={recargarInventario} />
         </div>
       )}
 
-      {tab === 'valoracion' && (
-        <div>
-          <div className="stat-grid" style={{marginBottom:16}}>
-            <StatCard
-              icon="cash" tone="pri"
-              label={t('inventory.valorCostoPromedio', 'Valor costo promedio')}
-              value={Qs(PRODUCTS.reduce((s, p) => s + (p.avgCost || p.cost) * p.stock, 0))}
-              foot={t('inventory.metodoPromedioPonderado', 'Método: Promedio Ponderado')}
-            />
-            <StatCard
-              icon="tag" tone="ter"
-              label={t('inventory.valorAPrecioDeVenta', 'Valor a precio de venta')}
-              value={Qs(PRODUCTS.reduce((s, p) => s + p.price * p.stock, 0))}
-              trend={{ dir: margenInventario == null ? null : 'up', label: <>{t('inventory.margenBrutoPotencial', 'Margen bruto potencial')} {pctTexto(margenInventario)}</> }}
-            />
-            <StatCard
-              icon="box" tone="sec"
-              label={t('inventory.skusConCostoPromedio', 'SKUs con costo promedio')}
-              value={PRODUCTS.filter(p => p.avgCost).length}
-              foot={<>{t('common.of', 'de')} {PRODUCTS.length} {t('inventory.activeSkus', 'activos')}</>}
-            />
-            <StatCard
-              icon="arrowUp" tone="err"
-              label={t('inventory.variacionVsCostoBase', 'Variación vs. costo base')}
-              valueColor={variacionCosto == null ? undefined : 'var(--success)'}
-              value={pctTexto(variacionCosto, 2)}
-              foot={t('inventory.promedioVsCostoEstandar', 'Promedio vs. costo estándar')}
-            />
-          </div>
-          <div className="card">
-            <div className="tbl-wrap">
-              <table className="tbl tbl-stack" data-title-col="1">
-                <thead>
-                  <tr>
-                    <th>{t('inventory.headers.sku', 'SKU / Código')}</th>
-                    <th>{t('inventory.headers.product', 'Producto')}</th>
-                    <th className="num">{t('inventory.headers.stock', 'Stock')}</th>
-                    <th className="num">{t('inventory.costoBase', 'Costo base')}</th>
-                    <th className="num">{t('inventory.costoProm', 'Costo prom.')}</th>
-                    <th className="num">{t('inventory.variacion', 'Variación')}</th>
-                    <th className="num">{t('inventory.valorAvg', 'Valor (avg)')}</th>
-                    <th className="num">{t('inventory.valorVenta', 'Valor (venta)')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {PRODUCTS.map(p => {
-                    const avg = p.avgCost || p.cost;
-                    const diff = sobre(avg - p.cost, p.cost);
-                    return (
-                      <tr key={p.sku}>
-                        <td className="mono muted">{p.sku}</td>
-                        <td style={{fontWeight:500}}>{p.name}</td>
-                        <td className="num mono">{p.stock}</td>
-                        <td className="num mono muted">{Q(p.cost)}</td>
-                        <td className="num mono">{Q(avg)}</td>
-                        <td className="num">
-                          <span style={{fontSize:11, color: diff > 0 ? 'var(--danger)' : diff < 0 ? 'var(--success)' : 'var(--muted)', fontWeight: 500}}>
-                            {diff != null && diff >= 0 ? '+' : ''}{pctTexto(diff, 2)}
-                          </span>
-                        </td>
-                        <td className="num mono">{Qs(avg * p.stock)}</td>
-                        <td className="num mono muted">{Qs(p.price * p.stock)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
+      {tab === 'valoracion' && <InventoryValuation resumen={resumen} />}
 
       {priceModal && (
         <SupplierPriceModal product={priceModal} pushToast={pushToast} onClose={() => setPriceModal(null)} />
@@ -707,8 +648,25 @@ function InventoryModule({ pushToast }) {
               <div className="card" style={{marginBottom:12}}>
                 <div className="card-head"><h3>{t('inventory.generalData', 'Datos generales')}</h3><Button icon="edit" variant="ghost" size="sm" onClick={() => editProduct(selected)}>{t('common.edit', 'Editar')}</Button></div>
                 <div className="card-body" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'10px 14px', fontSize: 12}}>
-                  <div><div className="muted" style={{fontSize:11}}>{t('inventory.headers.category', 'Categoría')}</div><div>{CATEGORIES.find(c=>c.id===selected.cat)?.name}</div></div>
+                  <div><div className="muted" style={{fontSize:11}}>{t('inventory.headers.category', 'Categoría')}</div><div>{selected.catName || '—'}</div></div>
                   <div><div className="muted" style={{fontSize:11}}>{t('inventory.unidad', 'Unidad')}</div><div>{selected.unit}</div></div>
+                  {selected.brand && <div><div className="muted" style={{fontSize:11}}>{t('productSale.brand', 'Marca')}</div><div>{selected.brand}</div></div>}
+                  {selected.barcodes.length > 0 && <div><div className="muted" style={{fontSize:11}}>{t('productSale.barcodes', 'Códigos de barras')}</div><div className="mono">{selected.barcodes.join(', ')}</div></div>}
+                  {selected.itemType === 'sellable' && <div><div className="muted" style={{fontSize:11}}>{t('productSale.sellStep', 'Se vende de a')}</div><div className="mono">{mostrarCantidad(selected.sellStep)}</div></div>}
+                  {[{ id: 0, name: selected.unit, volumePrices: selected.volumePrices }, ...selected.saleUnits.filter((u) => u.active !== false)].some((u) => u.volumePrices?.length) && (
+                    <div className="sale-units-view"><div className="muted sale-units-view-label">{t('productSale.volume', 'Precio por volumen')}</div>
+                      {[{ id: 0, name: selected.unit, volumePrices: selected.volumePrices }, ...selected.saleUnits.filter((u) => u.active !== false)].flatMap((u) => (u.volumePrices ?? []).map((v) => (
+                        <div key={`${u.id}-${v.minQuantity}`}>{t('productSale.volumeLine', 'Desde {{n}} {{unit}}', { n: mostrarCantidad(v.minQuantity), unit: u.name })} <span className="mono">{Q(v.price)}</span></div>
+                      )))}
+                    </div>
+                  )}
+                  {selected.saleUnits.some((u) => u.active !== false) && (
+                    <div className="sale-units-view"><div className="muted sale-units-view-label">{t('productSale.alsoSold', 'También se vende por')}</div>
+                      {selected.saleUnits.filter((u) => u.active !== false).map((u) => (
+                        <div key={u.id}>{u.name} <span className="muted">({mostrarSeis(u.factor)} {selected.unit})</span> <span className="mono">{Q(u.price ?? precioPorTrae(selected.price, u.factor))}</span></div>
+                      ))}
+                    </div>
+                  )}
                   <div><div className="muted" style={{fontSize:11}}>{t('inventory.costoUnitario', 'Costo unitario')}</div><div className="mono">{Q(selected.cost)}</div></div>
                   <div><div className="muted" style={{fontSize:11}}>{t('inventory.precioVenta', 'Precio venta')}</div><div className="mono">{Q(selected.price)}</div></div>
                   <div><div className="muted" style={{fontSize:11}}>{t('lots.control.label', 'Control de lotes')}</div><div>{lotControlLabel(selected.lotControl)}</div></div>
@@ -774,13 +732,13 @@ function InventoryModule({ pushToast }) {
             <div className="modal-body" style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'10px 14px'}}>
               <div style={{ gridColumn: '1 / -1' }}>
                 <ProductImagePicker
-                  product={editingId != null ? PRODUCTS.find((x) => x.id === editingId) : null}
+                  product={editing}
                   value={imageChange} onChange={setImageChange} disabled={saving} />
               </div>
               <div className="field" style={{gridColumn:'1 / -1'}} data-tour="inv-name"><label>{t('inventory.nombreDelProducto', 'Nombre del producto')}</label>
                 <input placeholder={t('inventory.ejCocaCola600ml', 'Ej. Coca-Cola 600ml')} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}/></div>
-              <div className="field"><label>{t('inventory.codigoDeBarrasSku', 'Código de barras / SKU')}</label>
-                <input placeholder="7501..." value={form.sku} onChange={e => setForm(f => ({ ...f, sku: e.target.value }))}/></div>
+              <div className="field"><label>{t('inventory.headers.sku', 'SKU / Código')}</label>
+                <input placeholder={t('inventory.skuPlaceholder', 'Ej. CAB-12')} value={form.sku} onChange={e => setForm(f => ({ ...f, sku: e.target.value }))}/></div>
               <div className="field" data-tour="inv-category"><label>{t('inventory.headers.category', 'Categoría')}</label>
                 <Autocomplete value={form.cat} onChange={(id) => setForm((f) => ({ ...f, cat: id == null ? '' : String(id) }))}
                   options={CATEGORIES.map((c) => ({ id: c.id, name: c.name }))}
@@ -788,6 +746,8 @@ function InventoryModule({ pushToast }) {
                   emptyText={t('common.noResults', 'Sin coincidencias')}
                   aria-label={t('inventory.headers.category', 'Categoría')} />
               </div>
+              <BarcodesField value={form.barcodes} hint={hintDeCodigos(form, t)} onChange={(v) => setForm((f) => ({ ...f, barcodes: v }))} />
+              <BrandField value={form.brand} onChange={(v) => setForm((f) => ({ ...f, brand: v }))} />
               <div className="field"><label>{t('inventory.itemType', 'Tipo de artículo')}</label>
                 <Autocomplete value={form.itemType}
                   onChange={(id) => setForm(f => ({ ...f, itemType: id == null ? '' : String(id) }))}
@@ -811,6 +771,11 @@ function InventoryModule({ pushToast }) {
                   emptyText={t('common.noMatches', 'Sin coincidencias')}
                   aria-label={t('inventory.unidadDeMedida', 'Unidad de medida')} />
               </div>
+              {/* Solo lo que se vende en la caja. Sin tocarlo, sigue al de la unidad de medida. */}
+              {form.itemType === 'sellable' && (
+                <SellStepField value={form.sellStep} porDefecto={pasoDeUnidad(UNIDADES, form.unit)}
+                  onChange={(v) => setForm((f) => ({ ...f, sellStep: v }))} />
+              )}
               {/* Solo para lo que se compra en una presentación y se gasta en
                   otra: un paquete de 100 tornillos que se consumen de a uno.
                   Vacío es el caso normal —comprar y guardar en lo mismo—. */}
@@ -847,6 +812,9 @@ function InventoryModule({ pushToast }) {
                 <input type="number" placeholder="0.00" value={form.cost} onChange={e => setForm(f => ({ ...f, cost: e.target.value }))}/></div>
               <div className="field" data-tour="inv-price"><label>{t('inventory.precioVentaQ', 'Precio venta (Q)')}</label>
                 <input type="number" placeholder="0.00" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))}/></div>
+              {form.itemType === 'sellable' && (
+                <SaleUnitsField form={form} unidades={UNIDADES} onChange={(cambio) => setForm((f) => ({ ...f, ...cambio }))} />
+              )}
               {llevaExistencias && (
                 <div className="field"><label htmlFor="inv-stock">{editingId != null ? t('inventory.currentStock', 'Existencia actual') : t('inventory.stockInicial', 'Stock inicial')}</label>
                   <input id="inv-stock" type="number" min="0" step="any" placeholder="0" value={form.stock} onChange={e => setForm(f => ({ ...f, stock: e.target.value }))} disabled={editingId != null}/>

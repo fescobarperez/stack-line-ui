@@ -15,7 +15,7 @@ const session = { user: { id: 5, name: 'Ana' }, company: { name: 'Tienda' } };
 const pedidos = [];
 export const escrituras = () => pedidos.filter((p) => p.method !== 'GET');
 export const lecturas = (ruta) => pedidos.filter((p) => p.method === 'GET' && p.ruta === ruta);
-export const anotado = (id, status, lastStep = null) => ({ method: 'PUT', ruta: `/api/me/tours/${id}`, body: { version: 1, status, lastStep } });
+export const anotado = (id, status, lastStep = null) => ({ method: 'PUT', ruta: `/api/me/tours/${id}`, body: { version: TOURS[id].version, status, lastStep } });
 
 /** En `beforeEach`. `contesta(ruta)`: lo que da el ERP a una lectura; una lista vacía si no dice. */
 export async function preparar(contesta = () => undefined) {

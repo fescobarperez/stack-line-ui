@@ -20,7 +20,7 @@ describe('descargaXlsx', () => {
     expect(filas).toBe(2);   // los totales no son un dato más
     expect(texto).toContain('<c r="B2" s="2"><v>1500</v></c>');
     expect(texto).toContain('<c r="A4" s="1" t="inlineStr"><is><t xml:space="preserve">Total</t></is></c><c r="B4" s="3"><v>1502.5</v></c>');
-    expect(texto).toContain('<cellXfs count="7">');
+    expect(texto).toContain('<cellXfs count="8">');
   });
 
   it('el encabezado va arriba de cada pestaña, con la marca, y la tabla empieza debajo', async () => {

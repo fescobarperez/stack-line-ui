@@ -254,6 +254,7 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
 
   const total = lines.reduce((s, l) => s + Number(l.sellPrice || 0), 0);
   const appendingToDraft = targetQuoteId !== 'new';
+  const borradorConIva = draftQuotes.find((d) => String(d.id) === String(targetQuoteId))?.pricesIncludeTax === true;
   const canSave = (appendingToDraft || (Boolean(validUntil) && validUntil >= today))
     && lines.length > 0
     && lines.every((l) => Number(l.sellPrice) >= 0 && l.materialIds.length > 0);
@@ -425,6 +426,7 @@ export default function QuoteBuilderModal({ project, onClose, onCreated, pushToa
             {appendingToDraft && (
               <div className="cfg-hint" style={{ marginBottom: 16 }}>
                 {t('quotes.appendDraftHint', 'Las líneas se agregarán al borrador seleccionado y conservarán su fecha de expiración.')}
+                {borradorConIva && ` ${t('quotes.appendTaxHint', 'Escribe los precios sin IVA: ese borrador lo lleva incluido y se le agrega al guardar.')}`}
               </div>
             )}
             <div data-tour="quo-lines">

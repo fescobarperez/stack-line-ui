@@ -15,8 +15,8 @@ export function practicaReturns({ session, t, logra }) {
     saleId: VENTA, docNumber: 'EJ-104', docType: 'FACT', saleDate: hace(180), ...cliente, branchName: n.sucursal,
     credit: false, paymentMethod: 'efectivo', total: 162, taxRate: IVA, credited: 0, remaining: 162, moneyLimit: 162,
     lines: [
-      { saleItemId: 1, productId: 1, name: n.cafe, quantity: 2, returned: 0, available: 2, net: 130 },
-      { saleItemId: 2, productId: 4, name: n.arroz, quantity: 1, returned: 0, available: 1, net: 32 },
+      { saleItemId: 1, productId: 1, name: n.cafe, unit: 'Unidad', quantity: 2, returned: 0, available: 2, net: 130 },
+      { saleItemId: 2, productId: 4, name: n.arroz, unit: 'Unidad', quantity: 1, returned: 0, available: 1, net: 32 },
     ],
     shifts: [{ id: -1, name: t('tour.sample.register', 'Caja de práctica'), cashier: session.user.name, own: true, expectedCash: 900 }],
   };
@@ -26,7 +26,7 @@ export function practicaReturns({ session, t, logra }) {
   });
   let notas = [nota({
     ticketRef: 'EJ-98', noteType: 'devolucion', reason: t('tour.returns.sampleReason', 'El producto llegó dañado'), refundMethod: 'efectivo',
-    total: 28, tax: ivaDe(28), items: [{ id: 1, productName: n.aceite, quantity: 1, unitPrice: 28, lineTotal: 28 }],
+    total: 28, tax: ivaDe(28), items: [{ id: 1, productName: n.aceite, unit: 'Unidad', quantity: 1, unitPrice: 28, lineTotal: 28 }],
   })];
 
   const emitir = (body) => {
@@ -38,7 +38,7 @@ export function practicaReturns({ session, t, logra }) {
       items: items.map((i) => {
         const l = venta.lines.find((x) => x.saleItemId === i.saleItemId);
         const unitPrice = l.net / l.quantity;
-        return { id: l.saleItemId, productName: l.name, quantity: i.quantity, unitPrice, lineTotal: unitPrice * i.quantity };
+        return { id: l.saleItemId, productName: l.name, unit: l.unit, quantity: i.quantity, unitPrice, lineTotal: unitPrice * i.quantity };
       }),
     });
     notas = [nueva, ...notas];

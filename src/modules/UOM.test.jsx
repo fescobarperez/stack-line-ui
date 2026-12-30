@@ -13,7 +13,7 @@ async function abrir({ falla } = {}) {
   const escrito = red((ruta, method, body) => {
     if (method === 'PUT' && falla) throw new Error(falla);
     if (method === 'PUT') { productos = productos.map((p) => ({ ...p, ...body })); return productos[0]; }
-    return { '/api/uom/units': UNIDADES, '/api/products': { content: productos, totalSize: 1 } }[ruta];
+    return { '/api/uom/units': UNIDADES, '/api/products': { content: productos, totalSize: 1 }, '/api/products/summary': { products: 40, otherPurchaseUnit: 3 } }[ruta];
   });
   const pushToast = vi.fn();
   render(<UOM pushToast={pushToast} />);
@@ -60,5 +60,24 @@ describe('Unidades de Medida', () => {
     guardar();
     await waitFor(() => expect(pushToast).toHaveBeenCalledWith(expect.stringContaining('Sin permiso.'), 'danger'));
     expect(document.querySelector('.drawer')).not.toBeNull();
+  });
+
+  it('de una unidad que ya existe solo se cambia de cuánto en cuánto se vende', async () => {
+    const escrito = red((ruta, method, body) => (method === 'PUT' ? body
+      : { '/api/uom/units': UNIDADES, '/api/products/summary': { products: 40, otherPurchaseUnit: 3 } }[ruta]));
+    const pushToast = vi.fn();
+    render(<UOM pushToast={pushToast} />);
+    fireEvent.click(await screen.findByText('Caja'));
+    expect(screen.queryByPlaceholderText('ej. TND')).toBeNull();
+    const paso = screen.getByLabelText('Se vende de a');
+    fireEvent.change(paso, { target: { value: '0.0001' } });
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    fireEvent.change(paso, { target: { value: '0.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(escrito).toHaveLength(1));
+    expect(escrito[0]).toEqual({ method: 'PUT', ruta: '/api/uom/units/1',
+      body: { code: 'CJ', name: 'Caja', symbol: 'cj', uomType: 'pack', isBase: false, active: true, sellStep: 0.5 } });
+    // Las cifras son de todo el catálogo, no de la página que se ve.
+    expect(screen.getByText('37')).toBeInTheDocument();
   });
 });

@@ -11,7 +11,6 @@ import { usePurchaseOrders } from '../hooks/useOperations.js';
 import { createPurchaseOrder, receivePurchaseOrder, cancelPurchaseOrder } from '../api/purchasing.js';
 import { useSuppliers } from '../hooks/useMasters.js';
 import { useBranches } from '../hooks/useMasters.js';
-import { useProducts } from '../hooks/useCatalog.js';
 import { hoyISO } from '../lib/fechas.js';
 import DatePicker from '../components/DatePicker.jsx';
 import PurchaseOrderModal from '../components/PurchaseOrderModal.jsx';
@@ -286,11 +285,10 @@ function PODetail({ po, onClose, onReceive, onCancel, onInvoice }) {
 // ── Módulo principal ─────────────────────────────────────────────────────────
 export default function Purchases({ pushToast }) {
   const { t } = useTranslation();
-  // Órdenes de compra + catálogos (proveedores/sucursales/productos) desde el backend.
+  // Órdenes de compra + catálogos (proveedores/sucursales) desde el backend.
   const { items: apiOrders, loading, reload: reloadOrders } = usePurchaseOrders();
   const { items: SUPPLIERS } = useSuppliers();
   const { items: BRANCHES } = useBranches();
-  const { items: PRODUCTS, reload: reloadProducts } = useProducts();
   const [tab, setTab]             = useState('lista');
   const [search, setSearch]       = useState('');
   const [statusFilter, setStatus] = useState('all');
@@ -399,7 +397,7 @@ export default function Purchases({ pushToast }) {
       const po = await receivePurchaseOrder(selected.poId, {
         items: received.map((r) => ({ itemId: r.itemId, quantity: Number(r.qty), lots: r.lots })),
       });
-      await Promise.all([reloadOrders(), reloadProducts()]);
+      await reloadOrders();
       setSelected(mapOrder(po));
       setReceive(false);
       pushToast?.(t('purchases.recepcionRegistradaStockActualizado', 'Recepción registrada · stock actualizado'), 'success');
@@ -598,7 +596,6 @@ export default function Purchases({ pushToast }) {
           busy={saving}
           suppliers={SUPPLIERS}
           branches={BRANCHES}
-          products={PRODUCTS}
           onSave={handleNewOC}
           onClose={() => setShowNew(false)}
         />

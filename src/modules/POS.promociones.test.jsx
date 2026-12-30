@@ -16,7 +16,7 @@ let sucursales;
 beforeEach(() => {
   vi.clearAllMocks();
   api.get.mockImplementation(async (url) => {
-    if (url.startsWith('/api/products')) return { content: [{ id: 10, sku: 'COCA', name: 'Coca cola', price: 6, categoryId: 4, categoryName: 'Gaseosas', itemType: 'sellable' }] };
+    if (url.startsWith('/api/pos/products')) return { content: [{ id: 10, sku: 'COCA', name: 'Coca cola', price: 6, sellStep: 1, categoryId: 4, categoryName: 'Gaseosas' }] };
     if (url.startsWith('/api/categories')) return [{ id: 4, name: 'Gaseosas' }];
     if (url.startsWith('/api/branches')) return sucursales;
     return [];

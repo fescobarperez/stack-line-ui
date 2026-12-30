@@ -12,7 +12,9 @@ vi.mock('../api/pos.js', () => ({
   getSaleTicket: vi.fn(), getSaleTicketPdf: vi.fn(), sendSaleTicket: vi.fn(),
 }));
 vi.mock('../api/fel.js', () => ({
-  listFelDocuments: vi.fn(), certifyFel: vi.fn(),
+  listFelDocuments: vi.fn(), certifyFel: vi.fn(), retryFel: vi.fn(), getFelPdf: vi.fn(), getFelXml: vi.fn(),
+  getFelAnnulmentXml: vi.fn(),
+  consultarReceptor: vi.fn(() => Promise.resolve({ estado: 'ENCONTRADO', nit: '77454820', nombre: 'DIGIFACT, S. A.' })),
   getFelSettings: vi.fn(() => Promise.resolve({ provider: 'digifact', providerName: 'Digifact', environment: 'pruebas' })),
 }));
 vi.mock('../api/wave2.js', () => ({ listSettings: vi.fn(() => Promise.resolve([])) }));
@@ -72,6 +74,100 @@ describe('Facturación unificada', () => {
     const detalle = await screen.findByRole('dialog', { name: /FAC-2/ });
     fireEvent.click(within(detalle).getByRole('button', { name: 'Certificar ante la SAT' }));
     await waitFor(() => expect(fel.certifyFel).toHaveBeenCalledWith({ saleId: 2, dteType: 'FACT', series: null }));
+  });
+
+  it('una rechazada dice por qué, se corrige y se reenvía', async () => {
+    const rechazada = { id: 11, saleId: 2, status: 'rechazado', mode: 'pruebas', receptorNit: '576937K', receptorName: 'Luis', lastError: 'El NIT del receptor está inactivo.' };
+    fel.listFelDocuments.mockResolvedValue({ content: [...FEL, rechazada] });
+    fel.retryFel.mockResolvedValueOnce(rechazada).mockResolvedValueOnce({ ...rechazada, status: 'autorizado' });
+    const toast = vi.fn();
+    render(<MemoryRouter><ConfirmProvider><BillingModule pushToast={toast} /></ConfirmProvider></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'rechazadas: 1' }));
+    await waitFor(() => expect(screen.queryByText('FAC-1')).toBeNull());
+    fireEvent.click(screen.getByText('FAC-2'));
+    const detalle = await screen.findByRole('dialog', { name: /FAC-2/ });
+    expect(within(detalle).getByRole('alert')).toHaveTextContent('El NIT del receptor está inactivo.');
+
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Corregir y reenviar' }));
+    const nit = within(detalle).getByLabelText('NIT, DPI o CF');
+    fireEvent.change(nit, { target: { value: '1234567-1' } });
+    expect(within(detalle).getByRole('button', { name: 'Reenviar' })).toBeDisabled();
+    fireEvent.change(nit, { target: { value: '77454820' } });
+    fireEvent.blur(nit);
+    fireEvent.click(await within(detalle).findByRole('button', { name: 'Usar este nombre' }));
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Reenviar' }));
+    await waitFor(() => expect(fel.retryFel).toHaveBeenCalledWith(11, { receptorNit: '77454820', receptorName: 'DIGIFACT, S. A.' }));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('La SAT no la aceptó: El NIT del receptor está inactivo.', 'danger'));
+
+    // Sigue abierto para intentarlo de nuevo.
+    fireEvent.click(await within(detalle).findByRole('button', { name: 'Reenviar' }));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('DTE certificado', 'success'));
+  });
+
+  it('una nota rechazada se reenvía, sin cambiarle el cliente', async () => {
+    pos.listSales.mockResolvedValue({ content: [{ ...SALES[1], docType: 'NDEB' }] });
+    fel.listFelDocuments.mockResolvedValue({ content: [{ id: 13, saleId: 2, dteType: 'NDEB', status: 'rechazado', mode: 'pruebas', receptorNit: 'CF', lastError: 'El receptor no puede ser CF.' }] });
+    render(<MemoryRouter><ConfirmProvider><BillingModule pushToast={vi.fn()} /></ConfirmProvider></MemoryRouter>);
+    fireEvent.click(await screen.findByText('FAC-2'));
+    const detalle = await screen.findByRole('dialog', { name: /FAC-2/ });
+    expect(within(detalle).getByRole('button', { name: 'Reenviar' })).toBeEnabled();
+    expect(within(detalle).queryByRole('button', { name: 'Corregir y reenviar' })).toBeNull();
+  });
+
+  it('una anulada ofrece también el XML de su anulación, si se guardó', async () => {
+    const anulado = (id, saleId, annulmentXml) => ({ ...FEL[0], id, saleId, status: 'anulado', mode: 'pruebas', annulmentXml });
+    pos.listSales.mockResolvedValue({ content: SALES.map((s) => ({ ...s, status: 'cancelled' })) });
+    fel.listFelDocuments.mockResolvedValue({ content: [anulado(10, 1, true), anulado(12, 2, false)] });
+    fel.getFelAnnulmentXml.mockRejectedValue(new Error('Sin conexión.'));
+    const toast = vi.fn();
+    render(<MemoryRouter><ConfirmProvider><BillingModule pushToast={toast} /></ConfirmProvider></MemoryRouter>);
+    fireEvent.click(await screen.findByText('FAC-1'));
+    let detalle = await screen.findByRole('dialog', { name: /FAC-1/ });
+    fireEvent.click(within(detalle).getByRole('button', { name: 'XML de la anulación' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Sin conexión.', 'danger'));
+    expect(fel.getFelAnnulmentXml).toHaveBeenCalledWith(10);
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Cerrar' }));
+
+    fireEvent.click(screen.getByText('FAC-2'));
+    detalle = await screen.findByRole('dialog', { name: /FAC-2/ });
+    expect(within(detalle).getByRole('button', { name: 'XML' })).toBeInTheDocument();
+    expect(within(detalle).queryByRole('button', { name: 'XML de la anulación' })).toBeNull();
+  });
+
+  it('una pendiente se puede enviar ya, y una certificada de verdad se descarga', async () => {
+    fel.listFelDocuments.mockResolvedValue({ content: [{ ...FEL[0], mode: 'pruebas' }, { id: 12, saleId: 2, status: 'pendiente', mode: 'pruebas', lastError: 'Digifact no respondió.' }] });
+    fel.retryFel.mockResolvedValue({ id: 12, status: 'pendiente' });
+    fel.getFelPdf.mockRejectedValue(new Error('Digifact no respondió.'));
+    const toast = vi.fn();
+    render(<MemoryRouter><ConfirmProvider><BillingModule pushToast={toast} /></ConfirmProvider></MemoryRouter>);
+    fireEvent.click(await screen.findByText('FAC-2'));
+    let detalle = await screen.findByRole('dialog', { name: /FAC-2/ });
+    expect(within(detalle).queryByRole('button', { name: 'Corregir y reenviar' })).toBeNull();
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Enviar ahora' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('todavía no contesta'), ''));
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Cerrar' }));
+
+    fireEvent.click(screen.getByText('FAC-1'));
+    detalle = await screen.findByRole('dialog', { name: /FAC-1/ });
+    expect(within(detalle).getByText('Pruebas: sin validez fiscal')).toBeInTheDocument();
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Factura en PDF' }));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('Digifact no respondió.', 'danger'));
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Anular venta' }));
+    expect(await screen.findByText(/si la SAT no lo permite, no se anula nada/)).toBeInTheDocument();
+  });
+
+  it('ya activada, dice con qué datos sale la factura y qué fue simulado', async () => {
+    fel.getFelSettings.mockResolvedValue({ provider: 'digifact', providerName: 'Digifact', environment: 'pruebas', mode: 'pruebas',
+      issuerNit: '5888492', issuerName: 'Emisor de prueba', establishment: '2 · Tienda', phrases: 'Sujeto a retención definitiva ISR' });
+    fel.listFelDocuments.mockResolvedValue({ content: [{ ...FEL[0], mode: 'simulado' }] });
+    montar();
+    expect(await screen.findByText('FEL simulado')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Certificador y emisor' }));
+    expect(screen.getByText(/ambiente de pruebas: no tienen validez fiscal/)).toBeInTheDocument();
+    expect(screen.queryByText(/modo simulado/)).toBeNull();
+    expect(screen.getByText('Emisor de prueba')).toBeInTheDocument();
+    expect(screen.queryByText('Serie activa')).toBeNull();
+    fel.getFelSettings.mockResolvedValue({ provider: 'digifact', providerName: 'Digifact', environment: 'pruebas' });
   });
 
   it('dice qué certificador le asignó Stackline, o que no tiene', async () => {

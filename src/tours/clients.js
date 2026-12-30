@@ -44,9 +44,16 @@ export default {
     {
       id: 'credito', donde: 'cli-credit', hasta: 'cli-terms', espera: true, sin: creando,
       titulo: ['tour.clients.creditTitle', '¿Le vas a fiar?'],
-      texto: ['tour.clients.creditText', 'El límite es lo más que te puede deber, y el plazo, los días que tiene para pagar cada compra. Con el límite en 0 no hay tope.'],
+      texto: ['tour.clients.creditText', 'El límite es lo más que te puede deber, y el plazo, los días que tiene para pagar cada compra. Con el límite en 0 no hay tope, pero la caja solo le vende al crédito a quien lo tiene definido (se cambia en Configuración).'],
       falta: ['tour.clients.creditAsk', 'Ponle un límite y un plazo'],
       hecho: (p) => p.conCredito, ayuda: (p) => p.ponerCredito(),
+    },
+    {
+      id: 'lista', donde: 'cli-price-list', espera: true, si: (p) => p.conListas, sin: creando,
+      titulo: ['tour.clients.priceListTitle', '¿Le vendes más barato?'],
+      texto: ['tour.clients.priceListText', 'Elige su lista de precios y la caja y las cotizaciones le ponen su precio solas. Vacía, paga el precio público.'],
+      falta: ['tour.clients.priceListAsk', 'Elige una lista'],
+      hecho: (p) => p.conLista, ayuda: (p) => p.ponerLista(),
     },
     {
       id: 'guardar', donde: 'cli-save', sin: { cuando: (p) => p.creando && p.conNombre, paso: 'datos' },

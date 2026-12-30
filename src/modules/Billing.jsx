@@ -21,12 +21,13 @@ import DataTable from '../components/DataTable.jsx';
 import Autocomplete from '../components/Autocomplete.jsx';
 import HistorialParcial from '../components/HistorialParcial.jsx';
 import FelFlag from '../components/FelFlag.jsx';
+import SaleFelCard from '../components/SaleFelCard.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import {
   SaleTicketActions, SaleTicketPaper, TicketPlaceholder, printSaleTicketById, useSaleTicket,
 } from '../components/SaleTicket.jsx';
 import { deliverSale, listSales, voidSale } from '../api/pos.js';
-import { certifyFel, getFelSettings, listFelDocuments } from '../api/fel.js';
+import { getFelSettings, listFelDocuments } from '../api/fel.js';
 import { listSettings } from '../api/wave2.js';
 import { primeras, todasLasPaginas } from '../api/pages.js';
 import { TRAMO } from '../hooks/useHistorial.js';
@@ -132,7 +133,9 @@ function VoidSaleDialog({ row, pushToast, onClose, onVoided }) {
             ? t('billing.void.leadNote', 'Anular deshace la devolución en todo el sistema:')
             : t('billing.void.lead', 'Anular deshace la venta en todo el sistema:')}</p>
           <ul className="void-effects">
-            {row.felState === 'certified' && <li>{t('billing.void.effectFel', 'Se anula su DTE ante la SAT.')}</li>}
+            {row.felState === 'certified' && <li>{t('billing.void.effectFel', 'Se anula su DTE ante la SAT.')}{' '}
+              {row.fel.mode && row.fel.mode !== 'simulado' && t('billing.void.effectFelFirst', 'Va primero: si la SAT no lo permite, no se anula nada.')}</li>}
+            {row.felState === 'rejected' && <li>{t('billing.void.effectFelDiscard', 'Su factura no llegó a emitirse: ya no se envía.')}</li>}
             {row.nota ? (
               <>
                 <li>{t('billing.void.effectPostingNote', 'Se registra la contrapartida de su partida contable.')}</li>
@@ -173,24 +176,10 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
   const { t } = useTranslation();
   const ticket = useSaleTicket(row.saleId);
   const [anular, setAnular] = useState(false);
-  const [certificando, setCertificando] = useState(false);
 
   const refrescar = async () => { await onChanged?.(); ticket.reload(); };
 
   useTourScreen({ anulando: anular, pedirAnular: () => setAnular(true), cerrarAnular: () => setAnular(false) });
-
-  const certificar = async () => {
-    setCertificando(true);
-    try {
-      await certifyFel({ saleId: row.saleId, dteType: row.docType, series: row.series });
-      pushToast?.(t('billing.fel.certifiedDone', 'DTE certificado'), 'success');
-      await refrescar();
-    } catch (err) {
-      pushToast?.(err.message, 'danger');
-    } finally {
-      setCertificando(false);
-    }
-  };
 
   // Entrega del impreso original. Se pregunta quién lo recibe porque casi
   // nunca es el cliente en persona —va un mensajero, o alguien de compras—
@@ -207,7 +196,6 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
     }
   };
 
-  const fel = row.fel;
   return (
     <>
       <div className="drawer-overlay" onClick={onClose} />
@@ -251,34 +239,7 @@ function SaleDetail({ row, felEnabled, pushToast, onClose, onChanged }) {
               </div>
             </div>
 
-            {felEnabled && (
-              <div className="card" data-tour="billing-fel">
-                <div className="card-head"><h3>{t('billing.satInfo', 'FEL · SAT')}</h3><FelFlag row={row} /></div>
-                {fel ? (
-                  <div className="card-body kv-grid billing-kv">
-                    <div className="muted">{t('billing.uuid', 'UUID')}</div><div className="code">{fel.uuid || '—'}</div>
-                    <div className="muted">{t('billing.serie', 'Serie')}</div><div className="code">{fel.series}-{fel.number}</div>
-                    <div className="muted">{t('billing.authNo', 'No. autorización')}</div><div className="code">{fel.authorizationNumber || '—'}</div>
-                    <div className="muted">{t('billing.certDate', 'Certificado')}</div><div>{fechaLarga(fel.certifiedAt)}</div>
-                    <div className="muted">{t('billing.receptor', 'Receptor')}</div><div>{fel.receptorName} · {fel.receptorNit}</div>
-                    {fel.annulledAt && (
-                      <>
-                        <div className="muted">{t('billing.fel.annulledAt', 'DTE anulado')}</div><div>{fechaLarga(fel.annulledAt)}</div>
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <div className="card-body billing-nodte">
-                    <div className="muted">{t('billing.noDte', 'Esta venta no tiene DTE certificado ante la SAT.')}</div>
-                    {!row.cancelled && (
-                      <Button size="sm" icon="shield" variant="tonal" disabled={certificando} onClick={certificar}>
-                        {certificando ? t('billing.fel.certifying', 'Certificando…') : t('billing.fel.certify', 'Certificar ante la SAT')}
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {felEnabled && <SaleFelCard row={row} pushToast={pushToast} onChanged={refrescar} />}
 
             {/* Las mismas acciones del ticket que al terminar la venta en el POS. */}
             <div data-tour="billing-ticket">
@@ -315,7 +276,9 @@ function BillingModule({ pushToast }) {
   const [seleccion, setSeleccion] = useState(null);   // saleId del detalle abierto
   const [mes, setMes] = useState(null);
 
-  const ventas = useMemo(() => unirVentasYFel(datos.sales, datos.felDocs), [datos.sales, datos.felDocs]);
+  // Sin el dato (un ERP anterior) es lo de siempre: simulado.
+  const modo = datos.certificador?.mode || 'simulado';
+  const ventas = useMemo(() => unirVentasYFel(datos.sales, datos.felDocs, modo), [datos.sales, datos.felDocs, modo]);
   const visibles = useMemo(() => filtrarVentas(ventas, filtros), [ventas, filtros]);
   const kpi = useMemo(() => indicadores(ventas), [ventas]);
   const anuladas = useMemo(() => ventas.filter((r) => r.cancelled), [ventas]);
@@ -423,7 +386,11 @@ function BillingModule({ pushToast }) {
           foot={<>{kpi.total} {t('billing.kpis.inTotal', 'en total')}{kpi.notas > 0 && <> · {t('billing.kpis.creditNotes', 'notas de crédito: {{n}}', { n: kpi.notas })}</>}</>} />
         {felEnabled && (
           <StatCard icon="shield" label={t('billing.kpis.withFel', 'Con FEL')} value={`${kpi.conFel}/${kpi.documentos}`}
-            foot={kpi.sinFel > 0 ? <>{kpi.sinFel} {t('billing.kpis.withoutFel', 'sin DTE')}</> : t('billing.kpis.allFel', 'Todas certificadas')} />
+            foot={kpi.porCertificar > 0
+              ? <button type="button" className="kpi-link" onClick={() => { setTab('ventas'); setFiltros({ ...SIN_FILTROS, fel: 'por' }); }}>
+                  {kpi.rechazadas > 0 ? t('billing.kpis.rejected', 'rechazadas: {{n}}', { n: kpi.rechazadas }) : t('billing.kpis.toCertify', 'por certificar: {{n}}', { n: kpi.porCertificar })}
+                </button>
+              : kpi.sinFel > 0 ? <>{kpi.sinFel} {t('billing.kpis.withoutFel', 'sin DTE')}</> : t('billing.kpis.allFel', 'Todas certificadas')} />
         )}
         <StatCard icon="return" label={t('billing.kpis.voided', 'Anuladas')} value={kpi.anuladas}
           valueColor={kpi.anuladas ? 'var(--danger)' : undefined} foot={Q(kpi.montoAnulado)} />
@@ -461,7 +428,9 @@ function BillingModule({ pushToast }) {
             </div>
             {felEnabled && (
               <div className="row gap-6" role="group" aria-label="FEL">
-                {[['all', t('billing.filters.anyFel', 'FEL: todas')], ['con', t('billing.filters.withFel', 'Con FEL')], ['sin', t('billing.filters.withoutFel', 'Sin FEL')]].map(([id, lbl]) => (
+                {[['all', t('billing.filters.anyFel', 'FEL: todas')], ['con', t('billing.filters.withFel', 'Con FEL')], ['sin', t('billing.filters.withoutFel', 'Sin FEL')],
+                  // Solo aparece cuando hay alguna: de lo contrario es un botón que no encuentra nada.
+                  ...(kpi.porCertificar > 0 || filtros.fel === 'por' ? [['por', t('billing.filters.toCertify', 'Por certificar')]] : [])].map(([id, lbl]) => (
                   <button key={id} type="button" className={`chip ${filtros.fel === id ? 'active' : ''}`} onClick={() => set('fel', id)}>{lbl}</button>
                 ))}
               </div>
@@ -552,9 +521,14 @@ function BillingModule({ pushToast }) {
 
       {tab === 'certificador' && felEnabled && (
         <>
-          <div className="cfg-note warn billing-note">
-            {t('billing.certifier.simulated', 'La certificación y la anulación están en modo simulado: todavía no se envían a la SAT y la autorización la genera el sistema.')}
-          </div>
+          {modo === 'simulado' && (
+            <div className="cfg-note warn billing-note">
+              {t('billing.certifier.simulated', 'La certificación y la anulación están en modo simulado: todavía no se envían a la SAT y la autorización la genera el sistema.')}
+            </div>
+          )}
+          {modo === 'pruebas' && (
+            <div className="cfg-note warn billing-note">{t('shell.felTestHint', 'Las facturas se certifican en el ambiente de pruebas: no tienen validez fiscal.')}</div>
+          )}
           <div className="fel-grid">
             <div className="fel-card">
               <div className="fel-panel-head">
@@ -568,8 +542,11 @@ function BillingModule({ pushToast }) {
                   [t('billing.certifier.environment', 'Ambiente'), datos.certificador?.environment && (
                     datos.certificador.environment === 'produccion'
                       ? t('config.fel.production', 'Producción') : t('config.fel.sandbox', 'Pruebas (sandbox)'))],
-                  [t('billing.certifier.series', 'Serie activa'), ajustes['fel.series']],
-                  [t('billing.certifier.resolution', 'Resolución SAT'), ajustes['fel.resolution']],
+                  // Certificando de verdad, la serie y el número los pone la SAT en cada factura.
+                  ...(modo === 'simulado' ? [
+                    [t('billing.certifier.series', 'Serie activa'), ajustes['fel.series']],
+                    [t('billing.certifier.resolution', 'Resolución SAT'), ajustes['fel.resolution']],
+                  ] : []),
                   [t('billing.certifier.deadline', 'Plazo para anular'), plazo ? `${plazo} h` : t('billing.certifier.noDeadline', 'Sin plazo')],
                 ].map(([k, v]) => (
                   <div key={k} className="fel-kv-row"><div className="fel-kv-k">{k}</div><div className="fel-kv-v mono">{v || '—'}</div></div>
@@ -585,7 +562,8 @@ function BillingModule({ pushToast }) {
                 {[
                   [t('billing.certifier.today', 'Certificados hoy'), certificadosHoy, 'ok'],
                   [t('billing.certifier.voided', 'DTE anulados'), datos.felDocs.filter((d) => d.annulledAt || d.status === 'anulado').length, 'err'],
-                  [t('billing.certifier.pending', 'Ventas sin DTE'), kpi.sinFel, ''],
+                  modo === 'simulado' ? [t('billing.certifier.pending', 'Ventas sin DTE'), kpi.sinFel, '']
+                    : [t('billing.filters.toCertify', 'Por certificar'), kpi.porCertificar, kpi.rechazadas ? 'err' : ''],
                   [t('billing.certifier.total', 'DTE en total'), datos.felDocs.length, ''],
                 ].map(([k, v, tone]) => (
                   <div key={k} className="fel-mini"><div className="k">{k}</div><div className={`v ${tone}`}>{v}</div></div>
@@ -593,9 +571,9 @@ function BillingModule({ pushToast }) {
               </div>
               {datos.felDocs.slice(0, 8).map((d) => (
                 <div key={d.id} className="fel-log-row">
-                  <StatusBadge tone={d.status === 'autorizado' ? 'success' : 'danger'}>{estadoDe('dte', d.status, t).label}</StatusBadge>
+                  <StatusBadge tone={estadoDe('dte', d.status, t).tone || 'danger'}>{estadoDe('dte', d.status, t).label}</StatusBadge>
                   <div className="fel-log-main">
-                    <div className="fel-log-ref">{d.series}-{d.number} · {d.dteType}</div>
+                    <div className="fel-log-ref">{d.number ? `${d.series}-${d.number}` : t('billing.fel.noNumber', 'Sin número')} · {d.dteType}</div>
                     <div className="fel-log-ts">{fechaCorta(d.certifiedAt || d.issuedAt)}</div>
                   </div>
                   <div className="fel-log-amt">{Q(d.total)}</div>
@@ -605,14 +583,20 @@ function BillingModule({ pushToast }) {
             <div className="fel-card span-all">
               <div className="fel-panel-title">{t('billing.certifier.issuer', 'Datos del emisor (SAT)')}</div>
               <div className="fel-kv cols">
-                {[
+                {(datos.certificador?.issuerNit ? [
+                  // Con lo que de verdad salen las facturas: lo configura Stackline.
+                  ['NIT', datos.certificador.issuerNit],
+                  [t('billing.certifier.issuerName', 'Nombre ante la SAT'), datos.certificador.issuerName],
+                  [t('billing.certifier.establishment', 'Establecimiento'), datos.certificador.establishment],
+                  [t('billing.certifier.phrases', 'Frases de la factura'), datos.certificador.phrases],
+                ] : [
                   ['NIT', ajustes['company.nit']],
                   [t('billing.certifier.name', 'Empresa'), razonSocial(ajustes)],
                   [t('billing.certifier.address', 'Dirección fiscal'), ajustes['company.address']],
                   [t('billing.certifier.regime', 'Régimen fiscal'), nombreDelRegimen(ajustes['tax.regime'])],
                   [t('billing.certifier.category', 'Categoría SAT'), ajustes['fel.sat_category']],
                   [t('billing.certifier.establishment', 'Establecimiento'), ajustes['fel.establishment']],
-                ].map(([k, v]) => (
+                ]).map(([k, v]) => (
                   <div key={k} className="fel-kv-row"><div className="fel-kv-k">{k}</div><div className="fel-kv-v">{v || '—'}</div></div>
                 ))}
               </div>

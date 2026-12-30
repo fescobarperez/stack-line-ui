@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import DataTable, { cardRoles } from './DataTable.jsx';
 
@@ -112,5 +112,24 @@ describe('DataTable · totales en tarjetas', () => {
     expect(caja.querySelector('.tbl-card-totals-head').textContent).toBe('Total');
     expect([...caja.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Total']);
     expect(caja.querySelector('dd').textContent).toBe('Q 30,920.00');
+  });
+});
+
+describe('DataTable · con la página que manda el ERP', () => {
+  it('no ordena ni corta las filas: pide la página y el orden', () => {
+    ancho(1280);
+    const onChange = vi.fn();
+    const remote = { total: 30, page: 1, pageSize: 12, sort: { key: 'doc', dir: 'asc' }, onChange };
+    const { container } = render(<DataTable rows={filas} rowKey={(r) => r.doc} columns={columnas} remote={remote} />);
+    expect([...container.querySelectorAll('tbody tr td:first-child')].map((c) => c.textContent)).toEqual(['COT-9', 'COT-8']);
+    expect(screen.getByText('13–24 de 30')).toBeInTheDocument();
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    fireEvent.click(screen.getByRole('columnheader', { name: /Cotización/ }));
+    fireEvent.click(screen.getByRole('columnheader', { name: /Total/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filas por página' }), { target: { value: '25' } });
+    expect(onChange.mock.calls.map(([c]) => c)).toEqual([
+      { page: 2 }, { sort: { key: 'doc', dir: 'desc' }, page: 0 }, { sort: { key: 'total', dir: 'asc' }, page: 0 }, { pageSize: 25, page: 0 },
+    ]);
   });
 });

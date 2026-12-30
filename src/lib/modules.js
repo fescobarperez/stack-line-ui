@@ -11,7 +11,7 @@ export const SCREEN_MODULE = {
   rawmaterials: 'inventory_plus', variants: 'inventory_plus', stockcount: 'inventory_plus', transfers: 'inventory_plus',
   purchases: 'purchases', cxp: 'purchases',
   quotes: 'quotes', projects: 'quotes',
-  promotions: 'commercial', loyalty: 'commercial', cxc: 'commercial',
+  promotions: 'commercial', pricelists: 'commercial', loyalty: 'commercial', cxc: 'commercial',
   accounting: 'accounting', postingtemplates: 'accounting', costcenters: 'accounting', presupuestos: 'accounting', ledger: 'accounting',
   financials: 'accounting', banks: 'accounting', bankrec: 'accounting', fixedassets: 'accounting',
   payroll: 'payroll',

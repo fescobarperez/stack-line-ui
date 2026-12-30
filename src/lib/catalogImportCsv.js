@@ -3,35 +3,46 @@ import i18n from 'i18next';
 // Parser CSV RFC 4180 mínimo para la carga de catálogos.
 // Conserva el nombre original y la URL de categoría; el backend decide el match.
 
-function parseCsvRows(text) {
+/**
+ * Las filas con algo escrito, cada una con su número en el archivo.
+ * Unas comillas solo abren un texto al principio de la celda: «Tubo 1/2"» es una medida.
+ */
+export function leerFilasCsv(text, separador = ',') {
   const rows = [];
   let row = [];
   let cell = '';
   let quoted = false;
+  let numero = 1;
+  const cerrar = () => {
+    row.push(cell); cell = '';
+    if (row.some((value) => value.trim() !== '')) rows.push({ numero, celdas: row });
+    row = [];
+    numero += 1;
+  };
 
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
     const next = text[i + 1];
-    if (ch === '"') {
-      if (quoted && next === '"') { cell += '"'; i += 1; }
-      else quoted = !quoted;
-    } else if (ch === ',' && !quoted) {
+    if (ch === '"' && quoted) {
+      if (next === '"') { cell += '"'; i += 1; }
+      else quoted = false;
+    } else if (ch === '"' && cell.trim() === '') {
+      cell = '';
+      quoted = true;
+    } else if (ch === separador && !quoted) {
       row.push(cell); cell = '';
     } else if ((ch === '\n' || ch === '\r') && !quoted) {
       if (ch === '\r' && next === '\n') i += 1;
-      row.push(cell); cell = '';
-      if (row.some((value) => value.trim() !== '')) rows.push(row);
-      row = [];
+      cerrar();
     } else {
       cell += ch;
     }
   }
-  if (cell !== '' || row.length) {
-    row.push(cell);
-    if (row.some((value) => value.trim() !== '')) rows.push(row);
-  }
+  if (cell !== '' || row.length) cerrar();
   return rows;
 }
+
+const parseCsvRows = (text) => leerFilasCsv(text).map((r) => r.celdas);
 
 const clean = (value) => String(value ?? '').replace(/^\uFEFF/, '').trim();
 const number = (value) => {

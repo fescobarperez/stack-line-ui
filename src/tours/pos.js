@@ -27,7 +27,7 @@ const cobrando = { cuando: (p) => p.cobrando, paso: 'cobrar' };
 export default {
   id: 'pos',
   // Súbela si la pantalla cambia tanto que vale la pena volver a enseñarla.
-  version: 1,
+  version: 2,
   practica: practicaPos,
   ocupado: ['tour.pos.busy', 'Termina o vacía la venta actual antes de ver el recorrido.'],
   bienvenida: {
@@ -42,17 +42,23 @@ export default {
   },
   pasos: [
     {
-      id: 'buscar', donde: 'pos-search', ver: 'products', tecla: 'F2',
+      id: 'buscar', donde: 'pos-search', ver: 'products', tecla: 'F2', al: (p) => p.contar(null),
       titulo: ['tour.pos.searchTitle', 'Busca o escanea'],
-      texto: ['tour.pos.searchText', 'Escribe el nombre de un producto o pasa su código por el lector.'],
+      texto: ['tour.pos.searchText', 'En este campo encuentras todo: nombre, marca, medida, SKU o código de barras. Si lo escaneas, entra solo a la venta.'],
     },
     {
-      id: 'categorias', donde: 'pos-categories', ver: 'products', si: (p) => p.conCategorias,
+      // Se ve la etiqueta puesta; al seguir se quita, para que el producto entre de a uno.
+      id: 'varias', donde: 'pos-search', ver: 'products', al: (p) => p.contar(100),
+      titulo: ['tour.pos.timesTitle', '¿Son muchos? Pon la cantidad antes'],
+      texto: ['tour.pos.timesText', 'Escribe 100* y luego busca o escanea el producto: entran 100 de una vez. Para quitar la etiqueta, tócala.'],
+    },
+    {
+      id: 'categorias', donde: 'pos-categories', ver: 'products', si: (p) => p.conCategorias, al: (p) => p.contar(null),
       titulo: ['tour.pos.categoriesTitle', 'O ve por categoría'],
       texto: ['tour.pos.categoriesText', 'Toca una categoría para ver solo esos productos.'],
     },
     {
-      id: 'agregar', donde: 'pos-products', ver: 'products', aire: 0, al: (p) => p.mostrarProductos(),
+      id: 'agregar', donde: 'pos-products', ver: 'products', aire: 0, al: (p) => { p.contar(null); p.mostrarProductos(); },
       titulo: ['tour.pos.addTitle', 'Agrega un producto'],
       texto: ['tour.pos.addText', 'Tócalo y pasa a la venta. Si lo tocas otra vez, suma uno más.'],
       falta: ['tour.pos.addAsk', 'Toca cualquier producto'],
@@ -61,12 +67,12 @@ export default {
     {
       id: 'cantidad', donde: 'pos-line', ver: 'cart', sin: conLineas,
       titulo: ['tour.pos.quantityTitle', 'Ajusta la cantidad'],
-      texto: ['tour.pos.quantityText', 'Con + y − cambias cuántos lleva. El ícono de basura lo quita de la venta.'],
+      texto: ['tour.pos.quantityText', 'Usa + y −, o toca el número y escríbelo. Si el producto se vende también por caja o quintal, ahí cambias la unidad, y si llevando más baja el precio, ahí mismo te avisa. También te dice cuánto hay si no alcanza. El ícono de basura lo quita de la venta.'],
     },
     {
       id: 'cliente', donde: 'pos-client', ver: 'cart', sin: conLineas,
       titulo: ['tour.pos.clientTitle', '¿A nombre de quién?'],
-      texto: ['tour.pos.clientText', 'Si no cambias nada, sale a Consumidor Final. Toca «Cambiar» para buscar por nombre o NIT.'],
+      texto: ['tour.pos.clientText', 'Si no cambias nada, sale a Consumidor Final. Toca «Cambiar» para buscar por nombre o NIT. Si tiene lista de precios, la venta cambia sola a los suyos.'],
     },
     {
       id: 'descuento', donde: 'pos-discount', ver: 'cart', sin: conLineas,
@@ -83,7 +89,7 @@ export default {
     {
       id: 'pago', donde: 'pos-payment', espera: true, sin: cobrando, volver: (p) => p.cerrarCobro(),
       titulo: ['tour.pos.paymentTitle', 'Recibe el pago'],
-      texto: ['tour.pos.paymentText', 'Elige efectivo, tarjeta o transferencia. En efectivo, pon cuánto te dieron y el cambio sale solo.'],
+      texto: ['tour.pos.paymentText', 'Elige efectivo, tarjeta o transferencia. En efectivo, pon cuánto te dieron y el cambio sale solo. Si tu empresa vende al crédito, a los clientes que pueden también les sale «Crédito», con lo que deben y cuándo vence.'],
       falta: ['tour.pos.paymentAsk', 'Elige un monto'],
       hecho: (p) => p.pagado, ayuda: (p) => p.pagar(),
     },

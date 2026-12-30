@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  certificadosEl, diaDte, estadoFel, felDeTicket, filtrarVentas, indicadores, bloqueLibro, libroDeVentas, mesesConDte, unirVentasYFel,
+  avisoFel, certificadosEl, diaDte, estadoFel, felDeTicket, filtrarVentas, indicadores, bloqueLibro, libroDeVentas, mesesConDte, unirVentasYFel,
 } from './billing.js';
 
 const SALES = [
@@ -32,7 +32,10 @@ describe('facturación unificada', () => {
     expect(estadoFel(null)).toBe('none');
     expect(estadoFel({ status: 'autorizado' })).toBe('certified');
     expect(estadoFel({ status: 'anulado' })).toBe('annulled');
-    expect(estadoFel({ status: 'rechazado' })).toBe('other');
+    expect(estadoFel({ status: 'pendiente' })).toBe('pending');
+    expect(estadoFel({ status: 'rechazado' })).toBe('rejected');
+    expect(estadoFel({ status: 'descartado' })).toBe('discarded');
+    expect(estadoFel({ status: 'lo-que-venga' })).toBe('other');
   });
 
   it('filtra por estado, FEL, pago, sucursal y búsqueda', () => {
@@ -43,6 +46,29 @@ describe('facturación unificada', () => {
     expect(filtrarVentas(rows, { pago: 'tarjeta' }).map((r) => r.saleId)).toEqual([2]);
     expect(filtrarVentas(rows, { sucursal: 'Central' }).map((r) => r.saleId)).toEqual([1]);
     expect(filtrarVentas(rows, { search: 'abc-uu' }).map((r) => r.saleId)).toEqual([1]);
+  });
+
+  it('las que la SAT no ha autorizado no pasan por certificadas ni por «sin FEL»', () => {
+    const l = unirVentasYFel(SALES.slice(0, 2), [{ id: 20, saleId: 1, status: 'pendiente' }, { id: 21, saleId: 2, status: 'rechazado' }]);
+    expect(filtrarVentas(l, { fel: 'por' }).map((r) => r.saleId)).toEqual([1, 2]);
+    expect(filtrarVentas(l, { fel: 'con' })).toEqual([]);
+    expect(filtrarVentas(l, { fel: 'sin' })).toEqual([]);
+    expect(indicadores(l)).toMatchObject({ conFel: 0, sinFel: 0, porCertificar: 2, rechazadas: 1 });
+    expect(libroDeVentas([{ id: 20, status: 'pendiente', issuedAt: '2026-11-28T10:00:00Z' }])).toEqual([]);
+  });
+
+  it('una factura simulada se distingue cuando la empresa ya certifica', () => {
+    const docs = [{ id: 1, saleId: 1, status: 'autorizado', mode: 'simulado' }, { id: 2, saleId: 2, status: 'autorizado', mode: 'pruebas' }];
+    expect(unirVentasYFel(SALES.slice(0, 2), docs, 'pruebas').map((r) => r.simulada)).toEqual([true, false]);
+    expect(unirVentasYFel(SALES.slice(0, 2), docs, 'simulado').map((r) => r.simulada)).toEqual([false, false]);
+  });
+
+  it('enviar no es certificar: se dice cómo quedó', () => {
+    const t = (_, d) => d;
+    expect(avisoFel({ status: 'autorizado' }, t)).toMatchObject({ tono: 'success', listo: true });
+    expect(avisoFel({}, t).tono).toBe('success');   // un ERP anterior no lo dice
+    expect(avisoFel({ status: 'pendiente' }, t)).toMatchObject({ tono: '', listo: true });
+    expect(avisoFel({ status: 'rechazado', lastError: 'NIT inactivo.' }, t)).toEqual({ tono: 'danger', listo: false, texto: 'La SAT no la aceptó: NIT inactivo.' });
   });
 
   it('solo las vigentes suman al facturado', () => {

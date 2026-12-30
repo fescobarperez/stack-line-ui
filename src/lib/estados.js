@@ -33,6 +33,9 @@ const ESTADOS = {
   dte: {
     autorizado: ['success', ['billing.fel.authorized', 'Autorizado']],
     anulado:    ['danger',  ['billing.fel.voided', 'Anulado']],
+    pendiente:  ['warning', ['billing.fel.statePending', 'En proceso']],
+    rechazado:  ['danger',  ['billing.fel.stateRejected', 'Rechazado']],
+    descartado: ['neutral', ['billing.fel.discarded', 'No se emitió']],
   },
   calidadImportacion: {
     complete:   ['success', ['catalogImport.quality.complete', 'Completa']],

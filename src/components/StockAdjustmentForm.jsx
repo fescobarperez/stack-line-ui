@@ -24,12 +24,12 @@ const REASONS = {
   in: ['inicial', 'conteo', 'devolucion', 'otro'],
 };
 
-export default function StockAdjustmentForm({ products = [], branches = [], locations = [], pushToast, onDone }) {
+export default function StockAdjustmentForm({ branches = [], locations = [], pushToast, onDone }) {
   const { t } = useTranslation();
   const [f, setF] = useState(() => vacio(branches[0]?.id));
   const [lots, setLots] = useState([]);
   const [saving, setSaving] = useState(false);
-  const busqueda = useProductSearch(products);
+  const busqueda = useProductSearch([], { sugerir: true });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
 
   useEffect(() => {

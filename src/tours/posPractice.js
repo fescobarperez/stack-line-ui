@@ -5,6 +5,7 @@
 // client.js: agregar una llamada nueva al POS nunca puede guardar desde la práctica.
 import { api } from '../api/client.js';
 import { hoyISO } from '../lib/fechas.js';
+import { claveDe } from '../lib/unidadesDeVenta.js';
 import { ejemplos, pagina, sinPdf, ticketDePractica } from './practice.js';
 
 /** Solo para la empresa que todavía no tiene productos: sin ellos no hay qué enseñar. */
@@ -14,9 +15,25 @@ function catalogo(t) {
   const productos = [[n.cafe, 2, 65], [n.agua, 1, 6], [n.jugo, 1, 14], [n.arroz, 2, 32], [n.frijol, 2, 11], [n.aceite, 2, 28]]
     .map(([name, categoryId, price], i) => ({
       id: i + 1, sku: `EJ-${i + 1}`, name, categoryId, categoryName: categorias[categoryId - 1].name,
-      price, cost: 0, minStock: 0, itemType: 'sellable', tracksStock: false, status: 'active',
+      price, unit: 'Unidad', sellStep: 1, minStock: 0, tracksStock: false, saleUnits: [],
     }));
+  // El agua también se vende por caja: así se ve cómo se cambia la unidad de un renglón.
+  // Y el arroz baja de precio desde 10: la caja lo avisa.
+  productos[3].tiers = [{ min: 10, price: 29.5, source: 'volume' }];
+  productos[1].saleUnits = [{ id: 1, name: 'Caja', factor: 24, price: 130, sellStep: 1, preferred: false }];
   return { categorias, productos };
+}
+
+/** El buscador de la caja sobre los productos de ejemplo: por nombre, código o categoría, o los que se pidan. */
+function buscarEnMuestra({ productos }, path) {
+  const p = new URLSearchParams(path.split('?')[1] ?? '');
+  const palabras = (p.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const categoria = p.get('categoryId');
+  const ids = p.getAll('ids');
+  const hay = productos.filter((x) => (ids.length ? ids.includes(String(x.id))
+    : (!categoria || String(x.categoryId) === categoria)
+      && palabras.every((w) => `${x.name} ${x.sku} ${x.categoryName}`.toLowerCase().includes(w))));
+  return pagina(hay.map((x) => ({ ...x, exact: palabras.length === 1 && x.sku.toLowerCase() === palabras[0] })));
 }
 
 /**
@@ -46,14 +63,29 @@ export function practicaPos({ session, t, conEjemplos }) {
       .catch(() => ({ name: t('tour.pos.practiceClient', 'Cliente de práctica'), nit: 'CF' }));
   };
 
+  /** En qué unidad salió cada renglón: la venta solo lleva el id de la unidad. */
+  const unidades = async () => {
+    const p = new URLSearchParams({ size: '100' });
+    new Set(venta.items.map((i) => i.productId)).forEach((id) => p.append('ids', String(id)));
+    const productos = muestra?.productos ?? await api.get(`/api/pos/products?${p}`, { silent: true, fueraDePractica: true })
+      .then((r) => r?.content ?? []).catch(() => []);
+    return new Map(productos.flatMap((x) => [[claveDe(x.id), x.unit], ...(x.saleUnits ?? []).map((u) => [claveDe(x.id, u.id), u.name])]));
+  };
+
+  /** Al crédito: cuándo vencería, según el plazo del cliente. */
+  const fiado = async () => (venta.credit ? {
+    signature: true,
+    dueDate: (await api.get(`/api/pos/credit?clientId=${venta.clientId}`, { silent: true, fueraDePractica: true }).catch(() => null))?.dueDate ?? null,
+  } : null);
+
   const ticket = async () => {
-    const { name: clientName, nit: clientNit } = await cliente();
+    const [{ name: clientName, nit: clientNit }, unidad, onCredit] = await Promise.all([cliente(), unidades(), fiado()]);
     return ticketDePractica({
       session, clientName, clientNit: clientNit || 'CF', docNumber: t('tour.pos.practiceDoc', 'PRÁCTICA'),
       paymentMethod: venta.paymentMethod ?? venta.payments?.[0]?.method, payments: venta.payments ?? [],
-      descuento: venta.discountTotal,
+      descuento: venta.discountTotal, credit: Boolean(venta.credit), onCredit,
       renglones: venta.items.map((i) => ({
-        description: nombres.get(i.productId) ?? `#${i.productId}`, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount,
+        description: nombres.get(i.productId) ?? `#${i.productId}`, unit: unidad.get(claveDe(i.productId, i.saleUnitId)), quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount,
       })),
     });
   };
@@ -62,14 +94,18 @@ export function practicaPos({ session, t, conEjemplos }) {
     const ruta = path.split('?')[0];
     if (method === 'GET') {
       if (ruta === '/api/cash-registers') return [turno];
+      // Como vende la empresa, menos lo de la existencia: practicar no saca nada
+      // de bodega, y sin existencia no se podría terminar la venta.
+      if (ruta === '/api/pos/options') {
+        return api.get(path, { silent: true, fueraDePractica: true }).catch(() => ({})).then((o) => ({ ...o, stockPolicy: 'avisar' }));
+      }
       // La consulta a la SAT la cobra el certificador: practicar no la gasta.
       if (ruta === '/api/fel/receptor') return { estado: 'SIN_CONSULTA' };
       if (ruta === '/api/sales/0/ticket' && venta) return ticket();
       if (ruta === '/api/sales/0/ticket.pdf') return sinPdf(t);
       if (muestra) {
-        if (ruta === '/api/products') return pagina(muestra.productos);
+        if (ruta === '/api/pos/products') return buscarEnMuestra(muestra, path);
         if (ruta === '/api/categories') return muestra.categorias;
-        if (ruta === '/api/stock') return [];
       }
       return undefined;
     }

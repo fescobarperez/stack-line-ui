@@ -43,7 +43,7 @@ export default {
     {
       id: 'productos', donde: 'pur-search', hasta: 'pur-items', espera: true, sin: creando,
       titulo: ['tour.purchases.itemsTitle', 'Lo que vas a pedir'],
-      texto: ['tour.purchases.itemsText', 'Búscalo arriba y pon cuánto quieres. El costo sale del producto, y lo cambias si te dieron otro precio.'],
+      texto: ['tour.purchases.itemsText', 'Búscalo o escanéalo arriba y pon cuánto quieres. El costo sale del producto, y lo cambias si te dieron otro precio.'],
       falta: ['tour.purchases.itemsAsk', 'Busca un producto y tócalo'],
       hecho: (p) => p.conProductos, ayuda: (p) => p.ponerProducto(),
     },

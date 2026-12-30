@@ -29,6 +29,7 @@ export function mapNote(n) {
     branch: n.branchName || '',
     items: (n.items ?? []).map((i) => ({
       name: i.productName || '',
+      unit: i.unit || '',
       qty: Number(i.quantity || 0),
       unitPrice: Number(i.unitPrice || 0),
       total: Number(i.lineTotal ?? (i.quantity || 0) * (i.unitPrice || 0)),

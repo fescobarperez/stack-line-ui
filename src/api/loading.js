@@ -28,6 +28,7 @@ export const RUTAS_EXENTAS = [
   // Se dispara con cada tecla: bloquear la pantalla al escribir es peor que
   // no avisar nada.
   '/api/search',
+  '/api/pos/products',
 ];
 
 /**
